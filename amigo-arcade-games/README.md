@@ -16,10 +16,14 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   corrected to about 30 m (2.5 school buses). 27 Nov 2026: a double-tap on START or PLAY AGAIN no longer
   answers question 1 (a guard ignores the second tap when the button under the finger has changed).
 - covers/ - Arcade cover art for the three games above and Mini Golf: gameplay screenshots with Adobe contrast +15, vibrance +25, 480px WebP.
+  28 Nov 2026: covers for Reef Rescue, Comet Courier and Star Catcher VR too (same look: contrast x1.15, saturation x1.25, 480px WebP, made with PIL).
 - On the Arcade home page since 24 Nov 2026: adobe-test/marble-maze-3d-modes.html (the Marble Maze 3D card now opens the six-mode
   version) and adobe-test/mini-golf.html (its own Mini Golf card). Both stay on the test page too.
-- adobe-test/ - four test games made with Adobe Stock art and Adobe Fonts (23 Nov 2026), not on the
-  Arcade home page yet. The Arcade's test/<name>.html loaders fetch them from here.
+- adobe-test/ - four test games made with Adobe Stock art and Adobe Fonts (23 Nov 2026). 28 Nov 2026: Reef Rescue,
+  Comet Courier and Star Catcher VR got play-through fixes (an end-screen button ignores taps for 0.7 s after it
+  appears, so a tap meant for the game can't skip the score; Comet Courier's restart and crashes take back that
+  level's star points, so stars can't be farmed; held buttons are let go) and are going onto the Arcade home page
+  (a games/<name>.html loader + a games.js line, Vercel deploy). They stay on the test page too. The Arcade's test/<name>.html loaders fetch them from here.
   - reef-rescue.html - Basic (Amigo Build rules): catch game; Adobe Stock 478346529 vectorized to SVG
   - comet-courier.html - Advanced (Amigo Build rules): gravity flying; Adobe Stock 541053342, background removed
   - marble-maze-3d.html - 3D (three.js from jsDelivr): Adobe Stock 320483183 board texture, Adobe font Yerk
