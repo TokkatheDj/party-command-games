@@ -105,6 +105,7 @@ const ROCKET_TILT = Math.PI / 4; // turns the picture so its nose matches the fl
 const cvs = document.getElementById("game"), ctx = cvs.getContext("2d");
 let W, H, S;                 // screen width, height, and the "unit" size (smaller side)
 let level = 0, lives = CONFIG.lives, score = 0, state = "start";
+let levelScore = 0;          // the score when this level began: a restart or a crash goes back to it, so stars can't be farmed
 let ship, planets, goal, stars, fuel, trail = [], boom = 0, t = 0;
 const sky = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + 0.3, tw: Math.random() * 6 }));
 
@@ -119,11 +120,12 @@ resize();
 // Level positions are 0..1 across the screen; physics uses "units" where 1 = the smaller screen side.
 const ux = x => x * W / S, uy = y => y * H / S;
 
-function loadLevel(n, keepShip = false) {
+function loadLevel(n, keepShip = false, retry = false) {
   const L = LEVELS[n];
   planets = L.planets.map(p => ({ ...p, x: ux(p.x), y: uy(p.y) }));
   goal = { x: ux(L.goal[0]), y: uy(L.goal[1]), r: 0.07 };
   if (!keepShip) {
+    if (retry) score = levelScore; else levelScore = score; // the stars come back, so their points go back too
     stars = L.stars.map(s => ({ x: ux(s[0]), y: uy(s[1]), got: false }));
     ship = { x: ux(L.start[0]), y: uy(L.start[1]), vx: 0, vy: 0, a: -Math.PI / 2 };
     fuel = 1; trail = [];
@@ -165,7 +167,7 @@ const keys = { left: false, right: false, thrust: false };
 const KEYMAP = { ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right", ArrowUp: "thrust", w: "thrust", " ": "thrust" };
 addEventListener("keydown", e => {
   if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; e.preventDefault(); }
-  if ((e.key === "r" || e.key === "R") && state === "play") loadLevel(level);
+  if ((e.key === "r" || e.key === "R") && state === "play") loadLevel(level, false, true);
 });
 addEventListener("keyup", e => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
 for (const [id, k] of [["tl", "left"], ["tr", "right"], ["th", "thrust"]]) {
@@ -175,7 +177,7 @@ for (const [id, k] of [["tl", "left"], ["tr", "right"], ["th", "thrust"]]) {
   b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off);
   b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
 }
-document.getElementById("restart").onclick = () => { if (state === "play") loadLevel(level); };
+document.getElementById("restart").onclick = () => { if (state === "play") loadLevel(level, false, true); };
 document.getElementById("mute").onclick = e => { muted = !muted; e.target.textContent = muted ? "🔇" : "🔊"; setHum(false); };
 document.getElementById("go").onclick = () => {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (err) { ac = null; }
@@ -183,13 +185,21 @@ document.getElementById("go").onclick = () => {
   document.getElementById("start").classList.add("hide");
 };
 
+// A message pops up mid-flight while fingers are still on the buttons, so a tap in its first moment was
+// meant for the rocket: it must not press "Next level" or "Try again" unseen (27 Nov 2026 Arcade bug list).
+let msgShownAt = -1e9;
 function showMsg(title, text, btn, next) {
   state = "msg"; setHum(false);
+  keys.left = keys.right = keys.thrust = false; // buttons held in flight are let go
+  document.querySelectorAll(".pad").forEach(p => p.classList.remove("on"));
   document.getElementById("msgTitle").textContent = title;
   document.getElementById("msgText").textContent = text;
   const b = document.getElementById("msgBtn"); b.textContent = btn;
-  b.onclick = () => { document.getElementById("msg").classList.add("hide"); next(); };
-  document.getElementById("msg").classList.remove("hide");
+  b.onclick = () => {
+    if (performance.now() - msgShownAt < 700) return;
+    document.getElementById("msg").classList.add("hide"); next();
+  };
+  document.getElementById("msg").classList.remove("hide"); msgShownAt = performance.now();
 }
 
 function updateHud() {
@@ -241,7 +251,7 @@ function crash() {
   sfx.crash(); lives--; boom = 0.6; updateHud();
   if (lives <= 0) return showMsg("Out of rockets", `You scored ${score}. Every courier crashes on the way to greatness.`, "Try again",
     () => { level = 0; lives = CONFIG.lives; score = 0; loadLevel(0); state = "play"; });
-  loadLevel(level); // same level, fresh tank
+  loadLevel(level, false, true); // same level, fresh tank, score back to the level's start
 }
 
 function deliver() {

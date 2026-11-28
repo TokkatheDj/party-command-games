@@ -112,7 +112,7 @@ let dragX = null;
 addEventListener("keydown", e => {
   if (e.key === "ArrowLeft" || e.key === "a") held.left = true;
   if (e.key === "ArrowRight" || e.key === "d") held.right = true;
-  if ((e.key === " " || e.key === "Enter") && state !== "play") startGame();
+  if ((e.key === " " || e.key === "Enter") && state !== "play" && !justShown()) startGame();
 });
 addEventListener("keyup", e => {
   if (e.key === "ArrowLeft" || e.key === "a") held.left = false;
@@ -132,9 +132,19 @@ document.getElementById("mute").onclick = () => { muted = !muted; document.getEl
 document.getElementById("go").onclick = startGame;
 document.getElementById("again").onclick = startGame;
 
+// The game-over screen pops up while kids are still tapping and dragging, so a tap in its first moment
+// was meant for the game: it must not press "Play again" and skip the score (27 Nov 2026 Arcade bug list).
+let overShownAt = -1e9;
+const justShown = () => state === "over" && performance.now() - overShownAt < 700;
+document.addEventListener("click", e => {
+  if (justShown() && e.target.closest && e.target.closest("#over button")) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
 function startGame() {
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
   if (ac && ac.state === "suspended") ac.resume();
+  held.left = held.right = false; dragX = null; // an arrow held when the last game ended is let go
+  document.querySelectorAll(".pad").forEach(b => b.classList.remove("on"));
   score = 0; lives = LIVES; items = []; spawnT = 0.6; hurtT = 0; turtle.x = W / 2;
   state = "play";
   document.getElementById("start").classList.add("hide");
@@ -145,7 +155,7 @@ function startGame() {
 function endGame() {
   state = "over"; best = Math.max(best, score); sfx.over();
   document.getElementById("final").textContent = `You rescued ${score} point${score === 1 ? "" : "s"} of sea friends! Best this session: ${best}.`;
-  document.getElementById("over").classList.remove("hide");
+  document.getElementById("over").classList.remove("hide"); overShownAt = performance.now();
 }
 
 function updateHud() {
