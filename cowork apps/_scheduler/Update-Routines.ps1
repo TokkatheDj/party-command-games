@@ -60,6 +60,11 @@ function Update-Routines {
         # blocking file is byte-for-byte what GitHub has (git's own normalised hash, so line endings
         # don't count), they are MOVED (never deleted) into Logs\pull-moved\<time>\ and the pull is tried
         # once more. If even one differs, nothing is touched: that could be real work.
+        # EARLIER GITHUB VERSIONS (29 Nov 2026). The desktop adopts a Surface-built game into the Arcade,
+        # then FIXES it the next day; the Surface still holds the untouched original, which no longer
+        # matches GitHub's newest copy, so every pull stopped (27-29 Nov, and the PLAYS RIGHT prompt fix
+        # never arrived). A file that is byte-for-byte ANY version GitHub has ever had at that path holds
+        # nothing GitHub lacks, so it is moved aside too. A file matching no GitHub version is left alone.
         if (($out -join "`n") -match "untracked working tree files would be overwritten") {
             $paths = @($out | Where-Object { $_ -match "^\t" } | ForEach-Object { $_.Trim().Trim('"') })
             $differ = @()
@@ -67,10 +72,17 @@ function Update-Routines {
                 # Collect ALL output, then read the exit code: in Windows PowerShell 5.1, piping a native
                 # command into Select-Object -First 1 stops it early and reports exit code -1.
                 $lo = @(& $git -C $Repo hash-object -- $p 2>&1 | ForEach-Object { "$_" }); $lrc = $LASTEXITCODE
-                $ro = @(& $git -C $Repo rev-parse "@{u}:$p" 2>&1 | ForEach-Object { "$_" }); $rrc = $LASTEXITCODE
                 $local = if ($lo.Count) { $lo[0].Trim() } else { "" }
-                $remote = if ($ro.Count) { $ro[0].Trim() } else { "" }
-                if ($lrc -ne 0 -or $rrc -ne 0 -or -not $local -or $local -ne $remote) { $differ += $p }
+                $known = $false
+                if ($lrc -eq 0 -and $local -match '^[0-9a-f]{40}$') {
+                    # every commit on GitHub's branch that touched this path, newest first
+                    $commits = @(& $git -C $Repo log --format=%H "@{u}" -- $p 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-f]{40}$' })
+                    foreach ($c in $commits) {
+                        $ro = @(& $git -C $Repo rev-parse "$($c):$p" 2>&1 | ForEach-Object { "$_" })
+                        if ($LASTEXITCODE -eq 0 -and $ro.Count -and $ro[0].Trim() -eq $local) { $known = $true; break }
+                    }
+                }
+                if (-not $known) { $differ += $p }
             }
             if ($paths.Count -and -not $differ.Count) {
                 $dest = Join-Path $MovedTo (Get-Date -Format "yyyy-MM-dd_HHmmss")
@@ -83,11 +95,11 @@ function Update-Routines {
                            pull --ff-only --quiet 2>&1 | ForEach-Object { "$_" }
                 if ($LASTEXITCODE -eq 0) {
                     $after = (& $git -C $Repo rev-parse --short HEAD 2>&1 | Select-Object -First 1) -as [string]
-                    & $Say "routines updated $before -> $after (moved $($paths.Count) untracked copies identical to GitHub's aside to $dest)"
+                    & $Say "routines updated $before -> $after (moved $($paths.Count) untracked copies identical to a GitHub version aside to $dest)"
                     return "updated"
                 }
             } elseif ($differ.Count) {
-                & $Say "WARN: routines NOT updated - untracked file(s) differ from GitHub's and were left alone: $($differ -join ', ') -- using the prompts on disk"
+                & $Say "WARN: routines NOT updated - untracked file(s) match no GitHub version and were left alone: $($differ -join ', ') -- using the prompts on disk"
                 return "kept"
             }
         }
