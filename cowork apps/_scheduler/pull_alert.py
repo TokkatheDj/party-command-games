@@ -41,8 +41,9 @@ def classify(warn):
                 "On the Surface, in Claude Local: `git fetch`, then `git rebase origin/master` "
                 "(or cherry-pick the local commit onto origin/master) and `git push`. Check what "
                 "the local commit is first: `git log origin/master..master`.")
-    if "untracked file(s) differ" in w or "untracked working tree files would be overwritten" in w:
-        return (False, "untracked files on the Surface are in the way, and they differ from GitHub's copies",
+    if ("untracked file(s) differ" in w or "untracked file(s) match no GitHub version" in w
+            or "untracked working tree files would be overwritten" in w):
+        return (False, "untracked files on the Surface are in the way, and they match no version GitHub has",
                 "Compare each listed file with GitHub's (`git diff --no-index <(git show origin/master:<path>) <path>`). "
                 "GitHub's copy usually carries fixes; back the local ones up, remove those GitHub has, "
                 "commit the rest, push.")

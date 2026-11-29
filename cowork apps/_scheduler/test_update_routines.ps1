@@ -85,6 +85,22 @@ try {
     Check "one identical + one different -> kept, both left in place, nothing moved" ($r -eq "kept" -and (Get-Content "$surf\Routines\A.txt") -eq "same" -and (Get-Content "$surf\Routines\B.txt") -eq "surface b" -and $movedAfter -eq $movedBefore -and $logged[-1] -like "*B.txt*" -and $logged[-1] -notlike "*A.txt*") "$r / $($logged[-1])"
     Remove-Item "$surf\Routines\A.txt", "$surf\Routines\B.txt"; G $surf pull -q --ff-only     # test cleanup
 
+    # 6e. the 27-29 Nov case: the desktop adopted a Surface game, then FIXED it. The Surface still holds
+    #     the untouched original: it matches an EARLIER GitHub version, not the newest. Moved aside, pulled.
+    Push-Desk "Routines\Game.txt" "original from the surface"
+    Push-Desk "Routines\Game.txt" "fixed on the desktop"
+    Set-Content "$surf\Routines\Game.txt" "original from the surface"
+    $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved
+    $copy = Get-ChildItem -Recurse -File $moved -ErrorAction SilentlyContinue | Where-Object Name -eq "Game.txt"
+    Check "copy of an EARLIER GitHub version -> moved aside, pulled, newest copy in place" ($r -eq "updated" -and @($copy).Count -eq 1 -and (Get-Content "$surf\Routines\Game.txt") -eq "fixed on the desktop" -and $logged[-1] -like "*identical to a GitHub version*") "$r / $($logged[-1])"
+
+    # 6f. a file that matches NO GitHub version (real Surface work) still blocks and is left alone
+    Push-Desk "Routines\Other.txt" "github other v1"; Push-Desk "Routines\Other.txt" "github other v2"
+    Set-Content "$surf\Routines\Other.txt" "surface's own other"
+    $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved
+    Check "matches no GitHub version -> kept, left in place, warned" ($r -eq "kept" -and (Get-Content "$surf\Routines\Other.txt") -eq "surface's own other" -and $logged[-1] -like "*match no GitHub version*Other.txt*") "$r / $($logged[-1])"
+    Remove-Item "$surf\Routines\Other.txt"; G $surf pull -q --ff-only     # test cleanup
+
     # 6d. the real paths have a space in them ("cowork apps/kids_apps/...")
     New-Item -ItemType Directory -Force "$desk\cowork apps\kids_apps" | Out-Null
     Push-Desk "cowork apps\kids_apps\2026-11-09-flipsy.html" "<p>flipsy</p>"
