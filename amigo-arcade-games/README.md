@@ -9,6 +9,8 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
 - squad-leader-frontier.html - Squad Leader: Frontier, by Massey M. (from the desktop AppVerse,
   Shooting Games/2026-11-02-squad-leader-frontier-rpg.html, updated 6 Nov 2026: two-player co-pilot; P2 from a second device works only
   inside AppVerse at home, through its relay, so here the button stays hidden)
+  29 Nov 2026: during a boss quest, 20 s at the base brings that boss to attack the base (turrets help; the lair still works).
+  Built from the private squad-frontier source (commit 9bdf790); test35 + the full suite pass.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the
   monkey comes back on the last platform it stood on, clear of spikes; the green snakes walk back and forth and can be stomped.
 - robo-beat-galaxy.html - Robo-Beat Galaxy, a robot-band beat maker (Amigo App Builder, 24 Nov 2026), unchanged.
