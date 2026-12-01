@@ -19,6 +19,9 @@
  *      (storage_block_check.js).
  *   7. walks it with real double-taps, and flags a second tap that presses a button on the
  *      next screen or confirms a "tap again" by itself (double_tap_check.js).
+ *   8. flags a "tap again" confirm that stays armed behind its plain label or carries over to the
+ *      next item, "1 cups"-style counts, and controls lost on a phone held sideways
+ *      (plays_right_check.js).
  *
  *   node smoke_new_apps.js kids_apps/2026-10-11-foo.html party_apps/bar.html
  * Prints one JSON object: { checked_at, apps: [{ app, title, ok, problems: [...], a11y: [...] }] }
@@ -66,6 +69,10 @@ const blocked = require("./storage_block_check");
 // by hand. double_tap_check.js walks the page with real double-taps; an app that lets one through fails
 // "does it play". The fix is the guard in the prompts' PLAYS RIGHT block.
 const dtap = require("./double_tap_check");
+// 30 Nov 2026: a code read of the 17 games built on the PLAYS RIGHT prompts found 5 with bugs the prompt
+// names, while every check above passed (a delete that stayed armed for the next guest, "1 cups", ...).
+// plays_right_check.js plays for the three of those families a script can see.
+const prc = require("./plays_right_check");
 // AXE_CORE overrides the path on a machine without the canopy-hr checkout (the Surface).
 // axe-core is a dev dependency of cowork apps since 29 Oct; the canopy-hr path is the desktop's old copy
 const AXE = process.env.AXE_CORE || [path.join(__dirname, "node_modules/axe-core/axe.min.js"),
@@ -206,6 +213,7 @@ async function checkOne(browser, rel, vp) {
     problems.push(...(await fit.fitProblems(browser, url)).map(w => "doesn't fit a phone screen - " + w));
     problems.push(...(await blocked.storageProblems(browser, path.join(ROOT, rel))));
     problems.push(...(await dtap.doubleTapProblems(browser, url)));
+    problems.push(...(await prc.playsRightProblems(browser, url)));
     out.apps.push({ app: rel, title, ok: problems.length === 0, problems, a11y: await a11yScan(browser, rel) });
   }
   await browser.close(); server.close();
