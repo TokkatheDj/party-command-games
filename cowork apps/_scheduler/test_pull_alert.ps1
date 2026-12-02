@@ -29,7 +29,7 @@ $W = { param($m) $logged.Add($m) }
 # exactly the runner's hook, with W -> $W
 function Invoke-Pull([string[]]$extra) {
     $script:PullWarn = ""
-    $pullSay = { param($m) & $W $m; if ($m -like "WARN: routines NOT updated*") { $script:PullWarn = $m } }
+    $pullSay = { param($m) & $W $m; if ($m -like "WARN: routines *") { $script:PullWarn = $m } }
     $pull = Update-Routines -Repo $surf -Say $pullSay
     $r = Invoke-PullAlert -Result $pull -Warn $script:PullWarn -Say $W -Extra $extra
     return @($pull, $r)
@@ -75,6 +75,14 @@ try {
     # 5. the transient mutex case never emails
     $r = Invoke-PullAlert -Result "kept" -Warn "WARN: routines NOT updated - another run held the pull for 2 minutes -- using the prompts on disk" -Say $W -Extra $dry
     Check "another run held the pull -> not sent" ($logged[-1] -like "pull_alert: not sent (another routine*") $logged[-1]
+
+    # 5b. a game kept aside: emailed even if today's blocked-pull email already went out
+    Set-Content $state ("{0} 07:00:00 test" -f (Get-Date -Format "yyyy-MM-dd"))
+    $aside = "WARN: routines updated aaa -> bbb, GitHub's copy now in use; the Surface's own different copy was kept aside in C:\x : cowork apps/kids_apps/2026-12-01-g.html"
+    $full = (& C:\Python314\python.exe -I (Join-Path $PSScriptRoot "pull_alert.py") @dry $aside 2>&1) -join "`n"
+    Check "game kept aside -> its own email, not limited by the daily one" ($full -match "DRY RUN" -and $full -match "kept aside" -and $full -match "2026-12-01-g.html" -and $full -notmatch "can't pull") $full
+    $r = Invoke-PullAlert -Result "updated" -Warn $aside -Say $W -Extra $dry
+    Check "result 'updated' with a WARN -> alert called" ($r -eq "called" -and $logged[-1] -like "pull_alert: DRY RUN*") "$r"
 
     # 6. a broken interpreter never throws into the run
     $r = Invoke-PullAlert -Result "kept" -Warn "WARN: routines NOT updated - x" -Say $W -Python (Join-Path $tmp "nope.exe")
