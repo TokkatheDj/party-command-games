@@ -34,7 +34,7 @@ const WALK = 10, ARM_MS = 350, OTHER_MS = 900;
 
 // "1 <plural>": skip "Player 1 wins", "Level 1 scores", "1 series", "1 glass", "1.5 cups", "11 cups", "2-1 wins"
 const LABEL_BEFORE = /\b(player|team|level|round|step|hall|part|page|day|week|chapter|stage|wave|loaf|room|lane|track|song|game|question|card|slot|drawer|tier|grade|unit|lesson|mission|act|scene|book|row|column|box|table|seat|guest|episode|seed|bowl|ring|p|no|number|#|version|v|class|period|zone|world|area|map|puzzle|quiz|test|set|match|heat|leg|bout|turn|move|line|verse|track|tine|key|door|bay|tab)\.?\s*$/i;
-const NOT_PLURAL = /^(.*(ss|us|is|ous|ics|ys)|series|species|news|means|always|pants|thanks|yes|this|his|its|was|has|does|goes|gets|wins|loses|plays|says|takes|makes|needs|picks|scores|moves|leads|starts|ends|ties|beats|lives on|times?|minus|plus|bonus|focus|status|canvas|atlas|gas|alias|chaos|lens|dice|odds|ones|less|kudos|tennis|chess|across|perhaps|whereas|unless|reads|stays|shows|keeps|holds|hits|runs|sits|turns|lands|falls|rolls|works|counts|means|equals|remains|owes|gives|left)$/i;
+const NOT_PLURAL = /^(.*(ss|us|is|ous|ics|ys)|tweezers|scissors|pliers|tongs|glasses|goggles|binoculars|pants|jeans|shorts|trousers|leggings|pajamas|clothes|headphones|earmuffs|series|species|news|means|always|pants|thanks|yes|this|his|its|was|has|does|goes|gets|wins|loses|plays|says|takes|makes|needs|picks|scores|moves|leads|starts|ends|ties|beats|lives on|times?|minus|plus|bonus|focus|status|canvas|atlas|gas|alias|chaos|lens|dice|odds|ones|less|kudos|tennis|chess|across|perhaps|whereas|unless|reads|stays|shows|keeps|holds|hits|runs|sits|turns|lands|falls|rolls|works|counts|means|equals|remains|owes|gives|left)$/i;
 const pluralSlips = text => {
   const out = [];
   const re = /(^|[^\d.,:\/\-x×+])\b1 ([a-z]{3,}s)\b/gi;
@@ -235,7 +235,7 @@ draw();</script>`,
   // a whole-game reset still visibly armed after the board changed (GOOD: the warning is in plain sight)
   whole: () => `<!doctype html><title>t</title>${css}<div><div id="b">Board: 0</div><button id="z">Randomize</button><button id="d">Start over</button></div>
 <script>${ARMER} arm(d, "Start over", () => { b.textContent = "Board: 0"; }); z.onclick = () => { b.textContent = "Board: " + Math.random(); };</script>`,
-  plural: fix => `<!doctype html><title>t</title>${css}<p>${fix ? "1 cup of flour, 2 cups of water" : "1 cups of flour, 2 cups of water"}. Player 1 wins. Level 1 scores. 1.5 cups. 11 cups. 1 series.</p><button>Start</button>`,
+  plural: fix => `<!doctype html><title>t</title>${css}<p>${fix ? "1 cup of flour, 2 cups of water" : "1 cups of flour, 2 cups of water"}. Player 1 wins. Level 1 scores. 1.5 cups. 11 cups. 1 series. 1 tweezers left.</p><button>Start</button>`,
   sideways: fix => `<!doctype html><title>t</title><body style="margin:0;height:100vh;overflow:hidden"><div style="height:100vh;${fix ? "overflow-y:auto" : ""}"><div style="height:520px">board</div><button>Answer A</button></div></body>`,
 };
 
