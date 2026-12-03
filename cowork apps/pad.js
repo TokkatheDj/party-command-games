@@ -304,6 +304,36 @@
         if (d < bestD) { bestD = d; best = e; }
       });
     }
+    if (!best && now && (dir === "ArrowDown" || dir === "ArrowUp")) {
+      // 2 Dec 2026: the next button that way is below or above the screen (Clue Ladder's Start): scroll to it.
+      // Only inside something a player could scroll, so hidden slides and off-screen panels stay put.
+      var scroller = function (e) {
+        for (var p = e.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+          if (/auto|scroll/.test(W.getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 4) return p;
+        }
+        var root = doc.scrollingElement || doc.documentElement, clip = /hidden|clip/;
+        var ov = W.getComputedStyle(doc.documentElement).overflowY;
+        if (ov === "visible" && doc.body) ov = W.getComputedStyle(doc.body).overflowY;
+        return root.scrollHeight > W.innerHeight + 4 && !clip.test(ov) ? root : null;
+      };
+      var from = now.getBoundingClientRect(), fy = from.top + from.height / 2, fx = from.left + from.width / 2, far = Infinity, sc = null;
+      [].slice.call(doc.querySelectorAll("button,a[href],[role=button],input[type=button],input[type=submit],select")).forEach(function (e) {
+        if (e === now || e.disabled) return;
+        var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
+        if (r.width <= 4 || r.height <= 4 || cs.visibility === "hidden" || r.right <= 0 || r.left >= W.innerWidth) return;
+        var along = (r.top + r.height / 2 - fy) * (dir === "ArrowDown" ? 1 : -1);
+        var d = along + Math.abs(r.left + r.width / 2 - fx) * 2;
+        if (along <= 2 || d >= far) return;
+        var box = scroller(e); if (!box) return;
+        far = d; best = e; sc = box;
+      });
+      if (best) {
+        var br = best.getBoundingClientRect(), was = sc.scrollTop;
+        sc.scrollTo({ top: was + br.top + br.height / 2 - W.innerHeight / 2, behavior: "instant" });
+        br = best.getBoundingClientRect();
+        if (br.bottom <= 0 || br.top >= W.innerHeight) { sc.scrollTo({ top: was, behavior: "instant" }); best = null; }
+      }
+    }
     if (!best) best = now;   // nowhere further that way: keep (and show) the current one
     if (!best) return;
     var old = doc.querySelector(".amigo-pad-focus"); if (old) old.classList.remove("amigo-pad-focus");
