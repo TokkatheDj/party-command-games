@@ -54,6 +54,26 @@ def classify(warn):
             "On the Surface, in Claude Local: `git status -sb` and `git pull --ff-only` to see the full message.")
 
 
+def kept_aside(warn):
+    """True for the one-off notice that a Surface game was moved aside and the pull then worked."""
+    return (warn or "").startswith("WARN: routines updated") and "kept aside" in warn
+
+
+def build_kept_aside(warn, to_email, from_addr, from_name):
+    msg = EmailMessage()
+    msg["Subject"] = "Cowork factory: a Surface game was kept aside so updates could go through"
+    msg["From"] = f"{from_name} <{from_addr}>"
+    msg["To"] = to_email
+    msg.set_content(
+        "GitHub has a different copy of a game the Surface made. The Surface now uses GitHub's copy. "
+        "Its own copy was kept aside, not deleted.\n"
+        "\nIf the Surface's copy has changes you want, compare the two.\n"
+        f"\nThe log line:\n{warn}\n"
+        "\nSent by cowork apps/_scheduler/pull_alert.py.\n"
+    )
+    return msg
+
+
 def ahead_behind(repo):
     try:
         out = subprocess.run(["git", "-C", repo, "rev-list", "--left-right", "--count", "HEAD...@{u}"],
@@ -103,12 +123,14 @@ def main(argv=None):
             print(f"pull_alert: not sent ({cause})")
             return 0
         today = datetime.date.today().isoformat()
-        if already_sent_today(a.state, today):
+        aside = kept_aside(a.warn)        # happens once per game, so the daily limit does not apply
+        if not aside and already_sent_today(a.state, today):
             print(f"pull_alert: not sent (already sent today, {a.state})")
             return 0
         ahead, behind = ahead_behind(a.repo)
         if a.dry_run:
-            m = build_message(a.warn, cause, fix, ahead, behind, "<owner_email>", "<smtp_user>", "AppVerse")
+            m = (build_kept_aside(a.warn, "<owner_email>", "<smtp_user>", "AppVerse") if aside else
+                 build_message(a.warn, cause, fix, ahead, behind, "<owner_email>", "<smtp_user>", "AppVerse"))
             print("pull_alert: DRY RUN, would send:\nSubject: " + m["Subject"] + "\n\n" + m.get_content())
             return 0
         sys.path.insert(0, APPS)
@@ -117,15 +139,16 @@ def main(argv=None):
         if not cfg or not cfg.get("owner_email"):
             print("pull_alert: not sent (email_config.json missing, incomplete, or no owner_email)")
             return 0
-        msg = build_message(a.warn, cause, fix, ahead, behind, cfg["owner_email"], cfg["smtp_user"],
-                            cfg.get("from_name", "AppVerse"))
+        who = (cfg["owner_email"], cfg["smtp_user"], cfg.get("from_name", "AppVerse"))
+        msg = build_kept_aside(a.warn, *who) if aside else build_message(a.warn, cause, fix, ahead, behind, *who)
         with smtplib.SMTP(cfg["smtp_host"], cfg.get("smtp_port", 587), timeout=15) as smtp:
             smtp.starttls()
             smtp.login(cfg["smtp_user"], cfg["smtp_app_password"])
             smtp.send_message(msg)
-        os.makedirs(os.path.dirname(a.state), exist_ok=True)
-        with open(a.state, "w", encoding="utf-8") as f:
-            f.write(f"{today} {datetime.datetime.now().strftime('%H:%M:%S')} {cause}\n")
+        if not aside:
+            os.makedirs(os.path.dirname(a.state), exist_ok=True)
+            with open(a.state, "w", encoding="utf-8") as f:
+                f.write(f"{today} {datetime.datetime.now().strftime('%H:%M:%S')} {cause}\n")
         print("pull_alert: sent")
     except Exception as e:                                # never break a factory run
         print(f"pull_alert: failed to send: {type(e).__name__}: {e}")

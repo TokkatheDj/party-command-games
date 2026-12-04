@@ -128,7 +128,7 @@ def private(rels):
 
 def play(apps):
     r = subprocess.run([NODE, os.path.join(HERE, "smoke_new_apps.js")] + apps, cwd=HERE,
-                       capture_output=True, text=True, encoding="utf-8", timeout=60 * (2 + 2 * len(apps)),
+                       capture_output=True, text=True, encoding="utf-8", timeout=60 * (2 + 3 * len(apps)),   # 3 min an app since plays_right_check.js (30 Nov 2026)
                        creationflags=NO_WINDOW)
     try:
         out = json.loads(r.stdout)

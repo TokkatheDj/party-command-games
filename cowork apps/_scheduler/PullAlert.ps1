@@ -15,7 +15,8 @@ function Invoke-PullAlert {
     )
     $ErrorActionPreference = "Continue"
     try {
-        if ($Result -ne "kept" -or -not $Warn) { return "none" }
+        # "updated" with a WARN = a game was kept aside (2 Dec 2026): email that too.
+        if ($Result -notin @("kept", "updated") -or -not $Warn) { return "none" }
         if (-not $Python) {
             $Python = if (Test-Path -LiteralPath "C:\Python314\python.exe") { "C:\Python314\python.exe" }
                       else { (Get-Command python -ErrorAction SilentlyContinue).Source }

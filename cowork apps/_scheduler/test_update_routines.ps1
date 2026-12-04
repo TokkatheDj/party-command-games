@@ -110,6 +110,37 @@ try {
     $tracked = [bool](& git -C $surf ls-files "cowork apps/kids_apps/2026-11-09-flipsy.html")
     Check "path with a space -> moved aside and pulled" ($r -eq "updated" -and $tracked) "$r / $($logged[-1])"
 
+    # 6g. a factory game that matches NO GitHub version: kept aside, pulled, WARN says where
+    Push-Desk "cowork apps\kids_apps\2026-12-01-duel.html" "desk original"; Push-Desk "cowork apps\kids_apps\2026-12-01-duel.html" "desk fix"
+    Set-Content "$surf\cowork apps\kids_apps\2026-12-01-duel.html" "surface fix"
+    $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved
+    $copy = @(Get-ChildItem -Recurse -File $moved | Where-Object Name -eq "2026-12-01-duel.html")
+    Check "factory game matching no GitHub version -> kept aside, pulled, warned" ($r -eq "updated" -and $copy.Count -eq 1 -and (Get-Content $copy[0].FullName) -eq "surface fix" -and (Get-Content "$surf\cowork apps\kids_apps\2026-12-01-duel.html") -eq "desk fix" -and $logged[-1] -like "WARN: routines updated*kept aside*duel.html*") "$r / $($logged[-1])"
+
+    # 6h. the same, plus a differing prompt: touch NOTHING
+    Push-Desk "cowork apps\kids_apps\2026-12-02-mix.html" "desk mix"; Push-Desk "Routines\Mix.txt" "desk prompt"
+    Set-Content "$surf\cowork apps\kids_apps\2026-12-02-mix.html" "surface mix"; Set-Content "$surf\Routines\Mix.txt" "surface prompt"
+    $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved
+    Check "game + prompt both differ -> kept, both left in place" ($r -eq "kept" -and (Get-Content "$surf\cowork apps\kids_apps\2026-12-02-mix.html") -eq "surface mix" -and (Get-Content "$surf\Routines\Mix.txt") -eq "surface prompt" -and $logged[-1] -like "*Mix.txt*") "$r / $($logged[-1])"
+    Remove-Item "$surf\Routines\Mix.txt"
+
+    # 6i. the second pull fails after the files moved: everything is put back. A git shim fails pull no. 2.
+    $real = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+    $shim = Join-Path $tmp "shim"; New-Item -ItemType Directory -Force $shim | Out-Null; $count = Join-Path $shim "n.txt"
+    Set-Content -Encoding ASCII (Join-Path $shim "git.cmd") @"
+@echo off
+echo %* | findstr /c:" pull " >nul || goto run
+if exist "$count" (echo second pull fails 1>&2 & exit /b 1)
+echo 1 > "$count"
+:run
+"$real" %*
+"@
+    $oldPath = $env:PATH; $env:PATH = "$shim;$oldPath"
+    try { $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved } finally { $env:PATH = $oldPath }
+    Check "second pull fails -> the game is put back" ($r -eq "kept" -and (Test-Path $count) -and (Get-Content "$surf\cowork apps\kids_apps\2026-12-02-mix.html") -eq "surface mix" -and $logged[-1] -like "*second pull fails*") "$r / $($logged[-1])"
+    $r = Update-Routines -Repo $surf -Say $log -MovedTo $moved
+    Check "next run after that -> pulls normally" ($r -eq "updated" -and (Get-Content "$surf\cowork apps\kids_apps\2026-12-02-mix.html") -eq "desk mix") "$r / $($logged[-1])"
+
     # 7. not a git repo at all
     $r = Update-Routines -Repo $tmp -Say $log
     Check "not a repo -> kept, warned" ($r -eq "kept" -and $logged[-1] -like "WARN*") "$r / $($logged[-1])"
