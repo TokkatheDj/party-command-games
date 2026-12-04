@@ -48,6 +48,26 @@ def git(*args, check=True):
     return r.stdout
 
 
+def catch_up(repo, what):
+    """Download GitHub's updates BEFORE changing anything (3 Dec 2026: the desktop was 5 commits behind, so the push
+    was refused after the games were already committed). A download that can't be merged is undone and stops here."""
+    def run(*args):
+        return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8")
+    if run("rev-parse", "--verify", "-q", "MERGE_HEAD").returncode == 0:
+        sys.exit("%s: a merge is already half done there - finish or abort it first. Nothing was changed." % what)
+    r = run("pull", "-q", "--no-rebase", "--no-edit")
+    if r.returncode:
+        if run("rev-parse", "--verify", "-q", "MERGE_HEAD").returncode == 0:
+            run("merge", "--abort")
+        sys.exit("%s: couldn't download GitHub's updates, so nothing was added: %s" % (what, (r.stderr or r.stdout).strip()))
+
+
+def unsent(repo):
+    """How many commits here are not on GitHub yet."""
+    r = subprocess.run(["git", "-C", repo, "rev-list", "--count", "@{u}..HEAD"], capture_output=True, text=True)
+    return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
+
+
 def tile_name(rel):
     m = re.search(r"<title>([^<]*)</title>", open(os.path.join(HERE, rel), encoding="utf-8").read(), re.I)
     t = (m.group(1) if m else os.path.basename(rel)).strip()
@@ -140,6 +160,11 @@ def main():
     ap.add_argument("--name"); ap.add_argument("--emoji"); ap.add_argument("--section", choices=SECTIONS)
     ap.add_argument("--dry", action="store_true"); ap.add_argument("--no-push", action="store_true")
     a = ap.parse_args()
+
+    if not a.dry and not a.no_push:
+        catch_up(REPO, "the Arcade")
+        if os.path.isfile(PROFILE):
+            catch_up(os.path.dirname(PROFILE), "the profile page")
 
     try:
         checked = json.load(open(STATE, encoding="utf-8")).get("apps", {})
@@ -248,7 +273,7 @@ def main():
         print("committed, not pushed" if committed else "nothing new to commit")
         return 0
     git("push", "-q")
-    if PROFILE in counted:
+    if os.path.isfile(PROFILE) and unsent(os.path.dirname(PROFILE)):     # also one left over from a failed try
         subprocess.run(["git", "-C", os.path.dirname(PROFILE), "push", "-q"], check=True)
 
     # GitHub Pages takes a minute or two
