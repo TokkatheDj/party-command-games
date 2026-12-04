@@ -64,7 +64,12 @@ function Update-Routines {
         # then FIXES it the next day; the Surface still holds the untouched original, which no longer
         # matches GitHub's newest copy, so every pull stopped (27-29 Nov, and the PLAYS RIGHT prompt fix
         # never arrived). A file that is byte-for-byte ANY version GitHub has ever had at that path holds
-        # nothing GitHub lacks, so it is moved aside too. A file matching no GitHub version is left alone.
+        # nothing GitHub lacks, so it is moved aside too.
+        # FACTORY GAMES (2 Dec 2026). A dated factory app ("cowork apps/<folder>/YYYY-MM-DD-name.html") that
+        # matches NO GitHub version (fixed here, adopted and fixed differently on the desktop) is moved aside
+        # as well, with a WARN that PullAlert emails, so one game can't hold up every prompt. Anything else
+        # that matches no GitHub version (prompts, scripts) still blocks and is left alone. If the second
+        # pull fails, every moved file goes back where it was.
         if (($out -join "`n") -match "untracked working tree files would be overwritten") {
             $paths = @($out | Where-Object { $_ -match "^\t" } | ForEach-Object { $_.Trim().Trim('"') })
             $differ = @()
@@ -84,7 +89,8 @@ function Update-Routines {
                 }
                 if (-not $known) { $differ += $p }
             }
-            if ($paths.Count -and -not $differ.Count) {
+            $other = @($differ | Where-Object { $_ -notmatch '^cowork apps/[^/\\]+/\d{4}-\d{2}-\d{2}-[^/\\]+\.html$' })
+            if ($paths.Count -and -not $other.Count) {
                 $dest = Join-Path $MovedTo (Get-Date -Format "yyyy-MM-dd_HHmmss")
                 foreach ($p in $paths) {
                     $to = Join-Path $dest $p
@@ -95,11 +101,19 @@ function Update-Routines {
                            pull --ff-only --quiet 2>&1 | ForEach-Object { "$_" }
                 if ($LASTEXITCODE -eq 0) {
                     $after = (& $git -C $Repo rev-parse --short HEAD 2>&1 | Select-Object -First 1) -as [string]
-                    & $Say "routines updated $before -> $after (moved $($paths.Count) untracked copies identical to a GitHub version aside to $dest)"
+                    if ($differ.Count) {
+                        & $Say "WARN: routines updated $before -> $after, GitHub's copy now in use; the Surface's own different copy was kept aside in $dest : $($differ -join ', ')"
+                    } else {
+                        & $Say "routines updated $before -> $after (moved $($paths.Count) untracked copies identical to a GitHub version aside to $dest)"
+                    }
                     return "updated"
                 }
-            } elseif ($differ.Count) {
-                & $Say "WARN: routines NOT updated - untracked file(s) match no GitHub version and were left alone: $($differ -join ', ') -- using the prompts on disk"
+                foreach ($p in $paths) {      # the pull still failed: put everything back
+                    $from = Join-Path $dest $p; $back = Join-Path $Repo $p
+                    if ((Test-Path -LiteralPath $from) -and -not (Test-Path -LiteralPath $back)) { Move-Item -LiteralPath $from -Destination $back }
+                }
+            } elseif ($other.Count) {
+                & $Say "WARN: routines NOT updated - untracked file(s) match no GitHub version and were left alone: $($other -join ', ') -- using the prompts on disk"
                 return "kept"
             }
         }
