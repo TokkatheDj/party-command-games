@@ -15,8 +15,8 @@
  *   - Lance's own setup (added 19 Nov 2026, after the buttons flipped three times in one day): an
  *     iPad in Chrome with a "Pro Controller Extended Gamepad", which reports its bottom button as
  *     B (raw 1). The bottom button must still be A (confirm) everywhere, the D-pad must move a
- *     highlight through game menus, Candy Math must fill the Games Arcade frame, and Squad Leader
- *     and Frontier must fire the laser with A.
+ *     highlight through game menus, Candy Math must fill the Games Arcade frame, Squad Leader must
+ *     fire the laser with A, and Frontier must dash with A and fire the laser with X (6 Dec 2026).
  *
  *   node controller_check.js            prints JSON, exit 1 if anything needs a look
  * Run weekly by arcade_weekly.py. Muted browser; no clicks outside the simulated controller.
@@ -210,7 +210,7 @@ async function ipadPro(browser, out) {
   } finally { await ctx.close(); }
 
   // 6. Squad Leader + Frontier read the controller themselves: run their live padByPos as this
-  //    iPad + controller, and check the laser is on A
+  //    iPad + controller, and check the laser is on A (Frontier since 6 Dec 2026: A dashes, X is the laser)
   for (const [name, url] of [["Squad Leader", "https://tokkathedj.github.io/party-command-games/amigo-arcade-games/squad-leader.html"],
                              ["Squad Leader Frontier", "https://tokkathedj.github.io/party-command-games/amigo-arcade-games/squad-leader-frontier.html"]]) {
     let src = "";
@@ -223,6 +223,11 @@ async function ipadPro(browser, out) {
       const raw = [0, 1, 2, 3].map(i => ({ pressed: i === BOTTOM, value: i === BOTTOM ? 1 : 0 }));
       mapped = sb.f({ id: PRO_ID, buttons: raw.concat(new Array(13).fill({ pressed: false, value: 0 })), axes: [] }).buttons[0].pressed ? "bottom -> A" : "bottom -> not A";
     } catch (e) { mapped = "error: " + e.message; }
+    if (name === "Squad Leader Frontier") {
+      const dashOnA = /edge\(0\)\)doDash\(\)/.test(src), laserOnX = /edge\(2\)\)fireLaser\(\)/.test(src);
+      check(name + ": bottom button is A, A dashes and X fires the laser", mapped === "bottom -> A" && dashOnA && laserOnX, mapped + " | dash on A: " + dashOnA + " | laser on X: " + laserOnX);
+      continue;
+    }
     const laserOnA = /edge\(0\)\)fireLaser\(\)/.test(src);
     check(name + ": bottom button is A and A fires the laser", mapped === "bottom -> A" && laserOnA, mapped + " | laser on A: " + laserOnA);
   }

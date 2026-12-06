@@ -11,6 +11,11 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   inside AppVerse at home, through its relay, so here the button stays hidden)
   29 Nov 2026: during a boss quest, 20 s at the base brings that boss to attack the base (turrets help; the lair still works).
   Built from the private squad-frontier source (commit 9bdf790); test35 + the full suite pass.
+  6 Dec 2026: Story-mode polish by Gemini 4 (checked and fixed by Claude): next-level previews and blocked-spot reasons in the
+  build bar, skill previews and a two-tap skill reset, gear and ship comparisons, Equip Best, two-tap salvage for Rare+, Trade
+  restock (10 crystal), Dash (keyboard Q/F, DASH button, controller A), Overcharge shots and kill combos. Controller: A dashes,
+  X is the laser, LT is the shield. The touch joystick lets go when no finger is down (a lost finger-lift had it stuck).
+  This copy is now ahead of the private squad-frontier source and the desktop AppVerse copy.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the
   monkey comes back on the last platform it stood on, clear of spikes; the green snakes walk back and forth and can be stomped.
 - robo-beat-galaxy.html - Robo-Beat Galaxy, a robot-band beat maker (Amigo App Builder, 24 Nov 2026), unchanged.
