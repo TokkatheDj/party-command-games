@@ -16,6 +16,15 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   restock (10 crystal), Dash (keyboard Q/F, DASH button, controller A), Overcharge shots and kill combos. Controller: A dashes,
   X is the laser, LT is the shield. The touch joystick lets go when no finger is down (a lost finger-lift had it stuck).
   This copy is now ahead of the private squad-frontier source and the desktop AppVerse copy.
+  6 Dec 2026, later (Surface): Amigo talks is picked on the rank screen. Reflect window 130 ms (Cadet 160 ms), never
+  more than 300 ms with upgrades. Shield heat: every raise costs a little energy and adds heat, so tapping faster than about
+  twice a second shrinks the window and weakens the bounce (TOO FAST!); a tap that bounces nothing locks the shield for
+  0.7 s, longer for each miss in a row. In bot fights, mashing now loses to the Mirror King and the Omega Core while timed
+  reflects win; a heavily over-levelled ship can still scrape past an early boss. Gear: show or hide each part, and a
+  two-tap Sell all for the parts shown. Story only: after the five bosses the Omega Core attacks the base; beating it wakes
+  ten new bosses (two in every zone, levels 16-34) with three challenges between them (Mirror Master, Combo Ace, Nest
+  Breaker). That chain is kept apart from the saved quest numbers, so every save keeps its place and gets it once the
+  five are beaten. Rogue is unchanged.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the
   monkey comes back on the last platform it stood on, clear of spikes; the green snakes walk back and forth and can be stomped.
 - robo-beat-galaxy.html - Robo-Beat Galaxy, a robot-band beat maker (Amigo App Builder, 24 Nov 2026), unchanged.
