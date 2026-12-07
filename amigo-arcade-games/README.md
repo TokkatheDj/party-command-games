@@ -25,6 +25,9 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   ten new bosses (two in every zone, levels 16-34) with three challenges between them (Mirror Master, Combo Ace, Nest
   Breaker). That chain is kept apart from the saved quest numbers, so every save keeps its place and gets it once the
   five are beaten. Rogue is unchanged.
+  7 Dec 2026 (desktop, Lance's picks): Amigo talks by default on Cadet only again; the rank-screen button reads
+  "Amigo talks: Cadet only", and a tap cycles ON (every rank) / OFF / back, remembered. The button has no emoji.
+  The softer hit, drone-lost and game-over sounds stay. The private source and the desktop AppVerse copy match this file.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the
   monkey comes back on the last platform it stood on, clear of spikes; the green snakes walk back and forth and can be stomped.
 - robo-beat-galaxy.html - Robo-Beat Galaxy, a robot-band beat maker (Amigo App Builder, 24 Nov 2026), unchanged.
