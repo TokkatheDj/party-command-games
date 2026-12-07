@@ -213,7 +213,9 @@ const HALLS = [
   { name: 'Hall of Little Doors', tip: 'One key. Turn it until it matches!' },
   { name: 'Hall of Many Keys', tip: 'Find the key with the same shape.' },
   { name: 'Hall of Mirror Twins', tip: 'A flipped twin never fits!' },
-  { name: 'Hall of Big Keys', tip: 'Big keys and sneaky look-alikes.' }
+  { name: 'Hall of Big Keys', tip: 'Big keys and sneaky look-alikes.' },
+  { name: 'Hall of Giant Keys', tip: 'Big kids: seven blocks and four keys. Look closely!' },
+  { name: 'Hall of Few Turns', tip: 'Big kids: only a few turns! Think before you turn.' }
 ];
 const DOORS = 4;
 const FRIENDS = [
@@ -224,7 +226,11 @@ const FRIENDS = [
   ['🐭','Crumb the mouse','a cheese wedge','🧀'], ['🐧','Pebble the penguin','a fish snack','🐟'],
   ['🐨','Gum the koala','fresh leaves','🌿'], ['🦆','Puddle the duck','a yellow umbrella','☂️'],
   ['🐼','Bao the panda','bamboo shoots','🎋'], ['🦋','Flutter the butterfly','a pink flower','🌸'],
-  ['🐌','Slowpoke the snail','a crunchy leaf','🍃'], ['🐉','Ember the little dragon','a birthday cake','🎂']
+  ['🐌','Slowpoke the snail','a crunchy leaf','🍃'], ['🐉','Ember the little dragon','a birthday cake','🎂'],
+  ['🦒','Twiga the giraffe','a basket of leaves','🧺'], ['🐙','Inky the octopus','a seashell','🐚'],
+  ['🦜','Kiwi the parrot','a mango','🥭'], ['🐘','Peanut the elephant','a bag of peanuts','🥜'],
+  ['🦩','Rosie the flamingo','a slice of watermelon','🍉'], ['🐳','Splash the whale','a sand castle','🏰'],
+  ['🦁','Sunny the lion','a golden crown','👑'], ['🦄','Glimmer the unicorn','a rainbow kite','🪁']
 ];
 const S = {
   L4:[[0,0],[0,1],[0,2],[1,2]], T4:[[0,0],[1,0],[2,0],[1,1]], S4:[[1,0],[2,0],[0,1],[1,1]],
@@ -267,6 +273,20 @@ function lookalike(base, avoid) {
   }
   return null;
 }
+/* a random 7-block key that fits in 4 x 4 and has a mirror twin that is truly different */
+function giant() {
+  for (let t = 0; t < 2000; t++) {
+    const c = [[0, 0]], set = new Set(['0,0']);
+    while (c.length < 7) {
+      const [x, y] = pick(c), [dx, dy] = pick([[1,0],[-1,0],[0,1],[0,-1]]), k = (x+dx)+','+(y+dy);
+      if (!set.has(k)) { set.add(k); c.push([x+dx, y+dy]); }
+    }
+    const d = dims(c);
+    if (Math.max(...d) > 4 || Math.min(...d) < 3 || !chiral(c)) continue;
+    return norm(c);
+  }
+  return S.J6;
+}
 function otherShape(avoid, pool) {
   const ok = shuffle(pool.slice()).filter(k => !avoid.some(a => equivFull(a, S[k])));
   return ok.length ? S[ok[0]] : null;
@@ -286,6 +306,11 @@ function makeDoor(h, d) {
     decoys.push({ cells: mir(base), kind: 'mirror' });
     const o = otherShape([base], ['L4','T4','S4','P5','U5','V5','F5','Y5','N5','L5','Z5']);
     if (o) decoys.push({ cells: o, kind: 'other' });
+  } else if (h >= 4) {
+    base = giant();
+    decoys.push({ cells: mir(base), kind: 'mirror' });
+    const avoid = [base];
+    for (let i = 0; i < 2; i++) { const l = lookalike(base, avoid); if (l) { decoys.push({ cells: l, kind: 'look' }); avoid.push(l); } }
   } else {
     const big = ['F5','N5','Y5','L5','P5','H6','J6'].filter(k => chiral(S[k]));
     base = S[pick(big)];
@@ -298,7 +323,7 @@ function makeDoor(h, d) {
   const keys = [{ cells: norm(base), kind: 'right' }, ...decoys].map(k => {
     let r = rnd(4);
     if (k.kind === 'right') { let g = 0; while (same(rot(k.cells, r), hole) && g++ < 10) r = (r + 1) % 4; }
-    return { cells: norm(k.cells), kind: k.kind, r, ang: r * 90, tried: false };
+    return { cells: norm(k.cells), kind: k.kind, r, ang: r * 90, r0: r, tried: false };
   });
   shuffle(keys);
   return { keys, hole };
@@ -430,16 +455,31 @@ function startHall(h) {
 function startDoor(h, d) {
   const door = makeDoor(h, d);
   G = { id: ++gid, h, d, keys: door.keys, hole: door.hole, sel: door.keys.length === 1 ? 0 : -1, wrong: 0, hint: false, busy: false };
-  $('where').textContent = `Hall ${h + 1} · Door ${d + 1} of ${DOORS}`;
+  if (h === 5) { const rk = G.keys.find(k => k.kind === 'right'); G.budget = turnsNeeded(rk) + 1; G.left = G.budget; }
+  showWhere();
   $('dots').innerHTML = Array.from({ length: DOORS }, (_, i) => `<span class="dot ${i === d ? 'cur' : starsOf(h, i) ? 'done' : ''}"></span>`).join('');
   $('scene').innerHTML = doorSvg(G.hole, FRIENDS[h * DOORS + d]);
   const first = h === 0 ? (d === 0 ? 'Look at the keyhole. Tap Turn until the gold key looks just the same!' : 'Turn the key to match the keyhole.')
     : h === 1 ? 'Which key has the same shape as the keyhole? Tap it, then turn it.'
     : h === 2 ? 'Careful! One key is a mirror twin - it is flipped, so it will never fit.'
-    : 'Big keys! Some look-alikes have one block in a different spot. Count carefully.';
+    : h === 3 ? 'Big keys! Some look-alikes have one block in a different spot. Count carefully.'
+    : h === 4 ? 'Giant keys! One is a mirror twin and two have one block moved. Only one fits.'
+    : `Only ${plural(G.budget, 'turn')} for this door! Find the right key by looking, then turn it.`;
   say(first);
   renderKeys();
   show('play');
+}
+function turnsNeeded(k) {
+  for (let t = 0; t <= 3; t++) if (same(rot(k.cells, k.r + t), G.hole)) return t === 3 ? 1 : t;
+  return 0;
+}
+function showWhere() {
+  $('where').textContent = `Hall ${G.h + 1} · Door ${G.d + 1} of ${DOORS}` + (G.budget ? ` · ⚙️ ${plural(G.left, 'turn')} left` : '');
+}
+/* Hall 6: out of turns - every key spins back to where it started and the turns fill up again */
+function spinBack() {
+  G.keys.forEach(k => { k.ang = k.r0 * 90; k.r = k.r0; });
+  G.left = G.budget; showWhere(); renderKeys();
 }
 function renderKeys() {
   const tray = $('tray');
@@ -463,6 +503,14 @@ function turn(dir) {
   ensureAudio();
   const k = G.keys[G.sel];
   if (!k) { say('Tap a key first, then turn it.'); SND.tap(); return; }
+  if (G.budget) {
+    if (G.left <= 0) {
+      G.wrong++; SND.wrong(); spinBack();
+      say('Out of turns! The keys spin back to the start. Look carefully, then turn.');
+      return;
+    }
+    G.left--; showWhere();
+  }
   k.ang += dir * 90; k.r = (((k.ang / 90) % 4) + 4) % 4;
   dir > 0 ? SND.turnR() : SND.turnL();
   const g = $('keyRot'); if (g) g.style.transform = `rotate(${k.ang}deg)`;
@@ -500,6 +548,7 @@ function hint() {
     return;
   }
   const k = G.keys[ri];
+  if (G.budget && turnsNeeded(k) > G.left) { spinBack(); }
   let need = 0; for (let t = 0; t <= 3; t++) if (same(rot(k.cells, k.r + t), G.hole)) { need = t; break; }
   if (need === 0) { say('Hint: it already matches! Tap Try the key.'); $('tryBtn').classList.add('glow'); }
   else if (need === 1) { say('Hint: turn right one time.'); $('rightBtn').classList.add('glow'); }
