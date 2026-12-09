@@ -2329,7 +2329,22 @@ TOUCH_RULES = r"""    /* Touch targets: 44px minimum (Apple HIG / Material). Fiv
        (one card went 136px -> 156px); at 28x24 it also failed the 44px floor.
        Marking is a thing done while curating at the desk -- on the phone the
        Mobile-ready filter is what matters, and that stays visible. */
-    .mobile-btn { display: none; }"""
+    .mobile-btn { display: none; }
+    /* Grid view on touch (9 Dec 2026). Everything above was written for list
+       rows. A grid card is a column, so "flex: 1 1 0%" squeezed the name to 0px
+       tall -- the Surface showed cards with no names -- and five 44px stars
+       (220px) overflowed a 177px card. Here the card wraps as rows instead:
+       name, then badges and stars, then the buttons side by side. The stars
+       share the card's width (still 44px tall) rather than forcing 220px. */
+    .cat-app-list.view-grid .app-card { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; }
+    .cat-app-list.view-grid .app-main { display: flex; flex-direction: column; flex: 0 0 100%; padding-right: 0; }
+    .cat-app-list.view-grid .app-name { flex: none; padding-right: 2.6rem; }
+    .cat-app-list.view-grid .card-meta { order: 0; flex: none; }
+    .cat-app-list.view-grid .star-row { flex: 0 0 100%; }
+    .cat-app-list.view-grid .star { min-width: 0; flex: 1 1 0; }
+    .cat-app-list.view-grid .note-quick-btn,
+    .cat-app-list.view-grid .pin-btn,
+    .cat-app-list.view-grid .remove-btn { align-self: auto; margin-top: 0.2rem; }"""
 
 
 def generate_index(apps, reviews, base_url):
