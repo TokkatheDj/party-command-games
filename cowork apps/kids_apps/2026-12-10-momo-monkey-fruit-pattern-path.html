@@ -1,0 +1,661 @@
+<!-- CONCEPT: PUZZLE NIGHT - PUZZLES / BRAIN (routing under a pattern rule) - Momo's Fruit Path: Momo the monkey hops tile by tile (up, down or sideways) across a jungle grid of fruit to reach his treehouse, but he may only step on fruit in the order the pattern strip shows (banana, strawberry, banana, strawberry...); a wrong fruit is a slip that costs a star, a free Back button gets him out of dead ends, and planning ahead beats guessing. Every grid is generated fresh and checked solvable by a breadth-first search over (tile, pattern step); five levels grow from a single 2-fruit path to 3-fruit patterns, decoy branches and a "banana, banana, grapes" double-step pattern, then two Big kids levels (ages 9-11) with 4-fruit patterns, dense look-alike branches and a hop limit set from the true shortest route, rejected if a simple "always go up" strategy would work. Hint names the next useful hop (or says Back / Start over) and caps stars at 2; stars saved the moment they are earned; arrow keys, read-aloud. No timer, no losing. Ages 4-11. [style: Clay / sound: Chiptune] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Momo's Fruit Path</title>
+<style>
+:root{
+  --bg:#e9e4f5; --panel:#f4f1fb; --text:#2a2340; --muted:#5b5470;
+  --btn:#6b4fd8; --btn-dark:#4a32a8; --btn-text:#ffffff;
+  --leaf:#cdebd3; --goal:#ffe39a; --startc:#dcd2f4; --bad:#b3123f; --ring:#6b4fd8;
+  --gold:#7a4f00;
+  --sh-light:#ffffff; --sh-dark:rgba(80,60,150,.30);
+  --r:24px;
+  --font:"Nunito","Trebuchet MS",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  background:var(--bg);color:var(--text);font-family:var(--font);}
+#app{position:relative;height:100%;height:100dvh;}
+.screen{height:100%;}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;border:0;}
+button{font-family:inherit;cursor:pointer;border:0;color:inherit;}
+:focus-visible{outline:3px solid #1b1030;outline-offset:3px;}
+.btn{min-height:48px;padding:10px 18px;border-radius:var(--r);background:var(--btn);color:var(--btn-text);font-weight:800;
+  font-size:clamp(15px,4vw,19px);box-shadow:-4px -4px 10px var(--sh-light),5px 6px 12px var(--sh-dark);transition:transform .12s;}
+.btn:active{transform:scale(.93);}
+.btn.soft{background:var(--panel);color:var(--text);}
+.btn[aria-pressed="true"]{background:var(--btn-dark);color:#fff;}
+.btn[aria-pressed="false"]{background:var(--panel);color:var(--text);}
+.btn:disabled{background:#d9d3ea;color:#4a4360;cursor:default;box-shadow:none;}
+.btn.glow-btn{animation:ring 1s ease-in-out infinite;}
+
+/* ---------- HOME ---------- */
+#home{overflow-y:auto;padding:16px 14px 30px;}
+.hero{text-align:center;max-width:660px;margin:0 auto;}
+.mascot{font-size:clamp(56px,16vw,90px);line-height:1;animation:bob 2.4s ease-in-out infinite;}
+.title{font-weight:800;font-size:clamp(32px,9vw,54px);margin:6px 0 4px;line-height:1.05;
+  background:linear-gradient(90deg,#6b4fd8,#b0005a);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.desc{font-size:clamp(15px,4vw,19px);margin:6px auto 12px;max-width:560px;line-height:1.4;}
+.toggles{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:6px 0 16px;}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;max-width:760px;margin:0 auto;}
+.lvbtn{position:relative;background:var(--panel);color:var(--text);border-radius:var(--r);padding:14px 10px 12px;min-height:130px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;
+  box-shadow:-5px -5px 12px var(--sh-light),6px 7px 14px var(--sh-dark);transition:transform .12s;}
+.lvbtn:active{transform:scale(.95);}
+.lvbtn.big{background:#fbf1d9;}
+.lvnum{font-weight:800;font-size:15px;color:var(--muted);}
+.lvname{font-weight:800;font-size:clamp(16px,4.2vw,19px);overflow-wrap:anywhere;min-width:0;}
+.lvpat{font-size:24px;letter-spacing:2px;}
+.lvstars{font-size:22px;color:var(--gold);letter-spacing:2px;}
+.badge{background:#2a2340;color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:3px 10px;}
+.ribbons{text-align:center;margin:18px auto 4px;font-weight:800;font-size:17px;max-width:640px;}
+.how{max-width:620px;margin:18px auto 0;background:var(--panel);border-radius:var(--r);padding:12px 18px;line-height:1.45;font-size:15px;color:var(--muted);
+  box-shadow:-4px -4px 10px var(--sh-light),5px 6px 12px var(--sh-dark);}
+.how b{color:var(--text);}
+.how p{margin:6px 0;}
+
+/* ---------- PLAY ---------- */
+#play{display:grid;padding:8px 10px 10px;gap:8px;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "pat" "stage" "msg" "ctl";}
+.topbar{grid-area:top;display:flex;align-items:center;gap:6px 8px;min-width:0;flex-wrap:wrap;}
+.topbar .btn{padding:8px 14px;min-height:46px;font-size:16px;}
+.lvtitle{flex:1 1 110px;min-width:0;font-weight:800;font-size:clamp(16px,4.4vw,21px);overflow-wrap:break-word;line-height:1.15;}
+.starnow{font-size:22px;color:var(--gold);white-space:nowrap;letter-spacing:1px;}
+.hops{font-weight:800;font-size:15px;background:#2a2340;color:#fff;border-radius:999px;padding:6px 11px;white-space:nowrap;}
+.pattern{grid-area:pat;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  background:var(--panel);border-radius:var(--r);padding:8px 10px;box-shadow:-4px -4px 10px var(--sh-light),5px 6px 12px var(--sh-dark);}
+.plabel{font-weight:800;font-size:14px;color:var(--muted);}
+.strip{display:flex;gap:8px;align-items:center;}
+.chip{position:relative;width:48px;height:48px;border-radius:16px;background:#ffffff;display:grid;place-items:center;font-size:28px;line-height:1;
+  border:3px solid transparent;transition:transform .15s;}
+.chip.next{border-color:var(--btn);transform:scale(1.14);}
+.chip.next::after{content:"\25B2";position:absolute;bottom:-17px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--btn);}
+.loop{font-size:26px;font-weight:800;color:var(--muted);}
+.stage{grid-area:stage;display:flex;overflow:auto;min-height:0;padding:6px;}
+.board-wrap{position:relative;margin:auto;}
+.board{display:grid;gap:var(--gap,6px);grid-template-columns:repeat(var(--cols,4),var(--tile-sz,60px));grid-auto-rows:var(--tile-sz,60px);}
+.tile{position:relative;border-radius:16px;background:var(--panel);padding:0;line-height:1;display:grid;place-items:center;
+  font-size:calc(var(--tile-sz,60px)*.56);box-shadow:-3px -3px 6px var(--sh-light),3px 4px 8px var(--sh-dark);transition:background .2s;}
+.tile.trail{background:var(--leaf);}
+.tile.start{background:var(--startc);}
+.tile.goal{background:var(--goal);}
+.tile.glow{outline:4px solid var(--ring);outline-offset:1px;animation:ring 1s ease-in-out infinite;}
+.tile.near{outline:3px dashed var(--ring);outline-offset:1px;}
+.tile.bad{outline:4px solid var(--bad);animation:shake .4s;}
+.momo{position:absolute;left:0;top:0;width:var(--tile-sz,60px);height:var(--tile-sz,60px);display:grid;place-items:center;
+  font-size:calc(var(--tile-sz,60px)*.76);line-height:1;pointer-events:none;z-index:3;transition:transform .2s ease-out;}
+.momo span{display:block;}
+.momo span.hop{animation:hop .26s ease-out;}
+.momo span.shake{animation:shake .4s;}
+.momo span.party{animation:party .9s ease-in-out 2;}
+.msg{grid-area:msg;margin:0;min-height:48px;height:48px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;
+  font-weight:800;font-size:clamp(14px,3.9vw,18px);line-height:1.25;padding:0 6px;}
+.controls{grid-area:ctl;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}
+.controls .btn{flex:1 1 90px;max-width:180px;}
+@media (orientation:landscape) and (max-height:560px){
+  #play{grid-template-columns:minmax(230px,40%) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);
+    grid-template-areas:"top stage" "pat stage" "msg stage" "ctl stage";overflow-y:auto;}
+  .controls{align-content:flex-start;}
+  .msg{height:auto;min-height:48px;}
+}
+
+/* ---------- OVERLAY ---------- */
+.overlay{position:absolute;inset:0;background:rgba(42,35,64,.55);display:flex;z-index:10;overflow-y:auto;padding:14px;}
+.card{margin:auto;background:var(--panel);border-radius:var(--r);padding:20px 18px;max-width:420px;width:100%;text-align:center;
+  box-shadow:-5px -5px 14px rgba(255,255,255,.6),8px 10px 20px rgba(30,20,70,.35);}
+.card h2{margin:4px 0;font-size:clamp(24px,7vw,32px);font-weight:800;}
+.bigstars{font-size:46px;color:var(--gold);letter-spacing:4px;margin:4px 0;}
+.card p{font-size:17px;line-height:1.4;margin:8px 0 14px;}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+.row .btn{flex:1 1 120px;}
+#confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:9;}
+.cf{position:absolute;top:-40px;font-size:28px;animation:fall 1.7s linear forwards;}
+
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes hop{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-30%) scale(1.08)}100%{transform:translateY(0) scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+@keyframes party{0%,100%{transform:rotate(0) scale(1)}25%{transform:rotate(-14deg) scale(1.15)}75%{transform:rotate(14deg) scale(1.15)}}
+@keyframes ring{0%,100%{box-shadow:0 0 0 0 rgba(107,79,216,.55)}50%{box-shadow:0 0 0 7px rgba(107,79,216,0)}}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="home" class="screen" aria-labelledby="homeTitle">
+    <header class="hero">
+      <div class="mascot" aria-hidden="true">🐒</div>
+      <h1 class="title" id="homeTitle">Momo's Fruit Path</h1>
+      <p class="desc">Help Momo the monkey hop home to his treehouse! He can only step on fruit in the pattern's order: banana, strawberry, banana, strawberry...</p>
+    </header>
+    <div class="toggles">
+      <button class="btn" id="sndBtn" aria-pressed="true">Sound on</button>
+      <button class="btn" id="voiceBtn" aria-pressed="true">Read aloud on</button>
+    </div>
+    <div id="levels" class="levels"></div>
+    <p class="ribbons" id="ribbons"></p>
+    <div class="how">
+      <p><b>How to play:</b> tap a fruit right next to Momo (up, down or sideways) to hop onto it. Follow the pattern at the top: the fruit with the arrow is the one he needs next.</p>
+      <p>A wrong fruit is a slip. Fewer slips mean more stars. <b>Back</b> takes Momo back one hop, free. <b>Hint</b> shows a good next hop, but then the most you can get is 2 stars.</p>
+      <p><b>Big kids levels:</b> longer patterns, lots of tricky branches and a hop limit. Every hop counts, even ones you take back, so plan the shortest way first! Arrow keys work too.</p>
+    </div>
+  </section>
+
+  <section id="play" class="screen" hidden aria-label="Momo's Fruit Path game">
+    <div class="topbar">
+      <button class="btn soft" id="homeBtn">Home</button>
+      <div class="lvtitle" id="lvTitle"></div>
+      <div class="starnow" id="starNow" role="img" aria-label="3 stars"></div>
+      <div class="hops" id="hops" hidden></div>
+    </div>
+    <div class="pattern">
+      <span class="plabel" aria-hidden="true">Pattern</span>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <span class="loop" aria-hidden="true">&#8635;</span>
+      <span class="sr" id="patSr"></span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="board-wrap" id="boardWrap">
+        <div class="board" id="board"></div>
+        <div class="momo" id="momo" aria-hidden="true"><span>🐒</span></div>
+      </div>
+    </div>
+    <p class="msg" id="msg" aria-live="polite"></p>
+    <div class="controls">
+      <button class="btn" id="backBtn"><span aria-hidden="true">&#8617; </span>Back</button>
+      <button class="btn" id="hintBtn"><span aria-hidden="true">💡 </span>Hint</button>
+      <button class="btn soft" id="resetBtn">Start over</button>
+    </div>
+  </section>
+
+  <div class="overlay" id="winOv" hidden role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <div class="card">
+      <div class="mascot" aria-hidden="true">🐒🌳</div>
+      <h2 id="winTitle">Home sweet treehouse!</h2>
+      <div class="bigstars" id="winStars" role="img" aria-label="3 stars"></div>
+      <p id="winText"></p>
+      <div class="row">
+        <button class="btn" id="nextBtn">Next level</button>
+        <button class="btn" id="againBtn">New puzzle</button>
+        <button class="btn soft" id="winHomeBtn">Home</button>
+      </div>
+    </div>
+  </div>
+  <div id="confetti" aria-hidden="true"></div>
+</div>
+
+<script>
+/* ===== storage (never throws) ===== */
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const K_STARS = 'cowork-momo-fruit-path-stars', K_SND = 'cowork-momo-fruit-path-sound', K_VOICE = 'cowork-momo-fruit-path-voice';
+let stars = load(K_STARS, {}); if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+let soundOn = load(K_SND, true) !== false;
+let voiceOn = load(K_VOICE, true) !== false;
+
+/* ===== data ===== */
+const FRUITS = {
+  ban: { e: '🍌', n: 'banana', that: "That's a banana" },
+  str: { e: '🍓', n: 'strawberry', that: "That's a strawberry" },
+  gra: { e: '🍇', n: 'grapes', that: 'Those are grapes' },
+  coc: { e: '🍒', n: 'cherries', that: 'Those are cherries' },
+  ora: { e: '🍊', n: 'orange', that: "That's an orange" },
+  wat: { e: '🍉', n: 'watermelon', that: "That's a watermelon" },
+  kiw: { e: '🥝', n: 'kiwi', that: "That's a kiwi" },
+  pin: { e: '🍍', n: 'pineapple', that: "That's a pineapple" }
+};
+const ALL_FRUITS = Object.keys(FRUITS);
+const LEVELS = [
+  { id: 'l1', name: 'Banana Bend', R: 4, C: 4, pat: ['ban', 'str'], decoy: 0, minLen: 5, maxLen: 8 },
+  { id: 'l2', name: 'Berry Branches', R: 5, C: 4, pat: ['ban', 'str'], decoy: 0.3, minLen: 6, maxLen: 10 },
+  { id: 'l3', name: 'Grape Vine', R: 5, C: 5, pat: ['ban', 'str', 'gra'], decoy: 0.25, minLen: 7, maxLen: 11 },
+  { id: 'l4', name: 'Cherry Corner', R: 6, C: 5, pat: ['coc', 'ban', 'str'], decoy: 0.45, minLen: 8, maxLen: 13 },
+  { id: 'l5', name: 'Double Banana', R: 6, C: 5, pat: ['ban', 'ban', 'gra'], decoy: 0.45, minLen: 8, maxLen: 13 },
+  { id: 'b1', name: 'Tangled Jungle', big: true, R: 7, C: 6, pat: ['ban', 'str', 'gra', 'str'], decoy: 0.85, minLen: 9, maxLen: 16, slack: 2 },
+  { id: 'b2', name: 'Treetop Expert', big: true, R: 8, C: 6, pat: ['coc', 'coc', 'ban', 'gra'], decoy: 0.9, minLen: 10, maxLen: 18, slack: 1 }
+];
+const plural = (n, w, ws) => n + ' ' + (n === 1 ? w : (ws || w + 's'));
+const starText = s => '★'.repeat(s) + '☆'.repeat(3 - s);
+
+/* ===== puzzle generation + solver ===== */
+const rnd = n => Math.floor(Math.random() * n);
+function nbrs(p, c) {
+  const r = Math.floor(c / p.C), q = c % p.C, out = [];
+  if (r > 0) out.push(c - p.C);
+  if (r < p.R - 1) out.push(c + p.C);
+  if (q > 0) out.push(c - 1);
+  if (q < p.C - 1) out.push(c + 1);
+  return out;
+}
+// BFS over (tile, next pattern step). Returns {dist, first} to reach the treehouse, or null.
+function solve(p, from, idx) {
+  const L = p.pat.length, N = p.R * p.C;
+  const seen = new Uint8Array(N * L), first = new Int32Array(N * L), dist = new Int32Array(N * L);
+  const s0 = from * L + idx; seen[s0] = 1; first[s0] = -1;
+  const q = [s0];
+  for (let h = 0; h < q.length; h++) {
+    const s = q[h], c = (s / L) | 0, k = s % L;
+    for (const n of nbrs(p, c)) {
+      if (n === p.goal) return { dist: dist[s] + 1, first: first[s] === -1 ? n : first[s] };
+      if (p.grid[n] === p.pat[k]) {
+        const t = n * L + (k + 1) % L;
+        if (!seen[t]) { seen[t] = 1; dist[t] = dist[s] + 1; first[t] = first[s] === -1 ? n : first[s]; q.push(t); }
+      }
+    }
+  }
+  return null;
+}
+function carve(R, C, minLen, maxLen) {
+  const g = { R, C };
+  for (let t = 0; t < 200; t++) {
+    const start = (R - 1) * C + rnd(C), goal = rnd(C);
+    const path = [start], used = new Set(path);
+    let cur = start;
+    while (path.length <= maxLen) {
+      const ns = nbrs(g, cur).filter(n => !used.has(n));
+      if (ns.includes(goal) && path.length >= minLen) { path.push(goal); return { start, goal, path }; }
+      const cand = ns.filter(n => n !== goal);
+      if (!cand.length) break;
+      let tot = 0;
+      const w = cand.map(n => { const dr = Math.floor(n / C) - Math.floor(cur / C); const v = dr < 0 ? 1.3 : dr === 0 ? 2 : 0.7; tot += v; return v; });
+      let x = Math.random() * tot, pick = cand[cand.length - 1];
+      for (let i = 0; i < cand.length; i++) { x -= w[i]; if (x <= 0) { pick = cand[i]; break; } }
+      path.push(pick); used.add(pick); cur = pick;
+    }
+  }
+  return null;
+}
+// A "just keep climbing" player: always hops to a matching fruit that goes up most, never revisits.
+function greedyReaches(p, limit) {
+  let cur = p.start, idx = 0, hops = 0;
+  const seen = new Set([cur]), gc = p.goal % p.C;
+  while (hops < limit) {
+    const ns = nbrs(p, cur);
+    if (ns.includes(p.goal)) return hops + 1 <= limit;
+    const cand = ns.filter(n => !seen.has(n) && p.grid[n] === p.pat[idx]);
+    if (!cand.length) return false;
+    cand.sort((a, b) => (Math.floor(a / p.C) - Math.floor(b / p.C)) || (Math.abs(a % p.C - gc) - Math.abs(b % p.C - gc)));
+    cur = cand[0]; seen.add(cur); idx = (idx + 1) % p.pat.length; hops++;
+  }
+  return false;
+}
+function makePuzzle(lv) {
+  const { R, C, pat } = lv, L = pat.length, N = R * C;
+  const fillers = ALL_FRUITS.filter(f => !pat.includes(f));
+  let fallback = null;
+  for (let t = 0; t < 4000; t++) {
+    const cv = carve(R, C, lv.minLen, lv.maxLen);
+    if (!cv) continue;
+    const grid = new Array(N).fill(null);
+    cv.path.forEach((c, i) => { if (i > 0 && c !== cv.goal) grid[c] = pat[(i - 1) % L]; });
+    for (let c = 0; c < N; c++) {
+      if (grid[c] == null && c !== cv.start && c !== cv.goal)
+        grid[c] = Math.random() < lv.decoy ? pat[rnd(L)] : fillers[rnd(fillers.length)];
+    }
+    const p = { R, C, pat, grid, start: cv.start, goal: cv.goal };
+    const s = solve(p, p.start, 0);
+    if (!s) continue;                       // never show an unsolvable grid
+    p.shortest = s.dist;
+    p.limit = lv.big ? s.dist + lv.slack : 0;
+    if (!fallback || p.shortest > fallback.shortest) fallback = p;
+    if (s.dist < lv.minLen) continue;
+    if (lv.big && greedyReaches(p, p.limit)) continue;
+    return p;
+  }
+  return fallback;
+}
+
+/* ===== sound: Chiptune kit ===== */
+let AC = null, master = null, pulseWave = null, noiseBuf = null;
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor();
+      master = AC.createGain(); master.gain.value = soundOn ? 0.5 : 0;
+      master.connect(comp); comp.connect(AC.destination);
+      const n = 32, re = new Float32Array(n), im = new Float32Array(n);
+      for (let k = 1; k < n; k++) { re[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * 0.25); im[k] = 0; }
+      pulseWave = AC.createPeriodicWave(re, im);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.3, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { AC = null; return null; }
+  }
+  if (AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+  return AC;
+}
+function tone(f, at, dur, type, vol) {
+  const a = ac(); if (!a) return;
+  const t0 = a.currentTime + at;
+  const o = a.createOscillator();
+  if (type === 'pulse') o.setPeriodicWave(pulseWave); else o.type = 'square';
+  o.frequency.setValueAtTime(f, t0);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.16, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.03);
+}
+function snare(at, dur, vol) {
+  const a = ac(); if (!a) return;
+  const t0 = a.currentTime + at;
+  const s = a.createBufferSource(); s.buffer = noiseBuf;
+  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.14, t0 + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + (dur || 0.1));
+  s.connect(hp); hp.connect(g); g.connect(master); s.start(t0); s.stop(t0 + (dur || 0.1) + 0.03);
+}
+const PENTA = [1, 1.125, 1.25, 1.5, 1.667];
+const sfx = {
+  tap() { tone(880, 0, 0.05, 'pulse', 0.08); },
+  hop(k) { const b = 523.25 * PENTA[k % 5]; tone(b, 0, 0.05, 'pulse', 0.12); tone(b * 1.25, 0.02, 0.05, 'pulse', 0.12); tone(b * 1.5, 0.04, 0.09, 'pulse', 0.12); },
+  wrong() { tone(233, 0, 0.13, 'square', 0.12); tone(175, 0.13, 0.22, 'square', 0.12); snare(0, 0.07, 0.08); },
+  back() { tone(660, 0, 0.06, 'pulse', 0.1); tone(440, 0.06, 0.09, 'pulse', 0.1); },
+  hint() { tone(784, 0, 0.05, 'pulse', 0.1); tone(988, 0.02, 0.05, 'pulse', 0.1); tone(1175, 0.04, 0.12, 'pulse', 0.1); },
+  motif() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.12, i === 3 ? 0.3 : 0.11, 'square', 0.12)); snare(0.36, 0.12, 0.1); },
+  win() {
+    sfx.motif();
+    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => tone(f, 0.55 + i * 0.02, 0.08, 'pulse', 0.09));
+    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => tone(f, 0.7 + i * 0.02, 0.12, 'pulse', 0.09));
+    snare(0.55, 0.08, 0.1); snare(0.7, 0.14, 0.1);
+  },
+  puff() { [659.25, 587.33, 523.25, 392].forEach((f, i) => tone(f, i * 0.1, 0.12, 'pulse', 0.1)); }
+};
+function say(text) {
+  if (!voiceOn || !text || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {}
+}
+
+/* ===== elements ===== */
+const $ = id => document.getElementById(id);
+const home = $('home'), play = $('play'), board = $('board'), boardWrap = $('boardWrap'), stage = $('stage'), momo = $('momo');
+const msgEl = $('msg'), strip = $('strip'), patSr = $('patSr'), hopsEl = $('hops'), starNow = $('starNow');
+const backBtn = $('backBtn'), hintBtn = $('hintBtn'), resetBtn = $('resetBtn'), homeBtn = $('homeBtn');
+const winOv = $('winOv');
+let G = null, tiles = [];
+
+function setMsg(text, speak) { msgEl.textContent = text; if (speak !== false) say(typeof speak === 'string' ? speak : text.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '')); }
+
+/* ===== home ===== */
+function renderHome() {
+  const box = $('levels'); box.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const s = stars[lv.id] || 0;
+    const b = document.createElement('button');
+    b.className = 'lvbtn' + (lv.big ? ' big' : '');
+    b.innerHTML = `<span class="lvnum">Level ${i + 1}</span><span class="lvname">${lv.name}</span>` +
+      `<span class="lvpat" aria-hidden="true">${lv.pat.map(f => FRUITS[f].e).join('')}</span>` +
+      `<span class="lvstars" aria-hidden="true">${starText(s)}</span><span class="sr">, ${plural(s, 'star')} of 3</span>` +
+      (lv.big ? '<span class="badge">Big kids</span>' : '');
+    b.addEventListener('click', () => { sfx.tap(); startLevel(i); });
+    box.appendChild(b);
+  });
+  const champ = LEVELS.filter(l => !l.big).every(l => (stars[l.id] || 0) > 0);
+  const expert = LEVELS.filter(l => l.big).every(l => (stars[l.id] || 0) > 0);
+  const parts = [];
+  if (champ) parts.push('🎀 Jungle Champ ribbon!');
+  if (expert) parts.push('🏅 Treetop Expert medal!');
+  $('ribbons').textContent = parts.length ? parts.join('  ') : 'Finish levels 1 to 5 to win the Jungle Champ ribbon.';
+  $('sndBtn').setAttribute('aria-pressed', soundOn); $('sndBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
+  $('voiceBtn').setAttribute('aria-pressed', voiceOn); $('voiceBtn').textContent = voiceOn ? 'Read aloud on' : 'Read aloud off';
+}
+$('sndBtn').addEventListener('click', () => {
+  soundOn = !soundOn; save(K_SND, soundOn);
+  if (master) master.gain.value = soundOn ? 0.5 : 0;
+  renderHome(); if (soundOn) sfx.tap();
+});
+$('voiceBtn').addEventListener('click', () => {
+  voiceOn = !voiceOn; save(K_VOICE, voiceOn);
+  if (!voiceOn) { try { speechSynthesis.cancel(); } catch (e) {} }
+  renderHome(); sfx.tap(); if (voiceOn) say('Read aloud is on.');
+});
+function goHome() {
+  G = null; winOv.hidden = true; play.hidden = true; home.hidden = false;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  resetConfirm(homeBtn, 'Home'); resetConfirm(resetBtn, 'Start over');
+  renderHome();
+}
+
+/* ===== play ===== */
+function startLevel(i, keep) {
+  const lv = LEVELS[i];
+  const p = (keep && G && G.lvIndex === i) ? G.p : makePuzzle(lv);
+  G = { lvIndex: i, lv, p, cur: p.start, idx: 0, hist: [], hops: 0, mistakes: 0, hinted: false, done: false, busy: false, token: {} };
+  home.hidden = true; winOv.hidden = true; play.hidden = false;
+  resetConfirm(homeBtn, 'Home'); resetConfirm(resetBtn, 'Start over');
+  $('lvTitle').textContent = `Level ${i + 1}: ${lv.name}`;
+  hopsEl.hidden = !lv.big;
+  strip.innerHTML = lv.pat.map((f, k) => `<span class="chip" data-k="${k}">${FRUITS[f].e}</span>`).join('');
+  buildBoard();
+  updateAll();
+  sizeBoard();
+  sfx.motif();
+  const order = lv.pat.map(f => FRUITS[f].n).join(', ');
+  const first = FRUITS[lv.pat[0]];
+  setMsg(lv.big ? `Reach the treehouse in ${plural(p.limit, 'hop')} or fewer! Next: ${first.n} ${first.e}` : `Follow the pattern to the treehouse! Next: ${first.n} ${first.e}`,
+    `Hop on the fruit in this order: ${order}, and again, all the way to the treehouse.` + (lv.big ? ` You have ${plural(p.limit, 'hop')}.` : ''));
+}
+function buildBoard() {
+  const p = G.p; board.innerHTML = ''; tiles = [];
+  for (let c = 0; c < p.R * p.C; c++) {
+    const b = document.createElement('button');
+    const r = Math.floor(c / p.C) + 1, q = c % p.C + 1;
+    b.className = 'tile';
+    let em, name;
+    if (c === p.start) { b.classList.add('start'); em = '🌿'; name = 'Start'; }
+    else if (c === p.goal) { b.classList.add('goal'); em = '🌳'; name = 'Treehouse'; }
+    else { em = FRUITS[p.grid[c]].e; name = FRUITS[p.grid[c]].n; }
+    b.innerHTML = `<span aria-hidden="true">${em}</span><span class="sr">${name}, row ${r}, column ${q}</span>`;
+    b.addEventListener('click', () => tapTile(c));
+    board.appendChild(b); tiles.push(b);
+  }
+}
+function sizeBoard() {
+  if (!G || play.hidden) return;
+  const p = G.p, gap = p.C >= 6 ? 5 : 6;
+  const w = stage.clientWidth - 14, h = stage.clientHeight - 14;
+  let s = Math.floor(Math.min((w - gap * (p.C - 1)) / p.C, (h - gap * (p.R - 1)) / p.R));
+  s = Math.max(44, Math.min(96, s || 44));
+  boardWrap.style.setProperty('--tile-sz', s + 'px');
+  board.style.setProperty('--gap', gap + 'px');
+  board.style.setProperty('--cols', p.C);
+  placeMomo();
+}
+function placeMomo() {
+  if (!G || !tiles[G.cur]) return;
+  const t = tiles[G.cur];
+  momo.style.transform = `translate(${t.offsetLeft}px, ${t.offsetTop}px)`;
+}
+function animMomo(cls) {
+  const sp = momo.firstElementChild;
+  sp.classList.remove('hop', 'shake', 'party'); void sp.offsetWidth; sp.classList.add(cls);
+}
+function calcStars() {
+  let s = G.mistakes === 0 ? 3 : G.mistakes <= 2 ? 2 : 1;
+  if (G.hinted) s = Math.min(s, 2);
+  return s;
+}
+function updateAll() {
+  const p = G.p;
+  const trail = new Set(G.hist.map(h => h.cell)); trail.add(G.cur);
+  tiles.forEach((t, c) => { t.classList.toggle('trail', trail.has(c) && c !== p.start && c !== p.goal); t.classList.remove('near'); });
+  [...strip.children].forEach((ch, k) => ch.classList.toggle('next', k === G.idx));
+  const want = FRUITS[p.pat[G.idx]];
+  patSr.textContent = `Pattern: ${p.pat.map(f => FRUITS[f].n).join(', ')}, then again. Next: ${want.n}.`;
+  backBtn.disabled = !G.hist.length || G.done;
+  if (G.lv.big) hopsEl.textContent = `Hops left: ${Math.max(0, p.limit - G.hops)}`;
+  const s = calcStars();
+  starNow.textContent = starText(s); starNow.setAttribute('aria-label', plural(s, 'star') + ' so far');
+  placeMomo();
+}
+function clearGlow() {
+  tiles.forEach(t => t.classList.remove('glow', 'near'));
+  backBtn.classList.remove('glow-btn'); resetBtn.classList.remove('glow-btn');
+}
+function tapTile(n) {
+  if (!G || G.done || G.busy) return;
+  const p = G.p;
+  if (n === G.cur) return;
+  clearGlow();
+  if (!nbrs(p, G.cur).includes(n)) {
+    sfx.tap();
+    nbrs(p, G.cur).forEach(c => tiles[c].classList.add('near'));
+    setMsg('Momo hops one tile at a time: up, down or sideways.');
+    return;
+  }
+  if (n === p.start) { sfx.tap(); setMsg("That's where Momo started. Tap Back to go back."); return; }
+  if (n === p.goal) {
+    G.hist.push({ cell: G.cur, idx: G.idx }); G.cur = n; G.hops++;
+    animMomo('hop'); updateAll(); win(); return;
+  }
+  const f = p.grid[n], want = p.pat[G.idx];
+  if (f === want) {
+    G.hist.push({ cell: G.cur, idx: G.idx }); G.cur = n; G.idx = (G.idx + 1) % p.pat.length; G.hops++;
+    sfx.hop(G.hops); animMomo('hop'); updateAll(); afterHop();
+  } else {
+    G.mistakes++;
+    sfx.wrong(); animMomo('shake');
+    const t = tiles[n]; t.classList.remove('bad'); void t.offsetWidth; t.classList.add('bad');
+    const tok = G.token; setTimeout(() => { if (G && G.token === tok) t.classList.remove('bad'); }, 700);
+    setMsg(`Oops! ${FRUITS[f].that}. Next: ${FRUITS[want].n} ${FRUITS[want].e}`, `Oops! ${FRUITS[f].that}. Momo needs ${FRUITS[want].n}.`);
+    updateAll();
+  }
+}
+function afterHop() {
+  const p = G.p, ns = nbrs(p, G.cur);
+  if (G.lv.big && G.hops >= p.limit) { outOfPuff(); return; }
+  if (ns.includes(p.goal)) { setMsg('The treehouse is right there. Hop in! 🌳'); return; }
+  const want = FRUITS[p.pat[G.idx]];
+  if (!ns.some(c => p.grid[c] === p.pat[G.idx])) { setMsg(`No ${want.n} next to Momo. Tap Back!`); return; }
+  setMsg(`Yum! Next: ${want.n} ${want.e}`, want.n);
+}
+function outOfPuff() {
+  G.busy = true; sfx.puff();
+  setMsg('Out of hops! Back to the start. Look for a shorter way.');
+  const tok = G.token;
+  setTimeout(() => {
+    if (!G || G.token !== tok) return;
+    G.mistakes++; G.cur = G.p.start; G.idx = 0; G.hist = []; G.hops = 0; G.busy = false;
+    animMomo('hop'); updateAll();
+  }, 1100);
+}
+function back() {
+  if (!G || G.done || G.busy || !G.hist.length) return;
+  clearGlow();
+  const h = G.hist.pop(); G.cur = h.cell; G.idx = h.idx;
+  sfx.back(); animMomo('hop'); updateAll();
+  const want = FRUITS[G.p.pat[G.idx]];
+  setMsg(`Back one hop. Next: ${want.n} ${want.e}`, `Back. Next is ${want.n}.`);
+}
+function hint() {
+  if (!G || G.done || G.busy) return;
+  G.hinted = true; sfx.hint(); clearGlow(); updateAll();
+  const p = G.p, r = solve(p, G.cur, G.idx);
+  if (!r) { backBtn.classList.add('glow-btn'); setMsg('No way on from here. Tap Back!'); return; }
+  if (G.lv.big && r.dist > p.limit - G.hops) { resetBtn.classList.add('glow-btn'); setMsg('Not enough hops left from here. Tap Start over!'); return; }
+  tiles[r.first].classList.add('glow');
+  if (r.first === p.goal) setMsg('Hop into the treehouse! 🌳');
+  else { const f = FRUITS[p.grid[r.first]]; setMsg(`Try the glowing ${f.n} ${f.e}`, `Try the glowing ${f.n}.`); }
+}
+function restartSame() {
+  if (!G || G.done || G.busy) return;
+  clearGlow();
+  G.cur = G.p.start; G.idx = 0; G.hist = []; G.hops = 0;
+  sfx.back(); animMomo('hop'); updateAll();
+  const first = FRUITS[G.p.pat[0]];
+  setMsg(`Fresh start! Next: ${first.n} ${first.e}`, `Fresh start. Next is ${first.n}.`);
+}
+function win() {
+  G.done = true;
+  const s = calcStars(), lv = G.lv;
+  if (s > (stars[lv.id] || 0)) { stars[lv.id] = s; save(K_STARS, stars); }   // saved the moment it is earned
+  sfx.win(); animMomo('party'); confetti(); updateAll();
+  setMsg('Home sweet treehouse! 🎉', 'Home sweet treehouse!');
+  const tok = G.token, hops = G.hops, slips = G.mistakes, shortest = G.p.shortest, hinted = G.hinted;
+  setTimeout(() => {
+    if (!G || G.token !== tok) return;
+    $('winStars').textContent = starText(s); $('winStars').setAttribute('aria-label', plural(s, 'star'));
+    let t = `Momo got home in ${plural(hops, 'hop')}` + (slips ? ` with ${plural(slips, 'slip')}.` : ' with no slips!');
+    if (hinted) t += ' You used a hint.';
+    if (lv.big) t += ` The shortest way is ${plural(shortest, 'hop')}.`;
+    if (s === 3) t += ' Perfect!';
+    $('winText').textContent = t;
+    $('nextBtn').hidden = G.lvIndex >= LEVELS.length - 1;
+    $('nextBtn').textContent = LEVELS[G.lvIndex + 1] && LEVELS[G.lvIndex + 1].big ? 'Next: Big kids' : 'Next level';
+    winOv.hidden = false;
+    ($('nextBtn').hidden ? $('againBtn') : $('nextBtn')).focus();
+    say(s === 3 ? 'Three stars! Perfect!' : plural(s, 'star') + '! Well done!');
+  }, 1100);
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = $('confetti'), em = ['🍌', '🍓', '🍇', '🍒', '⭐', '🍃'];
+  for (let i = 0; i < 22; i++) {
+    const s = document.createElement('span'); s.className = 'cf';
+    s.textContent = em[i % em.length];
+    s.style.left = (Math.random() * 96) + '%'; s.style.animationDelay = (Math.random() * 0.5) + 's';
+    box.appendChild(s); setTimeout(() => s.remove(), 2400);
+  }
+}
+
+/* two-tap confirm for things that throw progress away (second tap must be 700 ms+ later) */
+function resetConfirm(btn, label) { btn._armed = 0; btn.textContent = label; btn.classList.remove('glow-btn'); }
+function confirmTap(btn, label, armedLabel, action) {
+  const now = performance.now();
+  if (btn._armed) {
+    if (now - btn._armed < 700) return;
+    resetConfirm(btn, label); action(); return;
+  }
+  btn._armed = now; btn.textContent = armedLabel;
+  setTimeout(() => { if (btn._armed === now) resetConfirm(btn, label); }, 3500);
+}
+homeBtn.addEventListener('click', () => {
+  if (!G || G.done || G.hops === 0) { sfx.tap(); goHome(); return; }
+  sfx.tap(); confirmTap(homeBtn, 'Home', 'Tap again', goHome);
+});
+resetBtn.addEventListener('click', () => {
+  if (!G || G.done || G.busy) return;
+  if (G.hops === 0 && !G.hist.length) { sfx.tap(); setMsg('Momo is already at the start!'); return; }
+  sfx.tap(); confirmTap(resetBtn, 'Start over', 'Tap again', restartSame);
+});
+backBtn.addEventListener('click', back);
+hintBtn.addEventListener('click', hint);
+$('nextBtn').addEventListener('click', () => { sfx.tap(); if (G) startLevel(G.lvIndex + 1); });
+$('againBtn').addEventListener('click', () => { sfx.tap(); if (G) startLevel(G.lvIndex); });
+$('winHomeBtn').addEventListener('click', () => { sfx.tap(); goHome(); });
+
+document.addEventListener('keydown', e => {
+  if (!G || play.hidden || !winOv.hidden) return;
+  const p = G.p, r = Math.floor(G.cur / p.C), q = G.cur % p.C;
+  let n = -1;
+  if (e.key === 'ArrowUp' && r > 0) n = G.cur - p.C;
+  else if (e.key === 'ArrowDown' && r < p.R - 1) n = G.cur + p.C;
+  else if (e.key === 'ArrowLeft' && q > 0) n = G.cur - 1;
+  else if (e.key === 'ArrowRight' && q < p.C - 1) n = G.cur + 1;
+  else if (e.key === 'Backspace' || e.key === 'b' || e.key === 'B') { e.preventDefault(); back(); return; }
+  else if (e.key === 'h' || e.key === 'H') { hint(); return; }
+  if (e.key.startsWith('Arrow')) e.preventDefault();
+  if (n >= 0) tapTile(n);
+});
+if ('ResizeObserver' in window) new ResizeObserver(() => sizeBoard()).observe(stage);
+window.addEventListener('resize', sizeBoard);
+
+window.__momo = { LEVELS, makePuzzle, solve, greedyReaches, startLevel, tapTile, back, hint, get G() { return G; } };
+renderHome();
+
+/* double-tap guard: a second tap must not press whatever the next screen puts under the finger */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
