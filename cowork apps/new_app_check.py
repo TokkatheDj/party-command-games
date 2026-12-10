@@ -160,6 +160,8 @@ def name_problems(out):
     guard alone came too late (Stowaway carried a name in a comment for 3+ weeks). Only the COUNT is written:
     these results go to logs, reviews and the house status page. No list on this machine: log it, fail nothing."""
     try:
+        if HERE not in sys.path:   # python -I leaves this folder off the path (10 Dec: 5 runs skipped the check)
+            sys.path.insert(0, HERE)
         from add_to_arcade import private_names_in
     except Exception as e:                      # never break the nightly run over this
         log("family-names check skipped: %s" % type(e).__name__)
