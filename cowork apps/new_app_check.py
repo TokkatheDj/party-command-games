@@ -108,8 +108,8 @@ def recent_apps(look=RECENT_DAYS):
     for root, dirs, files in os.walk(HERE):
         dirs[:] = [d for d in dirs if d not in ("node_modules", ".git", "__pycache__")]
         for f in files:
-            if not f.lower().endswith(".html"):
-                continue
+            if not f.lower().endswith(".html") or f.startswith("_"):
+                continue                     # "_" names are scratch/test copies (10 Dec 2026: __padcheck_old.html reached the Arcade)
             rel = os.path.relpath(os.path.join(root, f), HERE).replace(os.sep, "/")
             if "/" not in rel or rel.startswith(SKIP_DIRS):
                 continue
