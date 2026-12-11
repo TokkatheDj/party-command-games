@@ -45,6 +45,7 @@ h1{margin:4px 0 0;text-align:center;font-size:clamp(30px,9vw,52px);line-height:1
 .card:active{transform:translate(3px,3px) rotate(0deg);box-shadow:1px 1px 0 var(--ink)}
 .card .ic{font-size:40px;line-height:1.1}
 .card .nm{font-size:clamp(18px,4.8vw,22px);font-weight:800}
+.card .bigTag{font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff}
 .card .ds{font-size:clamp(13px,3.5vw,15px);color:var(--muted);line-height:1.25}
 .card .st{font-size:22px;letter-spacing:2px;color:var(--ink)}
 .card:nth-child(1){background:#ffe3e0} .card:nth-child(2){background:#fff1cf}
@@ -141,8 +142,14 @@ const TRICKS = [
   {id:'bubble', name:'Bubble Drop', icon:'🫧', desc:'Hold to let it down, let go in the bubble!', col:'#2a9d8f', ring:'#c9f1ea',
    start:'Hold the button, let go inside the bubble!',
    yes:['Pop! Right in the bubble!','Splish-pop!','Bubble buster!','Just right!'],
-   tip:'Let go when the bubble shines.'}
+   tip:'Let go when the bubble shines.'},
+  // Big kids (11 Dec 2026): Around the World, but pop it on pass 2 or 3 - count the laps while you time it
+  {id:'count', name:'Count & Pop', icon:'🔢', big:true, desc:'Count the passes, then pop!', col:'#7b2cbf', ring:'#e3cdfa',
+   start:'Count the passes! Pop it on the right one.',
+   yes:['POP! Right on time!','Great counting!','Pass perfect!','Counted and popped!'],
+   tip:'Say the passes out loud: one, two, three...'}
 ];
+const isWorld = id => id==='world' || id==='count';
 const KEY = 'cowork-rocco-yoyo-stars';
 let saved = {};
 try{ saved = JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ saved = {}; }
@@ -218,13 +225,13 @@ function buildMenu(){
   TRICKS.forEach((t,i)=>{
     const s = saved[t.id]||0;
     const b = document.createElement('button'); b.className='card';
-    b.innerHTML = `<span class="ic" aria-hidden="true">${t.icon}</span><span class="nm">${t.name}</span>`+
+    b.innerHTML = `<span class="ic" aria-hidden="true">${t.icon}</span>${t.big?'<span class="bigTag">Big kids</span>':''}<span class="nm">${t.name}</span>`+
       `<span class="ds">${t.desc}</span><span class="st" aria-hidden="true">${starStr(s)}</span>`+
       `<span class="sr">${s} of 3 stars</span>`;
     b.addEventListener('click',()=>{ initAudio(); startTrick(i); });
     box.appendChild(b);
   });
-  $('ribbon').classList.toggle('on', TRICKS.every(t=>(saved[t.id]||0)===3));
+  $('ribbon').classList.toggle('on', TRICKS.every(t=>t.big||(saved[t.id]||0)===3));
 }
 function show(id){ ['menu','play'].forEach(s=>$(s).classList.toggle('on', s===id)); }
 $('homeBtn').addEventListener('click',()=>{ G.active=false; $('done').classList.remove('on'); buildMenu(); show('menu'); });
@@ -252,7 +259,7 @@ function rnd(a,b){ return a+Math.random()*(b-a); }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const yr = ()=>clamp(Math.min(W,H)*0.045,15,26);
 const floorY = ()=>H*0.86;
-function paw(){ return G.trick.id==='world' ? {x:W/2, y:H*0.42} : {x:W/2+18, y:Math.max(64,H*0.17)}; }
+function paw(){ return isWorld(G.trick.id) ? {x:W/2, y:H*0.42} : {x:W/2+18, y:Math.max(64,H*0.17)}; }
 
 function startTrick(i){
   G.ti=i; G.trick=TRICKS[i]; G.n=0; G.hits=0; G.results=[]; G.active=true; parts=[]; floaters=[];
@@ -285,9 +292,11 @@ function newThrow(){
     G.tx = p.x + G.dir*rnd(0.16,0.34)*W; G.tx = clamp(G.tx, G.hw+8, W-G.hw-8);
     G.phase='fall'; SFX.throw();
   }
-  else if(id==='world'){
+  else if(isWorld(id)){
     G.R = Math.min(W*0.36, H*0.28); G.w = 2.6+0.18*k; G.tol = Math.max(0.2, 0.36-0.015*k);
     G.ang = Math.PI/2; G.trav=0; G.ba = Math.PI/2 + rnd(1.3, Math.PI*2-1.3);
+    if(id==='count'){ G.need = [2,3,2,3,3,2,3,3][k]; G.pass=0; G.inZone=false; G.w = 2.3+0.08*k; G.tol = Math.max(0.26, 0.36-0.01*k);
+      setMsg(`Pop it on pass ${['','one','two','three'][G.need]}!`); }
     G.phase='unroll'; SFX.throw();
   }
   else if(id==='bubble'){
@@ -305,10 +314,10 @@ function endThrow(hit, text){
 }
 function success(){
   const t=G.trick; endThrow(true, t.yes[Math.floor(Math.random()*t.yes.length)]);
-  const sx = t.id==='world' ? G.R*Math.cos(G.ba)+paw().x : G.x;
-  const sy = t.id==='world' ? G.R*Math.sin(G.ba)+paw().y : G.y;
+  const sx = isWorld(t.id) ? G.R*Math.cos(G.ba)+paw().x : G.x;
+  const sy = isWorld(t.id) ? G.R*Math.sin(G.ba)+paw().y : G.y;
   burst(sx, sy, 22);
-  if(t.id==='world'){ SFX.pop(); floatText('POP!', sx, sy-30); }
+  if(isWorld(t.id)){ SFX.pop(); floatText('POP!', sx, sy-30); }
   else if(t.id==='walk'){ SFX.woof(); floatText('Woof!', G.tx, floorY()-70); }
   else if(t.id==='bubble'){ SFX.pop(); floatText('POP!', G.x+40, G.y); }
   else { SFX.yes(); floatText('Zip!', G.x+40, G.y); }
@@ -333,8 +342,14 @@ function press(){
       else if((G.x-G.tx)*G.dir < 0) miss('Too soon! Let the puppy reach the doghouse.');
       else miss('Oops, puppy rolled past! Tap a bit sooner.');
     } else if(ph==='fall'){ SFX.early(); miss('Too soon! Let it reach the ground first.'); }
-  } else if(id==='world'){
-    if(ph==='circle'){
+  } else if(isWorld(id)){
+    if(ph==='circle' && id==='count'){
+      const d = angDist(G.ang, G.ba);
+      if(d < G.tol && G.pass===G.need) success();
+      else if(d < G.tol) miss(`That was pass ${G.pass}. Keep counting: pop it on pass ${G.need}!`);
+      else miss(`Swoosh! Wait for the balloon, and count the passes.`);
+    }
+    else if(ph==='circle'){
       const d = angDist(G.ang, G.ba);
       if(d < G.tol) success();
       else miss(d < 1.0 ? 'So close! Tap right when it touches the balloon.' : 'Swoosh! Wait for the balloon.');
@@ -361,7 +376,7 @@ function finish(){
   $('bigStars').textContent = starStr(s);
   $('doneTitle').textContent = s===3 ? 'Amazing trick!' : s===2 ? 'Great trick!' : 'Nice trying!';
   $('doneText').textContent = `You did ${h} of ${THROWS} throws!`;
-  $('doneTip').textContent = s===3 ? (TRICKS.every(t=>(saved[t.id]||0)===3) ? 'Rocco says: you are a Yo-Yo Champ!' : 'Rocco says: try another trick!')
+  $('doneTip').textContent = s===3 ? (TRICKS.every(t=>t.big||(saved[t.id]||0)===3) ? 'Rocco says: you are a Yo-Yo Champ!' : 'Rocco says: try another trick!')
                                     : 'Rocco\'s tip: ' + G.trick.tip;
   $('done').classList.add('on'); renderPips(); SFX.win();
   burst(W/2, H*0.4, 40);
@@ -403,11 +418,17 @@ function update(dt){
     else if(G.phase==='roll'){ G.x += G.dir*G.v*dt; G.y=fy; G.spin += G.dir*G.v*dt/r;
       if(G.dir>0 ? G.x > W-r-6 : G.x < r+6){ G.x = clamp(G.x, r+6, W-r-6); miss('Bonk! Tap when it reaches the doghouse.'); } }
   }
-  else if(id==='world'){
+  else if(isWorld(id)){
     if(G.phase==='unroll'){ const u=Math.min(1,G.t/0.35); G.L=G.R*u; G.ang=Math.PI/2; G.spin+=dt*20;
       if(u>=1){ G.phase='circle'; G.t=0; } }
     else if(G.phase==='circle'){ G.ang += G.w*dt; G.trav += G.w*dt; G.L=G.R; G.spin+=dt*24;
-      if(G.trav > Math.PI*4){ miss('Dizzy! Tap when it passes the balloon.'); } }
+      if(id==='count'){
+        const inZ = angDist(G.ang,G.ba) < G.tol;
+        if(inZ && !G.inZone) G.pass++;
+        if(!inZ && G.inZone && G.pass===G.need){ G.inZone=false; miss(`Pass ${G.pass} went by! Tap on pass ${G.need}, right at the balloon.`); return; }
+        G.inZone = inZ;
+      }
+      else if(G.trav > Math.PI*4){ miss('Dizzy! Tap when it passes the balloon.'); } }
     if(G.phase!=='back'){ G.x = p.x + G.L*Math.cos(G.ang); G.y = p.y + G.L*Math.sin(G.ang); }
   }
   else if(id==='bubble'){
@@ -444,7 +465,7 @@ function drawBg(){
   // tufts
   ctx.strokeStyle=INK; ctx.lineWidth=2.5;
   for(let x=24;x<W;x+=70){ ctx.beginPath(); ctx.moveTo(x,fy+18); ctx.lineTo(x+4,fy+8); ctx.moveTo(x+8,fy+18); ctx.lineTo(x+10,fy+6); ctx.stroke(); }
-  if(G.trick.id!=='world'){
+  if(!isWorld(G.trick.id)){
     // branch Rocco sits on
     const p=paw();
     shadowed(()=>{ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-10, p.y-30, W*0.62, 16, 8) : ctx.rect(-10,p.y-30,W*0.62,16); }, '#a0673a');
@@ -534,7 +555,7 @@ function draw(){
   if(id==='walk' && (G.phase==='fall'||G.phase==='roll')){
     drawDoghouse(G.tx, floorY(), G.hw, G.phase==='roll' && Math.abs(G.x-G.tx)<G.hw);
   }
-  if(id==='world'){
+  if(isWorld(id)){
     ctx.setLineDash([6,8]); ctx.strokeStyle='#5a4e6e'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(p.x,p.y,Math.min(W*0.36,H*0.28),0,7); ctx.stroke(); ctx.setLineDash([]);
     if(playing && (G.phase==='circle'||G.phase==='unroll')){
       const bx=p.x+G.R*Math.cos(G.ba), by=p.y+G.R*Math.sin(G.ba);
@@ -546,7 +567,7 @@ function draw(){
   }
   // Rocco + arm
   let hx, hy;
-  if(id==='world'){ hx=p.x - Math.min(W*0.36,H*0.28) - 10; hy=Math.min(H-40, p.y+Math.min(W*0.36,H*0.28)+26); hx=Math.max(34,hx); }
+  if(isWorld(id)){ hx=p.x - Math.min(W*0.36,H*0.28) - 10; hy=Math.min(H-40, p.y+Math.min(W*0.36,H*0.28)+26); hx=Math.max(34,hx); }
   else { hx=p.x-58; hy=p.y-34; }
   drawRocco(hx,hy,1,G.mood);
   drawArm(hx+18,hy+16,p.x,p.y);
