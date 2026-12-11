@@ -38,6 +38,7 @@ h1{font-family:var(--head);font-weight:900;letter-spacing:1px;margin:0;font-size
 .big:active,.card:active,.tray button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 .big.yellow{background:var(--hi);color:var(--hi-text)}
 .big.white{background:var(--panel);color:var(--text)}
+.big .bigTag{display:block;width:max-content;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff;margin-bottom:2px}
 .big .sub{font-family:var(--body);font-size:clamp(13px,3.4vw,16px);font-weight:700;letter-spacing:0;display:block}
 .big .lft{text-align:left;flex:1}
 .big .stars{font-size:clamp(16px,4.4vw,22px);white-space:nowrap}
@@ -77,6 +78,7 @@ h1{font-family:var(--head);font-weight:900;letter-spacing:1px;margin:0;font-size
 @keyframes shake{20%{transform:translateX(-8px) rotate(-3deg)}40%{transform:translateX(8px) rotate(3deg)}60%{transform:translateX(-5px)}80%{transform:translateX(4px)}}
 .card.yes{background:var(--hi)}
 .card[hidden]{display:none}
+.big[hidden]{display:none}   /* 11 Dec 2026: .big sets display, so the hidden Next button showed during every question and let kids skip it */
 .row{display:flex;gap:var(--gap);align-items:center}
 .row .big{flex:1}
 .prog{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
@@ -128,6 +130,7 @@ h1{font-family:var(--head);font-weight:900;letter-spacing:1px;margin:0;font-size
       <button class="big" data-show="1"><span class="lft">Show 1: Easy Tricks<span class="sub">pick from 2 cards</span></span><span class="stars" id="st1"></span></button>
       <button class="big" data-show="2"><span class="lft">Show 2: Trickier<span class="sub">pick from 3 cards</span></span><span class="stars" id="st2"></span></button>
       <button class="big" data-show="3"><span class="lft">Show 3: Sneaky Traps<span class="sub">4 cards, watch for the SAME one</span></span><span class="stars" id="st3"></span></button>
+      <button class="big" data-show="4"><span class="lft"><span class="bigTag">Big kids</span>Show 4: Double Flip<span class="sub">the hat flips 1, 2 or 3 times - count!</span></span><span class="stars" id="st4"></span></button>
       <button class="big yellow" id="freeBtn"><span class="lft">Magic Hat Free Play<span class="sub">flip anything you like</span></span><span aria-hidden="true">🎩</span></button>
       <button class="big white" id="bookBtn"><span class="lft">Pair Book<span class="sub" id="bookCount">0 found</span></span><span aria-hidden="true">📖</span></button>
     </div>
@@ -232,7 +235,11 @@ const SHOWS = {
   1:{title:'Show 1: Easy Tricks',n:2,pick:()=>sample(PAIRS.filter(p=>p[1]===1),8)},
   2:{title:'Show 2: Trickier',n:3,pick:()=>shuffle([...sample(PAIRS.filter(p=>p[1]===2),6),...sample(PAIRS.filter(p=>p[1]===1),2)])},
   3:{title:'Show 3: Sneaky Traps',n:4,pick:()=>shuffle([...sample(PAIRS.filter(p=>p[1]===3),6),...sample(PAIRS.filter(p=>p[1]===2),2)])},
+  // Big kids (11 Dec 2026): the hat flips 1, 2 or 3 times. Two flips bring the SAME thing back; three flips give the opposite.
+  4:{title:'Show 4: Double Flip',n:4,big:true,pick:()=>sample(PAIRS,8)},
 };
+// flip counts for Show 4: always some 1s, 2s and 3s
+function flipPlan(n){ const f=[1,2,3,2,3,1,2,3].slice(0,n); return shuffle(f); }
 const KEY='cowork-flipsy-opposites-';
 const store = {
   get(k,d){try{const v=localStorage.getItem(KEY+k);return v?JSON.parse(v):d}catch(e){return d}},
@@ -327,7 +334,7 @@ $('voiceBtn').onclick=()=>{prefs.voice=!prefs.voice;store.set('prefs',prefs);syn
 /* ---------- screens ---------- */
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
 function renderMenu(){
-  for(const k of [1,2,3]){const s=stars[k]||0;$('st'+k).textContent=s?'⭐'.repeat(s):''}
+  for(const k of [1,2,3,4]){const s=stars[k]||0;$('st'+k).textContent=s?'⭐'.repeat(s):''}
   $('bookCount').textContent=`${found.size} of ${PAIRS.length} found`;
   show('menu');
 }
@@ -373,6 +380,7 @@ function startShow(k){
   clearTimers();
   const S=SHOWS[k];
   G={k,S,rounds:S.pick(),i:0,wrong:0,locked:true};
+  if(S.big) G.flips=flipPlan(G.rounds.length);
   $('gTitle').textContent=S.title;
   $('choices').style.gridTemplateColumns=`repeat(${S.n},1fr)`;
   show('game');SFX.motif();
@@ -385,6 +393,8 @@ function nextRound(){
   const p=G.rounds[G.i];
   const flipIt=Math.random()<.5;
   G.inS=flipIt?p[3]:p[2];G.outS=flipIt?p[2]:p[3];G.pair=p;G.tries=0;G.locked=true;
+  G.nf=G.flips?G.flips[G.i]:1;
+  if(G.nf%2===0) G.outS=G.inS;   // an even number of flips brings it back
   renderProg();
   $('nextBtn').hidden=true;$('choices').innerHTML='';
   const hi=$('hitem');placeAbove(hi,G.inS);
@@ -392,14 +402,22 @@ function nextRound(){
   say(`${G.inS.w}!`);
   later(()=>dropIn(hi,$('hat'),$('flipsy')),900);
   later(()=>{
+    if(G.flips){
+      const times=['','ONCE','TWICE','THREE times'][G.nf];
+      $('bubble').innerHTML=`<span>FLIP ×${G.nf}! The hat flips ${cap(G.inS.w)} <b>${times}</b>. What pops out?</span>`;
+      say(`The hat flips ${G.inS.w} ${times.toLowerCase()}. What pops out?`);
+      zap($('stage'),'FLIP ×'+G.nf);
+    } else {
     $('bubble').innerHTML=`<span>What pops out? Tap the <b>OPPOSITE</b> of ${cap(G.inS.w)}!</span>`;
     say(`What is the opposite of ${G.inS.w}?`);
+    }
     buildChoices();G.locked=false;
   },1650);
 }
 function buildChoices(){
   const n=G.S.n;let opts=[{s:G.outS,kind:'right'}];
   if(G.k===3) opts.push({s:G.inS,kind:'same'});
+  if(G.flips){ const opp=G.inS===G.pair[2]?G.pair[3]:G.pair[2]; opts.push(G.nf%2===0?{s:opp,kind:'odd'}:{s:G.inS,kind:'same'}); }
   const others=shuffle(PAIRS.filter(p=>p!==G.pair).flatMap(p=>[p[2],p[3]]));
   // avoid two cards with the same word
   for(const s of others){if(opts.length>=n)break;if(!opts.some(o=>o.s.w===s.w))opts.push({s,kind:'other'})}
@@ -417,8 +435,15 @@ function choose(btn,o){
     G.locked=true;btn.classList.add('yes');SFX.right();
     popOut($('hitem'),G.outS);
     later(()=>{sparkle($('hat'));zap($('stage'),ZAPS[Math.random()*ZAPS.length|0])},250);
+    if(G.flips){
+      const opp=G.inS===G.pair[2]?G.pair[3]:G.pair[2], steps=[G.inS];
+      for(let k=0;k<G.nf;k++) steps.push(steps[k]===G.inS?opp:G.inS);
+      $('bubble').innerHTML=`<span>${steps.map(s=>'<b>'+cap(s.w)+'</b>').join(' ➜ ')}. Yes!</span>`;
+      say(steps.map(s=>s.w).join(', ')+'. Yes!');
+    } else {
     $('bubble').innerHTML=`<span><b>${cap(G.inS.w)}</b> and <b>${cap(G.outS.w)}</b> are opposites!</span>`;
     say(`${G.inS.w}... ${G.outS.w}! Opposites!`);
+    }
     if(!found.has(G.pair[0])){found.add(G.pair[0]);store.set('found',[...found])}
     [...$('choices').children].forEach(c=>{if(c!==btn)c.hidden=true});
     const nb=$('nextBtn');nb.hidden=false;nb.textContent=G.i===G.rounds.length-1?'See my stars ▶':'Next trick ▶';
@@ -428,7 +453,15 @@ function choose(btn,o){
     btn.classList.add('nope','shake');btn.setAttribute('aria-disabled','true');
     later(()=>btn.classList.remove('shake'),420);
     let msg;
-    if(o.kind==='same') msg=`<span>Oops, that's the <b>SAME</b> as ${cap(G.inS.w)}! The hat flips things. Try another!</span>`,say(`That's the same! We need the opposite of ${G.inS.w}.`);
+    if(G.flips&&(o.kind==='same'||o.kind==='odd')){
+      const opp=G.inS===G.pair[2]?G.pair[3]:G.pair[2];
+      // count along, but stop one flip short so the answer is never printed
+      msg = G.nf===1 ? `<span>One flip makes the <b>OPPOSITE</b> of ${cap(G.inS.w)}. Try another!</span>`
+          : G.nf===2 ? `<span>Let's count: flip 1 makes <b>${cap(opp.w)}</b>, flip 2 makes...? Try another!</span>`
+          : `<span>Let's count: flip 1 makes <b>${cap(opp.w)}</b>, flip 2 makes <b>${cap(G.inS.w)}</b>, flip 3 makes...? Try another!</span>`;
+      say('Let\'s count the flips. Try another!');
+    }
+    else if(o.kind==='same') msg=`<span>Oops, that's the <b>SAME</b> as ${cap(G.inS.w)}! The hat flips things. Try another!</span>`,say(`That's the same! We need the opposite of ${G.inS.w}.`);
     else msg=`<span>Hmm, <b>${cap(o.s.w)}</b> isn't the opposite of ${cap(G.inS.w)}. Try another!</span>`,say(`Hmm, try another!`);
     $('bubble').innerHTML=msg;
   }
