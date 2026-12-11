@@ -29,6 +29,9 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .blk.red{background:var(--red);border-bottom-color:var(--redD)}
 .blk.green{background:var(--green);border-bottom-color:var(--greenD)}
 .blk.yellow{background:var(--yellow);border-bottom-color:var(--yellowD);color:var(--text)}
+.blk.night{background:#2d2a6e;border-bottom-color:#17154a;color:#fff}
+.clues{margin:6px 0 0;padding-left:20px;text-align:left;font-weight:800}
+.clues li{margin:2px 0}
 .blk.grey{background:var(--panel);border-bottom-color:#bdbdbd;color:var(--text)}
 .top .blk.grey{background:#fff;border:2px solid #bdbdbd;border-bottom:6px solid #9e9e9e}
 .blk.small{min-height:46px;min-width:46px;padding:4px 10px;font-size:clamp(14px,3.8vw,18px)}
@@ -245,7 +248,8 @@ const FRIENDS = [
   ['🐱', 'Kitty'], ['🐰', 'Bunny'], ['🦜', 'Polly'], ['🐹', 'Hammy'],
   ['🦉', 'Owlet'], ['🐵', 'Mo'], ['🐥', 'Chick'], ['🦝', 'Rocky'],
   ['🐨', 'Koko'], ['🐼', 'Pandy'], ['🐿️', 'Nutty'], ['🐷', 'Piggy'],
-  ['🦊', 'Foxy'], ['🐸', 'Hops'], ['🐻', 'Teddy'], ['🦄', 'Sparkle']
+  ['🦊', 'Foxy'], ['🐸', 'Hops'], ['🐻', 'Teddy'], ['🦄', 'Sparkle'],
+  ['🦔', 'Spike'], ['🐧', 'Pip'], ['🦆', 'Daisy'], ['🐢', 'Shelly']
 ];
 const COLORS = [
   { n: 'red', c: '#c1121f', d: '#7a0a13' }, { n: 'blue', c: '#1d5fc4', d: '#123f85' },
@@ -271,8 +275,44 @@ const SHIFTS = [
   { name: 'Afternoon', ic: '🌤️', houses: 5, mode: 'number', gear: ['helmet', 'coat', 'boots', 'gloves'], decoys: 1, flames: 5, regrow: 0.1, tol: 0.09, floors: 3,
     calls: ['fire', 'ladder', 'both', 'ladder'] },
   { name: 'Evening', ic: '🌙', houses: 6, mode: 'all', gear: ['helmet', 'coat', 'boots', 'gloves'], decoys: 2, flames: 6, regrow: 0.16, tol: 0.075, floors: 3,
-    calls: ['both', 'fire', 'ladder', 'both'] }
+    calls: ['both', 'fire', 'ladder', 'both'] },
+  // Big kids (11 Dec 2026): the caller gives CLUES, not an address, and no picture of the house. Six houses;
+  // 3-4 clues of at least two kinds, every clue needed, exactly one house fits them all (makeClues checks).
+  { name: 'Night Shift', ic: '🌌', big: true, houses: 6, mode: 'clues', gear: ['helmet', 'coat', 'boots', 'gloves'], decoys: 2, flames: 6, regrow: 0.16, tol: 0.075, floors: 3,
+    calls: ['fire', 'both', 'ladder', 'both'] }
 ];
+// a clue is [words, test(house)]
+function clueBank(t, list) {
+  const c = COLORS[t.c].n, out = [];
+  list.forEach(h => { if (h.c !== t.c) out.push([`It is NOT ${COLORS[h.c].n}.`, x => x.c !== h.c]); });
+  list.forEach(h => { if (h.r !== t.r) out.push([`It does NOT have a ${ROOFS[h.r]} roof.`, x => x.r !== h.r]); });
+  out.push([`It is ${c}.`, x => x.c === t.c]);
+  out.push([`It has a ${ROOFS[t.r]} roof.`, x => x.r === t.r]);
+  for (let k = 2; k <= 8; k++) {
+    if (t.num > k) out.push([`Its number is bigger than ${k}.`, x => x.num > k]);
+    if (t.num < k) out.push([`Its number is smaller than ${k}.`, x => x.num < k]);
+  }
+  out.push([t.num % 2 ? 'Its number is odd.' : 'Its number is even.', x => x.num % 2 === t.num % 2]);
+  const seen = new Set();
+  return out.filter(([w]) => !seen.has(w) && seen.add(w));
+}
+function makeClues(t, list) {
+  for (let tries = 0; tries < 400; tries++) {
+    const bank = shuffle(clueBank(t, list)).filter(([, f]) => list.filter(f).length >= 2);   // no clue gives it away alone
+    const chosen = [];
+    for (const cl of bank) {
+      const left = list.filter(h => chosen.concat([cl]).every(([, f]) => f(h)));
+      const before = list.filter(h => chosen.every(([, f]) => f(h)));
+      if (left.length < before.length) chosen.push(cl);
+      if (left.length === 1) break;
+    }
+    const fit = list.filter(h => chosen.every(([, f]) => f(h)));
+    const needed = chosen.every((cl, i) => list.filter(h => chosen.filter((_, j) => j !== i).every(([, f]) => f(h))).length > 1);
+    const kinds = new Set(chosen.map(([w]) => /roof/.test(w) ? 'roof' : /number/.test(w) ? 'num' : 'colour')).size;   // mix kinds of evidence
+    if (fit.length === 1 && fit[0] === t && chosen.length >= 3 && chosen.length <= 4 && kinds >= 2 && needed) return chosen.map(([w]) => w);
+  }
+  return null;
+}
 
 /* ---------- drawings ---------- */
 function pepperSVG(show) {
@@ -319,6 +359,7 @@ function houseLabel(h, mode) {
   if (mode === 'color') return `the ${c} house`;
   if (mode === 'roof') return `the ${c} house with the ${r}`;
   if (mode === 'number') return `house number ${h.num}`;
+  if (mode === 'clues') return 'the house that fits the clues';
   return `the ${c} house with the ${r}, number ${h.num}`;
 }
 
@@ -362,7 +403,7 @@ function overlay(html, btns) {
 function renderTitle() {
   $('titlePepper').innerHTML = pepperSVG('all');
   $('shiftList').innerHTML = SHIFTS.map((s, i) =>
-    `<button class="blk ${['red', 'blue', 'green', 'yellow'][i]} shiftBtn" data-s="${i}"><span>${s.ic} Shift ${i + 1}${prog.done[i] ? ' ⭐' : ''}</span><span class="sub">${s.name}</span></button>`).join('');
+    `<button class="blk ${['red', 'blue', 'green', 'yellow', 'night'][i]} shiftBtn" data-s="${i}"><span>${s.ic} ${s.big ? 'Big kids' : 'Shift ' + (i + 1)}${prog.done[i] ? ' ⭐' : ''}</span><span class="sub">${s.name}</span></button>`).join('');
   $('shiftList').querySelectorAll('button').forEach(b => b.onclick = () => { ensureAudio(); SFX.motif(); startShift(+b.dataset.s); });
   show('sTitle');
 }
@@ -379,13 +420,14 @@ function startCall() {
   const jobTxt = G.job === 'fire' ? 'There are silly flames at my house!' : G.job === 'ladder' ? 'I am stuck at my window!' : 'Flames AND I am stuck upstairs!';
   const icons = G.job === 'fire' ? '🔥' : G.job === 'ladder' ? '🪜' : '🔥🪜';
   $('callHead').textContent = `Ring ring! Call ${G.call + 1} of 4`;
-  const card = `<span class="who" aria-hidden="true">${G.friend[0]}</span><div class="info">${G.friend[1]}: "${jobTxt}" <span aria-hidden="true">${icons}</span><br>Come to ${houseLabel(G.target, cfg.mode)}!</div>${houseSVG(G.target)}`;
+  const clueList = G.clues ? '<ul class="clues">' + G.clues.map(c => `<li>${c}</li>`).join('') + '</ul>' : '';
+  const card = `<span class="who" aria-hidden="true">${G.friend[0]}</span><div class="info">${G.friend[1]}: "${jobTxt}" <span aria-hidden="true">${icons}</span><br>Come to ${houseLabel(G.target, cfg.mode)}!${clueList}</div>${G.clues ? '' : houseSVG(G.target)}`;
   $('callCard').innerHTML = card;
-  $('townCard').innerHTML = `<span class="who" aria-hidden="true">${G.friend[0]}</span><div class="info">Find ${houseLabel(G.target, cfg.mode)}!</div>${houseSVG(G.target)}`;
+  $('townCard').innerHTML = `<span class="who" aria-hidden="true">${G.friend[0]}</span><div class="info">Find ${houseLabel(G.target, cfg.mode)}!${clueList}</div>${G.clues ? '' : houseSVG(G.target)}`;
   $('callPepper').innerHTML = pepperSVG(null);
   show('sCall');
   SFX.siren();
-  speak(`Ring ring! ${G.friend[1]} says: ${jobTxt} Come to ${houseLabel(G.target, cfg.mode)}!`);
+  speak(`Ring ring! ${G.friend[1]} says: ${jobTxt} Come to ${houseLabel(G.target, cfg.mode)}!` + (G.clues ? ' ' + G.clues.join(' ') : ''));
 }
 function makeTown() {
   const cfg = G.cfg, n = cfg.houses, mode = cfg.mode;
@@ -406,7 +448,17 @@ function makeTown() {
     // in 'all' mode keep look-alikes but never a full match
     seen.add(key(h)); list.push(h);
   }
-  list.forEach(h => { h.showNum = mode === 'number' || mode === 'all'; });
+  if (mode === 'clues') {
+    let tries = 0, ok = null;
+    do {
+      const ns = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      list.length = 0;
+      for (let i = 0; i < n; i++) list.push({ c: rnd(6), r: rnd(3), num: ns[i] });
+      t = list[0]; ok = makeClues(t, list);
+    } while (!ok && ++tries < 200);
+    G.clues = ok;
+  } else G.clues = null;
+  list.forEach(h => { h.showNum = mode === 'number' || mode === 'all' || mode === 'clues'; });
   G.target = t; G.houses = shuffle(list); G.misses = 0;
 }
 
@@ -448,7 +500,7 @@ function startGear() {
 
 /* ---------- town ---------- */
 let driving = false;
-const labelMode = () => G.cfg.mode === 'number' ? 'all' : G.cfg.mode;
+const labelMode = () => G.cfg.mode === 'number' || G.cfg.mode === 'clues' ? 'all' : G.cfg.mode;
 function startTown() {
   driving = false;
   $('truck').style.transition = 'none'; $('truck').style.left = '4px';
@@ -457,7 +509,7 @@ function startTown() {
   $('townMsg').textContent = 'Which house called? Tap it!';
   $('town').querySelectorAll('button').forEach(b => b.onclick = () => tapHouse(b, G.houses[+b.dataset.i]));
   show('sTown');
-  speak(`Find ${houseLabel(G.target, mode)}!`);
+  speak(`Find ${houseLabel(G.target, mode)}!` + (G.clues ? ' ' + G.clues.join(' ') : ''));
 }
 function tapHouse(b, h) {
   if (driving) return;
@@ -825,12 +877,18 @@ function finishCall() {
 function finishShift() {
   prog.done[G.s] = true; saveProg();
   SFX.win(); confettiBurst(160);
+  if (G.cfg.big) {
+    say('Night Shift done! Super detective fire pup!');
+    overlay(`<div class="big" aria-hidden="true">🌌</div><h2 id="ovTitle">Night Shift done!</h2><p class="desc">You cracked every clue. Big-kid fire pup!</p>`,
+      [{ t: '🏠 Station', cls: 'grey', fn: renderTitle }, { t: '📒 Badges', cls: 'yellow', fn: renderBook }]);
+    return;
+  }
   const next = G.s < 3;
   say(next ? 'Shift done! Super fire pup!' : 'You finished every shift! Fire Chief Pepper!');
   const btns = [{ t: '🏠 Station', cls: 'grey', fn: renderTitle }];
   if (next) btns.push({ t: `Shift ${G.s + 2} ▶`, cls: 'green', fn: () => startShift(G.s + 1) });
-  else btns.push({ t: '📒 Badges', cls: 'yellow', fn: renderBook });
-  overlay(`<div class="big" aria-hidden="true">${next ? '⭐' : '🏆'}</div><h2 id="ovTitle">${next ? `Shift ${G.s + 1} done!` : 'Fire Chief Pepper!'}</h2><p class="desc">${next ? 'Four friends helped. Super fire pup!' : (prog.done.every(Boolean) ? 'Every shift done. ' : 'The hardest shift is done. ') + 'The whole town says thank you!'}</p>`, btns);
+  else { btns.push({ t: '📒 Badges', cls: 'yellow', fn: renderBook }); btns.push({ t: '🌌 Big kids: Night Shift ▶', cls: 'green', fn: () => startShift(4) }); }
+  overlay(`<div class="big" aria-hidden="true">${next ? '⭐' : '🏆'}</div><h2 id="ovTitle">${next ? `Shift ${G.s + 1} done!` : 'Fire Chief Pepper!'}</h2><p class="desc">${next ? 'Four friends helped. Super fire pup!' : (prog.done.slice(0, 4).every(Boolean) ? 'Every shift done. ' : 'The hardest shift is done. ') + 'The whole town says thank you!'}</p>`, btns);
 }
 
 /* ---------- badge book ---------- */
@@ -838,8 +896,8 @@ let resetArm = false, resetArmAt = 0;
 function renderBook() {
   $('book').innerHTML = FRIENDS.map((f, i) => prog.badges.includes(i)
     ? `<div class="slot"><span class="e" aria-hidden="true">${f[0]}</span>${f[1]}</div>`
-    : `<div class="slot no"><span class="e" aria-hidden="true">?</span>Shift ${Math.floor(i / 4) + 1}</div>`).join('');
-  $('bookCount').textContent = `${prog.badges.length} of 16 friends helped`;
+    : `<div class="slot no"><span class="e" aria-hidden="true">?</span>${i >= 16 ? 'Night Shift' : 'Shift ' + (Math.floor(i / 4) + 1)}</div>`).join('');
+  $('bookCount').textContent = `${prog.badges.length} of ${FRIENDS.length} friends helped`;
   resetArm = false; $('resetBtn').textContent = 'Start over';
   show('sBook');
 }
