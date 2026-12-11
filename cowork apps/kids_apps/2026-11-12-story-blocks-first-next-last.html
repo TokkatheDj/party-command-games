@@ -56,6 +56,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:6px 12px 12px;display:flex;flex
 .shelf{display:flex;align-items:center;gap:12px;text-align:left;padding:12px;background:var(--panel);border:3px solid var(--text);
   border-bottom:8px solid var(--text);border-radius:var(--r);min-height:84px}
 .shelf .ic{font-size:40px;width:56px;text-align:center}
+.shelf .bigTag{display:inline-block;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff;margin-bottom:2px}
 .shelf .nm{font-size:clamp(18px,5vw,24px);font-weight:800;display:block}
 .shelf .st{font-size:clamp(14px,3.6vw,17px);color:var(--muted)}
 .shelf.locked{border-style:dashed}
@@ -185,6 +186,8 @@ const SHELVES = [
   {name:"Day Stories", icon:"🌈", note:"3 blocks"},
   {name:"Four-Step Stories", icon:"🦋", note:"4 blocks"},
   {name:"Five-Step Stories", icon:"🚀", note:"5 blocks"},
+  // Big kids (11 Dec 2026): 4 steps plus ONE block that does not belong. Pick the right blocks AND the right order.
+  {name:"Tricky Stories", icon:"🧩", note:"4 blocks + 1 that does not belong", big:true},
 ];
 const STORIES = [
   [ {name:"The Sunflower", steps:[["🌰","Plant a seed"],["🌱","A sprout pops up"],["🌻","A big sunflower!"]]},
@@ -203,6 +206,10 @@ const STORIES = [
     {name:"Baking Cookies", steps:[["🥚🧈","Get eggs and butter"],["🥣","Stir it up"],["🔥","Bake in the oven"],["🍪","Cookies!"],["🥛🍪","Cookies and milk"]]},
     {name:"To the Moon", steps:[["👩‍🚀","Put on a space suit"],["🚀","3, 2, 1..."],["🔥🚀","Blast off!"],["🌕","Land on the moon"],["🚩","Plant a flag"]]},
     {name:"Puppy Bath", steps:[["🐶🟫","A muddy puppy"],["🛁","Hop in the tub"],["🫧","Scrub-a-dub"],["💦🐶","Shake, shake!"],["✨🐶","Squeaky clean!"]]} ],
+  [ {name:"The Sandwich", steps:[["🍞","Get two slices of bread"],["🥜","Spread peanut butter"],["🍓","Add jam on top"],["🥪😋","Close it and eat"]], odd:["🍳","Fry an egg"]},
+    {name:"A Letter for Grandma", steps:[["✏️","Write a letter"],["✉️","Put it in an envelope"],["📮","Drop it in the mailbox"],["📬👵","Grandma opens it"]], odd:["📞","Call on the phone"]},
+    {name:"Lemonade Stand", steps:[["🍋","Squeeze the lemons"],["🥤","Mix in water and sugar"],["🪧","Make a sign"],["💰","Sell a cup"]], odd:["🔥","Bake it in the oven"]},
+    {name:"Tomato Garden", steps:[["🌱","Plant the seeds"],["💧","Water every day"],["🌼","Little yellow flowers"],["🍅","Pick red tomatoes"]], odd:["🥕","Pull up a carrot"]} ],
 ];
 const BLOCK_COLS = [["#1d5fc4","#123f86"],["#c1121f","#7d0b14"],["#1e7a3c","#11502a"],["#b39400","#6e5b00"],["#6b2fb3","#3f1a6b"]];
 const KEY = "cowork-storyblocks-stars";
@@ -277,24 +284,26 @@ function showMenu(){
     const b=document.createElement("button");
     b.className="shelf"+(open?"":" locked");
     const st=shelfStars(s), done=STORIES[s].filter((_,i)=>saved[sid(s,i)]).length;
-    b.innerHTML=`<span class="ic" aria-hidden="true">${sh.icon}</span><span><span class="nm">${sh.name}</span><span class="st">${sh.note} · ${done} of 4 stories · ⭐ ${st} of 12</span>${open?"":'<span class="st" style="display:block">Finish the shelf before, or tap to try!</span>'}</span>`;
+    b.innerHTML=`<span class="ic" aria-hidden="true">${sh.icon}</span><span>${sh.big?'<span class="bigTag">Big kids</span>':''}<span class="nm">${sh.name}</span><span class="st">${sh.note} · ${done} of 4 stories · ⭐ ${st} of 12</span>${open?"":'<span class="st" style="display:block">Finish the shelf before, or tap to try!</span>'}</span>`;
     b.onclick=()=>{ SFX.tap(); startStory(s, firstUnfinished(s)); };
     box.appendChild(b);
   });
-  $("trophy").hidden = !SHELVES.every((_,s)=>shelfDone(s));
+  $("trophy").hidden = !SHELVES.every((sh,s)=>sh.big||shelfDone(s));
 }
 function firstUnfinished(s){ const i=STORIES[s].findIndex((_,k)=>!saved[sid(s,k)]); return i<0?0:i; }
 
 function startStory(shelf, idx){
-  const story=STORIES[shelf][idx], n=story.steps.length;
-  let tray; do{ tray=shuffle([...Array(n).keys()]); }while(tray.every((v,i)=>v===i));
-  const cols=shuffle([...BLOCK_COLS]).slice(0,n);
+  const base=STORIES[shelf][idx], n=base.steps.length;
+  const story = base.odd ? Object.assign({}, base, {steps: base.steps.concat([base.odd])}) : base;   // the odd block is index n
+  const nb=story.steps.length;
+  let tray; do{ tray=shuffle([...Array(nb).keys()]); }while(tray.every((v,i)=>v===i));
+  const cols=shuffle([...BLOCK_COLS]).slice(0,nb);
   S={shelf,idx,story,n,slots:Array(n).fill(null),locked:Array(n).fill(false),tray,cols,tries:0,helped:false,playing:false,hint:null};
   $("menu").hidden=true; $("overlay").hidden=true; $("game").hidden=false; $("gameActions").hidden=false;
-  $("slots").className=$("tray").className="row n"+n;
+  $("slots").className="row n"+n; $("tray").className="row n"+nb;
   $("slots").style.gridTemplateColumns=`repeat(${n},1fr)`;
-  $("tray").style.gridTemplateColumns=`repeat(${n},1fr)`;
-  theo(`“${story.name}”! What happens first?`);
+  $("tray").style.gridTemplateColumns=`repeat(${nb},1fr)`;
+  theo(base.odd ? `“${story.name}”! One block does NOT belong. Leave it in the toy box!` : `“${story.name}”! What happens first?`);
   say(`${story.name}. What happens first?`);
   render();
 }
@@ -342,7 +351,7 @@ function render(){
   const tr=$("tray"); tr.innerHTML="";
   if(!S.tray.length){ tr.style.gridTemplateColumns="1fr"; tr.innerHTML=`<div class="emptymsg">All the blocks are out!</div>`; }
   else{
-    tr.style.gridTemplateColumns=`repeat(${n},1fr)`;
+    tr.style.gridTemplateColumns=`repeat(${S.story.steps.length},1fr)`;
     S.tray.forEach(b=>{
       const btn=document.createElement("button");
       const h=blockHTML(b, S.hint&&S.hint.block===b?"hint":"");
@@ -412,7 +421,8 @@ async function playStory(replay=false){
       if(el) el.classList.add("wig");
       SFX.oops();
       const prev = i>0 ? S.story.steps[S.slots[i-1]][1] : null;
-      theo(i===0 ? "Hmm! Does the story really start like that? Let's fix it." : `Hmm! Does that happen right after “${prev}”? Let's fix it.`);
+      theo(b===S.n ? `Hmm! Does “${S.story.steps[b][1]}” belong in this story? Leave that one in the toy box.`
+        : i===0 ? "Hmm! Does the story really start like that? Let's fix it." : `Hmm! Does that happen right after “${prev}”? Let's fix it.`);
       say("Hmm! That one is mixed up. Let's fix it.");
       await sleep(1100);
       if(S!==token||!S.playing) return;
@@ -451,13 +461,13 @@ function finish(replay){
 function showOverlay(){
   const s=S.stars||saved[sid(S.shelf,S.idx)]||1;
   const lastInShelf = S.idx===STORIES[S.shelf].length-1;
-  const allDone = SHELVES.every((_,k)=>shelfDone(k));
+  const allDone = SHELVES.every((sh,k)=>sh.big||shelfDone(k));
   $("ovTitle").textContent = lastInShelf && shelfDone(S.shelf) ? "Shelf finished!" : "Ta-da!";
   $("ovStars").innerHTML = `<span aria-hidden="true">${"⭐".repeat(s)}${"☆".repeat(3-s)}</span><span class="sr">${s} of 3 stars</span>`;
-  $("ovReel").textContent = S.story.steps.map(x=>x[0]).join(" ➜ ");
+  $("ovReel").textContent = S.story.steps.slice(0,S.n).map(x=>x[0]).join(" ➜ ");
   const msgs=["Every block in the right spot, first try!","You fixed it and told the whole story!","You never gave up. The story is all done!"];
   let m = msgs[3-s];
-  if(lastInShelf && shelfDone(S.shelf)) m += allDone ? " You finished EVERY shelf. Story Master!" : " The next shelf is open!";
+  if(lastInShelf && shelfDone(S.shelf)) m += SHELVES[S.shelf].big ? " Every tricky story solved. Super story detective!" : allDone ? " You finished EVERY shelf. Story Master! Big kids: try the Tricky Stories!" : " The next shelf is open!";
   $("ovMsg").textContent = m;
   const next = nextStory();
   $("nextBtn").textContent = next ? (next[0]!==S.shelf ? "Next shelf ▶" : "Next story ▶") : "Play from the start ▶";
