@@ -47,6 +47,10 @@ h1{font-family:var(--hfont);font-weight:700;margin:0;line-height:1;font-size:cla
   background:var(--panel);color:var(--text);border-radius:var(--r);box-shadow:0 2px 10px rgba(60,40,30,.10),0 0 0 2px var(--line) inset}
 .lvl b{font-family:var(--hfont);font-size:clamp(24px,6vw,30px);line-height:1}
 .lvl .meta{color:var(--muted);font-size:14px}
+.lvl .bigTag{align-self:flex-start;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#2d2a32;color:#fff}
+.flower .bud{display:none}
+.flower.covered .art,.flower.covered .name{visibility:hidden}
+.flower.covered .bud{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;font-size:calc(var(--fs,70px) * .55);background:radial-gradient(circle,#4b3f8f 0 45%,#2b2463 46% 60%,transparent 61%)}
 .lvl .stars{font-size:20px;letter-spacing:2px;color:var(--gold)}
 .lvl .icons{font-size:22px}
 .rowbtns{display:flex;gap:var(--gap);flex-wrap:wrap}
@@ -270,6 +274,10 @@ const LEVELS = [
   {name:'Veggie Garden', mix:{pumpkin:3, tomato:3, strawberry:2}, fact:'Pumpkins and tomatoes are fruits too - anything that grows from a flower and holds seeds is a fruit.'},
   {name:'Look-Alike Orchard', mix:{apple:3, cherry:3, pear:3}, fact:'Apple, cherry and pear blossoms look a lot alike. Bees still need to match them - pear pollen cannot make an apple!'},
   {name:'Summer Meadow', mix:{orange:3, pumpkin:3, blueberry:3, cherry:3, tomato:2}, fact:'One honeybee can visit thousands of flowers in a single day. That is a LOT of fruit!'},
+  // Big kids (11 Dec 2026): every bud is closed except the one Bizzy sits on, so kids REMEMBER where each kind is.
+  // A perfect-memory player needs 17-28 hops (median 25, 20,000 simulated gardens), so 3 stars = 26 or fewer.
+  {name:'Moonlight Garden', mix:{apple:3, cherry:3, pear:3, blueberry:3}, big:true, hidden:true, stars3:26, stars2:32,
+   fact:'Bees really do remember! A honeybee can learn which flowers have nectar and find them again the next day.'},
 ];
 
 /* ================= audio (Toy Piano) ================= */
@@ -363,7 +371,7 @@ function startLevel(idx){
   const flowers = list.map((kind, i) => {
     const b = document.createElement('button');
     b.className = 'flower';
-    b.innerHTML = `<span class="art">${flowerSVG(kind)}<span class="fruit" aria-hidden="true">${KINDS[kind].fruit}</span></span><span class="name" aria-hidden="true">${KINDS[kind].name}</span>`;
+    b.innerHTML = `<span class="art">${flowerSVG(kind)}<span class="fruit" aria-hidden="true">${KINDS[kind].fruit}</span></span><span class="name" aria-hidden="true">${KINDS[kind].name}</span><span class="bud" aria-hidden="true">🌙</span>`;
     const f = {id:i, kind, done:false, el:b, cell:i + 1};
     b.addEventListener('click', () => tapFlower(f));
     garden.appendChild(b);
@@ -379,14 +387,17 @@ function startLevel(idx){
   updateCarry(); $('#hopN').textContent = '0';
   setMsg(idx === 0 && !starsSaved[0]
     ? 'Tap an apple flower. Bizzy will fly there and pick up its pollen!'
+    : L.hidden ? `Buds open only while Bizzy visits. Remember them! 3 stars: ${L.stars3} hops.`
     : `Grow every fruit! Fewest hops: ${par}.`);
   SFX.motif();
 }
 
 function updateLabel(f){
   const k = KINDS[f.kind];
-  f.el.setAttribute('aria-label', f.done ? `${k.name} flower, ${k.name.toLowerCase()} is growing` : `${k.name} flower`);
+  const covered = !!(S && S.L.hidden && !f.done && S.at !== f.id);
+  f.el.setAttribute('aria-label', covered ? `Closed bud ${f.cell}` : f.done ? `${k.name} flower, ${k.name.toLowerCase()} is growing` : `${k.name} flower`);
   f.el.classList.toggle('done', f.done);
+  f.el.classList.toggle('covered', covered);
 }
 
 /* ================= layout ================= */
@@ -469,6 +480,7 @@ function tapFlower(f){
 
 function arrive(f){
   S.at = f.id;
+  if (S.L.hidden) S.flowers.forEach(updateLabel);   // open this bud, close the one Bizzy left
   const k = KINDS[f.kind], kn = k.name.toLowerCase();
   if (f.done){
     const had = S.carry;
@@ -538,6 +550,12 @@ function hint(){
   if (!S || S.busy || S.won) return;
   ensureAudio(); SFX.tap(); clearGlow();
   const h = hintTarget(); if (!h) return;
+  if (S.L.hidden){   // a glow would give the memory game away
+    const kn = S.carry ? KINDS[S.carry].name.toLowerCase() : '';
+    setMsg(S.carry ? `Where did you see another ${kn} bud? Not sure? Try a new one.`
+                   : 'Open a bud to see what it is. Remember it!');
+    return;
+  }
   h.f.el.classList.add('glow');
   const kn = KINDS[h.f.kind].name.toLowerCase();
   setMsg(h.why === 'grow' ? `This ${kn} flower is waiting for Bizzy's ${kn} pollen!`
@@ -564,7 +582,7 @@ function petalBurst(f){
 /* ================= win ================= */
 function showWin(){
   const extra = S.hops - S.par;
-  const stars = extra <= 0 ? 3 : extra <= 3 ? 2 : 1;
+  const stars = S.L.hidden ? (S.hops <= S.L.stars3 ? 3 : S.hops <= S.L.stars2 ? 2 : 1) : extra <= 0 ? 3 : extra <= 3 ? 2 : 1;
   if (!S.L.free){
     if ((starsSaved[S.idx] || 0) < stars){ starsSaved[S.idx] = stars; save(KEY + 'stars', starsSaved); }
   }
@@ -572,7 +590,9 @@ function showWin(){
   $('#winStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('#winStarsText').textContent = `${stars} of 3 stars`;
   $('#harvest').textContent = S.flowers.map(f => KINDS[f.kind].fruit).join('');
-  $('#winHops').textContent = extra <= 0
+  $('#winHops').textContent = S.L.hidden
+    ? (stars === 3 ? `${S.hops} hops. What a memory!` : `${S.hops} hops. Remember every bud you open and try for ${S.L.stars3} or fewer!`)
+    : extra <= 0
     ? `${S.hops} hops - the shortest path! Amazing flying.`
     : `${S.hops} hops. The shortest path is ${S.par} hops - want to try for it?`;
   $('#winFact').textContent = '🐝 ' + S.L.fact;
@@ -608,7 +628,7 @@ function renderHome(){
     const st = starsSaved[i] || 0;
     const icons = Object.keys(L.mix).map(k => KINDS[k].fruit).join('');
     const count = Object.values(L.mix).reduce((a, c) => a + c, 0);
-    b.innerHTML = `<b>${i + 1}. ${L.name}</b><span class="icons" aria-hidden="true">${icons}</span>
+    b.innerHTML = `<b>${i + 1}. ${L.name}</b>${L.big ? '<span class="bigTag">Big kids: memory</span>' : ''}<span class="icons" aria-hidden="true">${icons}</span>
       <span class="meta">${count} flowers</span><span class="stars" aria-hidden="true">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>
       <span class="sr">${st} of 3 stars</span>`;
     b.addEventListener('click', () => { ensureAudio(); startLevel(i); });
