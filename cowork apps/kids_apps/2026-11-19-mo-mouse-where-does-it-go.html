@@ -45,6 +45,7 @@ h1{margin:6px 0 4px;font-weight:900;font-size:clamp(28px,8vw,44px);color:var(--t
   align-items:center;gap:3px;box-shadow:-4px -4px 10px var(--hiL),6px 7px 14px var(--hiD);transition:transform .12s}
 .roomBtn .rEmoji{font-size:34px;line-height:1.1}
 .roomBtn .rName{font-weight:900;font-size:clamp(16px,4.4vw,20px)}
+.roomBtn .bigTag{font-size:12px;font-weight:900;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff}
 .roomBtn .rWords{font-size:12px;color:var(--muted);font-weight:700;line-height:1.25}
 .stars{color:var(--gold);font-size:20px;letter-spacing:2px}
 .stars .off{color:var(--muted)}
@@ -299,6 +300,21 @@ const ROOMS = [
   { name: 'Playroom', emoji: '🧩', words: ['on', 'under', 'in', 'next', 'behind', 'front', 'above', 'between'], A: { look: 'play', noun: 'table' }, B: { look: 'bucket', noun: 'bucket' },
     wall: '#f3d6ee', floor: '#c9d9f5', edge: '#98afe0', tt: '#ffd23f', leg: '#1d5fc4', bx: '#2e8bd8', bxIn: '#123a66', bxDeco: '#ffffff', spots: 4, choices: 4, deco: 'window' }
 ];
+// Big kids (11 Dec 2026): the Detective room. Same Playroom and all 8 words, but every turn is a logic clue
+// ("somewhere by the table, but not ON it and not UNDER it") and the rings are not labelled, so kids rule spots out.
+ROOMS.push(Object.assign({}, ROOMS[3], { name: 'Detective', emoji: '🔍', big: true, spots: 4 }));
+const littleRooms = () => ROOMS.map((r, i) => i).filter(i => !ROOMS[i].big);
+function detectiveClue(room, t, spots, f) {
+  const others = spots.filter(p => p !== t);
+  const same = others.filter(p => p.a === t.a);
+  const byPart = t.a !== 'AB' && same.length && others.some(p => p.a !== t.a) && !others.some(p => p.a === 'AB');
+  if (byPart) {
+    const nots = same.map(p => '<span class="kw">not ' + WORDS[p.w] + '</span> it');
+    return 'The <b>' + f + '</b> is somewhere by ' + anchorPhrase(room, t.a) + ', but ' + nots.join(' and ') + '. Which ring?';
+  }
+  const nots = shuffle(others.slice()).map(p => '<span class="kw">not ' + WORDS[p.w] + '</span> ' + anchorPhrase(room, p.a));
+  return 'The <b>' + f + '</b> is ' + nots.slice(0, -1).join(', ') + ' and ' + nots[nots.length - 1] + '. Which ring?';
+}
 const FRIENDS = [['🐱', 'kitten'], ['🐶', 'puppy'], ['🧸', 'teddy'], ['🦆', 'duck'], ['⚽', 'ball'], ['🐰', 'bunny'], ['🐢', 'turtle'], ['🦖', 'dino']];
 const ROUNDS = 6;
 let best = {};
@@ -433,12 +449,12 @@ function renderMenu() {
     b.className = 'roomBtn';
     const n = best[i] || 0;
     b.innerHTML = '<span class="rEmoji" aria-hidden="true">' + r.emoji + '</span><span class="rName">' + r.name + '</span>' +
-      '<span class="rWords">' + r.words.map(w => WORDS[w]).join(' · ') + '</span>' +
+      (r.big ? '<span class="bigTag">Big kids</span><span class="rWords">Logic clues: which ring?</span>' : '<span class="rWords">' + r.words.map(w => WORDS[w]).join(' · ') + '</span>') +
       '<span class="stars" aria-hidden="true">' + starsHTML(n) + '</span><span class="sr">, ' + n + ' of 3 stars</span>';
     b.addEventListener('click', () => { pop(); startRoom(i); });
     box.appendChild(b);
   });
-  $('ribbon').hidden = !ROOMS.every((r, i) => (best[i] || 0) >= 3);
+  $('ribbon').hidden = !littleRooms().every(i => (best[i] || 0) >= 3);
 }
 function updateToggles() {
   $('soundBtn').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
@@ -502,7 +518,7 @@ function nextRound() {
   const room = ROOMS[S.room];
   renderDots();
   if (S.round >= ROUNDS) { finishRoom(); return; }
-  S.mode = S.round % 2 === 0 ? 'put' : 'word';
+  S.mode = room.big || S.round % 2 === 0 ? 'put' : 'word';
   let f; do { f = pick(FRIENDS); } while (f === S.friend);
   setFriend(f);
   placeCritter(MAT, true);
@@ -529,9 +545,15 @@ function nextRound() {
       p.btn = b;
       ringLayer.appendChild(b);
     });
+    if (room.big) {
+      const c = detectiveClue(room, t, S.spots, f[1]);
+      setSay(c, c.replace(/<[^>]+>/g, ''));
+      $('answers').innerHTML = '<span class="hint">Rule out the rings the clue says no to. One ring is left!</span>';
+    } else {
     setSay('Put the <b>' + f[1] + '</b> <span class="kw">' + WORDS[t.w] + '</span> ' + ph + '.',
       'Put the ' + f[1] + ' ' + WORDS[t.w].toLowerCase() + ' ' + ph + '.');
     $('answers').innerHTML = '<span class="hint">Tap a ring to make it hop!</span>';
+    }
   } else {
     S.busy = true;
     setSay('Where is the <b>' + f[1] + '</b>? It is <span class="blank">&nbsp;</span> ' + ph + '.',
@@ -573,6 +595,11 @@ function onSpot(p, btn) {
     later(() => {
       slide();
       const ph = anchorPhrase(room, p.a), tph = anchorPhrase(room, t.a);
+      if (room.big) {   // never give the answer away in the Detective room
+        setSay('Now the ' + f[1] + ' is <span class="kw">' + WORDS[p.w] + '</span> ' + ph + '. Does that fit the clue? Read it again!',
+          'Hmm. Now the ' + f[1] + ' is ' + WORDS[p.w].toLowerCase() + ' ' + ph + '. Does that fit the clue?');
+        later(() => { const c = detectiveClue(room, t, S.spots, f[1]); setSay(c, ''); }, 1900);
+      } else
       setSay('Now the ' + f[1] + ' is <span class="kw">' + WORDS[p.w] + '</span> ' + ph + '. Let\'s try <span class="kw">' + WORDS[t.w] + '</span> ' + tph + '!',
         'Oops! Now the ' + f[1] + ' is ' + WORDS[p.w].toLowerCase() + ' ' + ph + '. Let\'s try ' + WORDS[t.w].toLowerCase() + ' ' + tph + '!');
     }, 420);
@@ -613,8 +640,10 @@ function finishRoom() {
   $('ovTitle').textContent = room.name + ' is tidy!';
   $('ovStars').innerHTML = starsHTML(stars);
   $('ovStarsSr').textContent = stars + ' of 3 stars';
-  const champ = ROOMS.every((r, i) => (best[i] || 0) >= 3);
-  $('ovMsg').textContent = champ ? 'Tidy-Up Champ! Every room has 3 stars!' :
+  const champ = !room.big && littleRooms().every(i => (best[i] || 0) >= 3);
+  if (room.big) $('ovTitle').textContent = 'Case closed!';
+  $('ovMsg').textContent = room.big ? (stars === 3 ? 'Super detective! Every clue cracked.' : 'Good sleuthing! Play again for more stars!') :
+    champ ? 'Tidy-Up Champ! Every room has 3 stars!' :
     stars === 3 ? 'Super! You know where everything goes!' : 'Nice work! Play again for more stars!';
   const bx = $('ovBtns'); bx.innerHTML = '';
   const mk = (txt, fn, soft) => {
@@ -679,7 +708,7 @@ function freeWord(w) {
 /* ================= INIT ================= */
 updateToggles();
 renderMenu();
-window.__mo = { S, ROOMS, GEO, positions };
+window.__mo = { S, ROOMS, GEO, positions, WORDS, anchorPhrase, detectiveClue, farEnough, shuffle, startRoom, goMenu };
 })();
 </script>
 </body>
