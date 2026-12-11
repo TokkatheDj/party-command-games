@@ -58,6 +58,7 @@ button[hidden]{display:none;}
 .meadows{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;grid-auto-rows:max-content;}
 .mCard{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;background:var(--panel);color:var(--text);border-color:var(--line);}
 .mIcon{font-size:30px;line-height:1;}
+.mCard .bigTag{font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff}
 .mName{font-size:clamp(15px,4vw,18px);}
 .mStars{color:var(--gold);font-size:20px;letter-spacing:2px;}
 .mCard.free{grid-column:1 / -1;background:var(--btn);color:#fff;}
@@ -137,6 +138,10 @@ const LEVELS = [
     patches:[{x:150,f:'bell'},{x:257,f:'poppy',on:0},{x:356,f:'violet'}], ponds:[],
     blocks:[{x1:224,x2:290,top:446,kind:'rock'}],
     tip:'Buzzy the bee likes to bump seeds. One patch is on top of the big rock!' },
+  // Big kids (11 Dec 2026): five patches that must bloom in RAINBOW order, mixed up along the hill - plan, then steer
+  { name:'Rainbow Row', icon:'🌈', big:true, order:['tulip','poppy','sun','bell','violet'], wind:() => 6, seeds:14, dand:50, amp:10, phase:6,
+    patches:[{x:118,f:'sun'},{x:186,f:'violet'},{x:252,f:'tulip'},{x:318,f:'bell'},{x:380,f:'poppy'}], ponds:[], blocks:[],
+    tip:'Big kids: grow them in RAINBOW order! Which colour comes first?' },
   { name:'Free Meadow', icon:'🌼', wind:t => 8 + 6*Math.sin(t*0.3), seeds:Infinity, dand:55, amp:12, phase:5, free:true,
     patches:[], ponds:[], blocks:[],
     tip:'Every seed blooms here! Plant a whole meadow. It is saved for next time.' }
@@ -258,7 +263,7 @@ function startLevel(i) {
   seeds = []; gusts = []; streaks = []; sparkles = []; tufts = []; ripples = []; butterflies = [];
   patches = L.patches.map(p => ({ ...p, grown: false, at: 0 }));
   if (L.free) patches = freeFlowers.map(f => ({ x: f.x, y: f.y, f: f.f, grown: true, at: -5, free: true }));
-  seedsLeft = L.seeds; used = 0; won = false; regrowAt = -1; regrows = 0; headPop = 0;
+  seedsLeft = L.seeds; used = 0; won = false; regrowAt = -1; regrows = 0; headPop = 0; orderMiss = 0;
   $('menu').hidden = true; $('win').hidden = true;
   $('clearBtn').hidden = !L.free;
   playing = true;
@@ -359,6 +364,15 @@ function growPatch(p) {
   hud();
 }
 function patchY(p) { return p.on !== undefined ? L.blocks[p.on].top : terrainY(p.x); }
+let orderMiss = 0;
+const COLOUR = { tulip:'red', poppy:'orange', sun:'yellow', bell:'blue', violet:'violet' };
+const nextInOrder = () => L.order && L.order.find(f => patches.some(p => p.f === f && !p.grown));
+function outOfOrder(p) {   // true (and a gentle message) when this patch is not the next rainbow colour
+  const nx = nextInOrder(); if (!nx || p.f === nx) return false;
+  orderMiss++; sfx.miss(); tufts.push({ x: p.x, y: patchY(p), at: T });
+  setMsg(orderMiss >= 2 ? `Not yet! The next colour in the rainbow is ${COLOUR[nx]}.` : `Not yet! ${COLOUR[p.f][0].toUpperCase() + COLOUR[p.f].slice(1)} is not next. Think of a rainbow: which colour comes next?`);
+  return true;
+}
 const cheers = ['Hooray, a flower!', 'It bloomed!', 'Perfect landing!', 'Pop! Look at it grow!', 'What a beauty!'];
 function land(s, info) {
   if (L.free) {
@@ -386,7 +400,8 @@ function land(s, info) {
     else { sfx.miss(); tufts.push({ x: s.x, y: info.y, at: T }); setMsg(L.blocks[info.block].kind === 'hedge' ? 'Oops, caught in the hedge! Lift the next one higher with Up.' : 'Plop! Try the soil patches.'); }
   } else {
     const p = patches.find(q => q.on === undefined && Math.abs(q.x - s.x) <= 24);
-    if (p && !p.grown) { growPatch(p); setMsg(cheers[Math.floor(Math.random() * cheers.length)]); }
+    if (p && !p.grown && outOfOrder(p)) { checkWin(); return; }
+    if (p && !p.grown) { growPatch(p); orderMiss = 0; setMsg(L.order ? (nextInOrder() ? `Yes, ${COLOUR[p.f]}! What comes next?` : 'A whole rainbow!') : cheers[Math.floor(Math.random() * cheers.length)]); }
     else {
       sfx.miss(); tufts.push({ x: s.x, y: info.y, at: T });
       const n = nearestOpen(s.x);
@@ -676,7 +691,7 @@ function buildMenu() {
       b.innerHTML = '<span class="mIcon" aria-hidden="true">' + lv.icon + '</span><span class="mName">' + lv.name + '</span><span class="mStars">' + freeFlowers.length + ' flowers planted</span>';
     } else {
       const s = bestStars[i] || 0;
-      b.innerHTML = '<span class="mIcon" aria-hidden="true">' + lv.icon + '</span><span class="mName">' + (i + 1) + '. ' + lv.name + '</span>' +
+      b.innerHTML = '<span class="mIcon" aria-hidden="true">' + lv.icon + '</span>' + (lv.big ? '<span class="bigTag">Big kids</span>' : '') + '<span class="mName">' + (i + 1) + '. ' + lv.name + '</span>' +
         '<span class="mStars" aria-hidden="true">' + '★'.repeat(s) + '☆'.repeat(3 - s) + '</span><span class="sr">' + s + ' of 3 stars</span>';
     }
     b.addEventListener('click', () => { audio(); sfx.tap(); startLevel(i); });
