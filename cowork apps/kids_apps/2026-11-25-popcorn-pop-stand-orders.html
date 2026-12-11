@@ -42,6 +42,7 @@ h1{margin:0;font-size:clamp(22px,6.4vw,36px);line-height:1.05;flex:1;
 .showBtn .big{font-size:34px;line-height:1}
 .showBtn .nm{font-size:clamp(15px,4vw,19px)}
 .showBtn .st{font-size:18px;letter-spacing:2px}
+.showBtn .bigTag{font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff}
 .showBtn .ds{font-size:13px;color:var(--muted);font-weight:600}
 #ribbon{text-align:center;font-weight:700;font-size:clamp(15px,4vw,19px)}
 /* play */
@@ -143,10 +144,14 @@ const SHOWS = [
   {name:'Afternoon Show',  icon:'☀️', desc:'3 flavours', flav:[0,1,2], guests:4, cmin:2, cmax:4, multi:false, T:3.3, every:1.1, max:4},
   {name:'Double Scoop',    icon:'🍦', desc:'mix 2 flavours', flav:[0,1,2,3], guests:4, cmin:1, cmax:3, multi:true, T:3.1, every:1.0, max:4},
   {name:'Rainbow Rush',    icon:'🌈', desc:'5 flavours', flav:[0,1,2,3,4], guests:5, cmin:1, cmax:4, multi:true, T:2.9, every:0.9, max:5},
-  {name:'Big Movie Night', icon:'🎬', desc:'all 6 flavours', flav:[0,1,2,3,4,5], guests:6, cmin:2, cmax:5, multi:true, T:2.75, every:0.85, max:5}
+  {name:'Big Movie Night', icon:'🎬', desc:'all 6 flavours', flav:[0,1,2,3,4,5], guests:6, cmin:2, cmax:5, multi:true, T:2.75, every:0.85, max:5},
+  // Big kids (11 Dec 2026): every order is a little number riddle; slower puffs so there is time to think
+  {name:'Puzzle Orders',   icon:'🧩', desc:'Big kids: orders are riddles', big:true, flav:[0,1,2,3,4,5], guests:5, cmin:1, cmax:3, multi:true, T:3.8, every:1.15, max:4}
 ];
+const LITTLE = SHOWS.map((s, i) => i).filter(i => !SHOWS[i].big);
 let stars = load(KEY + 'stars', [0,0,0,0,0]);
-if (!Array.isArray(stars) || stars.length !== SHOWS.length) stars = [0,0,0,0,0];
+if (!Array.isArray(stars)) stars = [];
+stars = SHOWS.map((s, i) => +stars[i] || 0);   // an older 5-show save keeps its stars
 let muted = !!load(KEY + 'muted', false);
 
 /* ---------- sound: Woodblock Kit ---------- */
@@ -236,14 +241,14 @@ function renderMenu() {
     b.className = 'showBtn';
     const st = stars[i] || 0;
     b.setAttribute('aria-label', `Show ${i + 1}: ${s.name}, ${s.desc}, ${st} of 3 stars`);
-    b.innerHTML = `<span class="big" aria-hidden="true">${s.icon}</span><span class="nm">${i + 1}. ${s.name}</span>
+    b.innerHTML = `<span class="big" aria-hidden="true">${s.icon}</span>${s.big ? '<span class="bigTag">Big kids</span>' : ''}<span class="nm">${i + 1}. ${s.name}</span>
       <span class="ds">${s.desc}</span><span class="st" aria-hidden="true">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>`;
     b.onclick = () => startShow(i);
     list.appendChild(b);
   });
-  const all = stars.every(s => s >= 3);
-  const total = stars.reduce((a, b) => a + b, 0);
-  $('ribbon').textContent = all ? '🎀 Popcorn Champ! Every show got 3 stars! 🎀' : `⭐ ${total} of ${SHOWS.length * 3} stars - get 3 on every show for the Popcorn Champ ribbon!`;
+  const all = LITTLE.every(i => stars[i] >= 3);
+  const total = LITTLE.reduce((a, i) => a + stars[i], 0);
+  $('ribbon').textContent = all ? '🎀 Popcorn Champ! Every show got 3 stars! 🎀' : `⭐ ${total} of ${LITTLE.length * 3} stars - get 3 on every show for the Popcorn Champ ribbon!`;
 }
 
 /* ---------- game state ---------- */
@@ -270,8 +275,19 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b + 1));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
+// riddle orders: [words, help, A count, B count]
+function riddleOrder(fl) {
+  const A = FLAVS[fl[0]].name, B = FLAVS[fl[1]].name, kind = ri(0, 3);
+  let a, c, words, help;
+  if (kind === 0) { a = ri(1, 3); c = ri(1, 3); words = `${a + c} puffs: ${a} ${A}, and the rest ${B}.`; help = `${a + c} take away ${a} is how many?`; }
+  else if (kind === 1) { a = c = ri(1, 3); words = `${a * 2} puffs, the same number of ${A} and ${B}.`; help = `Split ${a * 2} into two equal groups.`; }
+  else if (kind === 2) { a = ri(1, 2); c = a * 2; words = `${a} ${A}, and twice as many ${B}.`; help = `Twice ${a} is ${a} + ${a}.`; }
+  else { a = ri(1, 2); const d = ri(1, 2); c = a + d; words = `${a} ${A}, and ${d} more ${B} than ${A}.`; help = `${a} and ${d} more makes how many?`; }
+  const o = [{f: fl[0], n: a}, {f: fl[1], n: c}]; o.riddle = words; o.help = help; return o;
+}
 function makeOrder(show) {
   const fl = show.flav.slice().sort(() => Math.random() - 0.5);
+  if (show.big) return riddleOrder(fl);
   if (show.multi && Math.random() < 0.75) {
     const a = ri(1, 3), b = ri(1, Math.min(3, 5 - a));
     return [{f: fl[0], n: a}, {f: fl[1], n: b}];
@@ -301,6 +317,7 @@ function needLeft() {
 function isNeeded(f) { const m = needLeft(); return (m[f] || 0) > 0; }
 function orderSentence() {
   const [emo, nm] = G.guests[G.gi];
+  if (G.order.riddle) return `${nm} says: ${G.order.riddle}`;
   const parts = G.order.map(o => `${o.n} ${FLAVS[o.f].name}`);
   return `${nm} wants ${parts.join(' and ')}!`;
 }
@@ -310,13 +327,26 @@ function nextGuest(first) {
   $('guest').textContent = emo;
   renderOrder();
   const s = orderSentence();
-  setMsg(first ? `🍿 ${s} Tap them while they fly!` : `🍿 ${s}`);
+  setMsg(G.order.riddle ? `🧩 Work out the order, then catch it!` : first ? `🍿 ${s} Tap them while they fly!` : `🍿 ${s}`);
   speak(s);
 }
 function renderOrder() {
   const [, nm] = G.guests[G.gi];
   $('orderText').textContent = orderSentence();
   const sl = $('slots'); sl.innerHTML = '';
+  if (G.order.riddle) {   // riddle: only the filled cups show their flavour
+    const got = []; G.order.forEach((o, k) => { for (let j = 0; j < G.got[k]; j++) got.push(o.f); });
+    const total = G.order.reduce((a, o) => a + o.n, 0);
+    for (let j = 0; j < total; j++) {
+      const d = document.createElement('div'); d.className = 'slot' + (j < got.length ? ' full' : '');
+      d.style.borderColor = '#1b1030'; d.style.color = '#1b1030';
+      d.style.background = j < got.length ? FLAVS[got[j]].col : '#fff';
+      d.textContent = j < got.length ? FLAVS[got[j]].sym : '?';
+      sl.appendChild(d);
+    }
+    $('progress').textContent = `Guest ${G.gi + 1} of ${G.guests.length}`;
+    return;
+  }
   G.order.forEach((o, k) => {
     for (let j = 0; j < o.n; j++) {
       const d = document.createElement('div');
@@ -373,7 +403,8 @@ function tryCatch(p) {
     G.misses++;
     sfx.wrong();
     const need = Object.entries(needLeft()).filter(([, n]) => n > 0).map(([k]) => FLAVS[+k].name);
-    setMsg(`Oops, that's ${FLAVS[p.f].name}! We need ${need.join(' or ')}. It pops back in the pot.`);
+    setMsg(G.order.riddle ? `Hmm, no more ${FLAVS[p.f].name} for this order. Read it again! It pops back in the pot.`
+      : `Oops, that's ${FLAVS[p.f].name}! We need ${need.join(' or ')}. It pops back in the pot.`);
   }
 }
 
@@ -404,7 +435,7 @@ function showDone() {
   $('overTitle').textContent = `${G.show.name} - done!`;
   $('overStars').textContent = '⭐'.repeat(st) + '☆'.repeat(3 - st);
   $('overStars').setAttribute('aria-hidden', 'true');
-  const champ = stars.every(s => s >= 3);
+  const champ = LITTLE.every(i => stars[i] >= 3);
   $('overText').textContent = `You served ${G.guests.length} happy guests and caught ${G.caughtTotal} popcorn! ${st} of 3 stars.` +
     (st < 3 ? ' Fewer wrong flavours = more stars.' : '') + (champ ? ' 🎀 You are the Popcorn Champ!' : '');
   $('nextBtn').hidden = G.idx >= SHOWS.length - 1;
@@ -453,7 +484,9 @@ document.addEventListener('keydown', e => {
 });
 $('hintBtn').onclick = () => {
   if (!G || G.between) return;
-  G.hintT = 2.5; G.forceNeed = true; sfx.tap();
+  G.forceNeed = true; sfx.tap();
+  if (G.order.riddle) { setMsg('💡 ' + G.order.help); speak(G.order.help); return; }   // a glow would give the answer away
+  G.hintT = 2.5;
   setMsg('💡 Look for the glowing ring - that one is a flavour we need!');
 };
 $('sayBtn').onclick = () => { if (G && G.order) { speak(orderSentence()); setMsg('🗣️ ' + orderSentence()); } };
