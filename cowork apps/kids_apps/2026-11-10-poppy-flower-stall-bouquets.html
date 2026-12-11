@@ -44,6 +44,9 @@ h1{margin:4px 0 0;text-align:center;font-weight:800;font-size:clamp(30px,9vw,46p
 #days{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .daybtn{padding:12px 10px;min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:clamp(15px,4vw,19px)}
 .daybtn .num{font-size:clamp(20px,5.5vw,26px)}
+.daybtn .bigTag{font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#3b2f63;color:#fff}
+.bucket .price{font-weight:800;font-size:clamp(13px,3.6vw,16px)}
+.coinTag{font-weight:800}
 .daybtn .sub{font-weight:600;font-size:clamp(12px,3.3vw,15px);color:var(--muted)}
 .daybtn .done{font-size:13px;color:var(--ok);font-weight:800}
 #freeBtn{min-height:64px;font-size:clamp(17px,4.6vw,22px)}
@@ -193,7 +196,11 @@ const DAYS=[
   {n:2,name:'Two Kinds',sub:'Mix two flowers'},
   {n:3,name:'Pretty Wrapping',sub:'Match paper and bow'},
   {n:4,name:'Big Bunches',sub:'Up to 10 flowers'},
+  // Big kids (11 Dec 2026): flowers have prices; spend EVERY coin on the two kinds asked for. Often more than one right bunch.
+  {n:5,name:'Coin Bunches',sub:'Spend every coin!',big:true},
 ];
+const PRICE={rt:1,pt:1,wd:1,pr:2,bb:2,sf:3};
+const LITTLE_DAYS=DAYS.filter(d=>!d.big);
 const PER_DAY=5;
 
 /* ================= storage ================= */
@@ -298,6 +305,12 @@ function say(html){ $('#msg').innerHTML=`<span>${html}</span>`; }
 
 /* ================= orders ================= */
 function makeOrder(day,i){
+  if(day===5){
+    let a,c,na,nc;
+    do{ [a,c]=shuffle(FL).slice(0,2); }while(PRICE[a.id]===PRICE[c.id]);   // two different prices make it a puzzle
+    do{ na=rnd(1,3); nc=rnd(1,3); }while(na*PRICE[a.id]+nc*PRICE[c.id]>10);
+    return {items:[{id:a.id,n:na},{id:c.id,n:nc}],coins:na*PRICE[a.id]+nc*PRICE[c.id],dots:false,paper:null,ribbon:null};
+  }
   let items=[];
   if(day===1){const f=pick(FL); items=[{id:f.id,n:Math.min(5,1+i+rnd(0,1))}];}
   else if(day===2){shuffle(FL).slice(0,2).forEach(f=>items.push({id:f.id,n:rnd(1,3)}));}
@@ -307,6 +320,7 @@ function makeOrder(day,i){
   return o;
 }
 function orderText(o){
+  if(o.coins) return `${NUMW[o.coins]} coins of ${FLM[o.items[0].id].pl} and ${FLM[o.items[1].id].pl}, at least one of each, and spend every coin`;
   const parts=o.items.map(it=>`${NUMW[it.n]} ${it.n===1?FLM[it.id].name:FLM[it.id].pl}`);
   let s=parts.length>1?parts.slice(0,-1).join(', ')+' and '+parts.at(-1):parts[0];
   if(o.paper) s+=`, in ${PM[o.paper].name.toLowerCase()} paper with a ${RM[o.ribbon].name.toLowerCase()} bow`;
@@ -339,7 +353,8 @@ function nextCustomer(first){
     const [em,nm]=G.custs[G.i], o=G.orders[G.i];
     c.innerHTML=`${em}<span class="nm">${nm}</span>`;
     $('#hi').textContent=`Hi! I'm ${nm}. ${FOR[(G.i*3+G.day)%FOR.length][0].toUpperCase()+FOR[(G.i*3+G.day)%FOR.length].slice(1)}, please:`;
-    let h=o.items.map(it=>`<span class="oi">${icon(it.id)}<span aria-hidden="true">${it.n}</span>${o.dots?`<span class="dots" aria-hidden="true">${'●'.repeat(it.n)}</span>`:''}</span>`).join('');
+    let h=o.coins ? o.items.map((it,k)=>`<span class="oi">${icon(it.id)}${k===0?'<span aria-hidden="true">+</span>':''}</span>`).join('')+`<span class="sw coinTag" aria-hidden="true">🪙 ${o.coins} coins: spend them all!</span>`
+      : o.items.map(it=>`<span class="oi">${icon(it.id)}<span aria-hidden="true">${it.n}</span>${o.dots?`<span class="dots" aria-hidden="true">${'●'.repeat(it.n)}</span>`:''}</span>`).join('');
     if(o.paper) h+=`<span class="sw" aria-hidden="true"><i style="background:${PM[o.paper].c}"></i>paper</span><span class="sw" aria-hidden="true"><i class="rib" style="background:${RM[o.ribbon].c}"></i>bow</span>`;
     $('#order').innerHTML=h;
     $('#orderSr').textContent='Order: '+orderText(o)+'.';
@@ -350,7 +365,7 @@ function nextCustomer(first){
     if(G.day>=2&&(G.i===1||G.i===3)){const w=pick(o.items).id;G.wilt.add(w);}
     const thirsty=[...G.wilt];
     if(thirsty.length) say(`Oh no! The ${FLM[thirsty[0]].pl} ${icon(thirsty[0])} are thirsty. Tap their bucket to water them!`);
-    else say('Tap the buckets to pick the flowers.');
+    else say(o.coins?`Each bucket shows its price. Spend all ${o.coins} coins on these two kinds!`:'Tap the buckets to pick the flowers.');
     setTimeout(()=>speak(`Hi! I'm ${nm}. May I have ${orderText(o)}, please?`),first?700:300);
   }
   c.classList.remove('enter','happy');void c.offsetWidth;c.classList.add('enter');
@@ -364,7 +379,7 @@ function render(o={}){
   $('#bqWrap').innerHTML=bouquetSVG(G.stems,G.paper,G.ribbon,{id:'bq',wig:o.wig,hint:G.phase==='pick'});
   const W=$('#work'),A=$('#actions');
   if(G.phase==='pick'){
-    W.innerHTML=FL.map(f=>{const th=G.wilt.has(f.id);return `<button class="bucket${th?' thirsty':''}${o.glow===f.id?' glow':''}" data-f="${f.id}" aria-label="${th?f.label+': thirsty, tap to water':f.label}">${th?'<span class="drop" aria-hidden="true">💧</span>':''}${bucketSVG(f,th)}<span aria-hidden="true">${f.label}</span></button>`}).join('');
+    W.innerHTML=FL.map(f=>{const th=G.wilt.has(f.id);return `<button class="bucket${th?' thirsty':''}${o.glow===f.id?' glow':''}" data-f="${f.id}" aria-label="${th?f.label+': thirsty, tap to water':f.label}">${th?'<span class="drop" aria-hidden="true">💧</span>':''}${bucketSVG(f,th)}<span aria-hidden="true">${f.label}</span>${coinOrder()?`<span class="price">🪙${PRICE[f.id]}</span>`:''}</button>`}).join('');
     A.innerHTML=`<button id="undo">↩️ Put back</button><button id="wrapBtn" class="primary">🎁 Wrap it!</button>`;
     $('#undo').onclick=undo; $('#wrapBtn').onclick=tryWrap;
     W.querySelectorAll('.bucket').forEach(b=>b.onclick=()=>tapBucket(b.dataset.f,b));
@@ -384,6 +399,8 @@ function render(o={}){
 }
 
 /* ================= actions ================= */
+const coinOrder=()=>G&&!G.free&&G.orders[G.i]&&G.orders[G.i].coins?G.orders[G.i]:null;
+const spent=()=>G.stems.reduce((a,id)=>a+PRICE[id],0);
 function tapBucket(id,btn){
   if(G.wilt.has(id)){
     G.wilt.delete(id); SND.water(); say(`Ahh! The ${FLM[id].pl} are fresh and perky again!`);
@@ -392,7 +409,8 @@ function tapBucket(id,btn){
   if(G.stems.length>=10){SND.wrong();say('Ten flowers is a big armful! Wrap it up, or put one back.');return}
   G.stems.push(id); SND.pick(G.stems.length);
   const same=G.stems.filter(s=>s===id).length;
-  say(`${same} ${icon(id)} ${same===1?FLM[id].name:FLM[id].pl}`);
+  const co=coinOrder();
+  say(co?`${icon(id)} costs ${PRICE[id]}. Spent: 🪙 ${spent()} of ${co.coins}`:`${same} ${icon(id)} ${same===1?FLM[id].name:FLM[id].pl}`);
   render(); $(`.bucket[data-f="${id}"]`)?.focus();
 }
 function removeStem(i){
@@ -401,6 +419,13 @@ function removeStem(i){
 function undo(){ if(!G.stems.length){SND.tap();say('Nothing to put back yet.');return} removeStem(G.stems.length-1); $('#undo')?.focus(); }
 function check(){
   const o=G.orders[G.i], need={},have={};
+  if(o.coins){   // any bunch of the two kinds that costs exactly the coins is right
+    G.stems.forEach(id=>have[id]=(have[id]||0)+1);
+    for(const id in have) if(!o.items.some(it=>it.id===id)) return {t:'extra',id};
+    const miss=o.items.find(it=>!have[it.id]); if(miss) return {t:'one',id:miss.id};
+    const s=spent(); if(s<o.coins) return {t:'under',d:o.coins-s}; if(s>o.coins) return {t:'over',d:s-o.coins};
+    return null;
+  }
   o.items.forEach(it=>need[it.id]=it.n); G.stems.forEach(id=>have[id]=(have[id]||0)+1);
   for(const id in have) if(!need[id]) return {t:'extra',id};
   for(const it of o.items){const h=have[it.id]||0; if(h<it.n) return {t:'few',id:it.id,d:it.n-h}; if(h>it.n) return {t:'many',id:it.id,d:h-it.n};}
@@ -412,7 +437,10 @@ function tryWrap(){
     const p=check();
     if(p){
       SND.wrong(); G.hints++;
-      if(p.t==='few'){say(`Almost! ${NUMW[p.d][0].toUpperCase()+NUMW[p.d].slice(1)} more ${icon(p.id)} ${p.d===1?FLM[p.id].name:FLM[p.id].pl}, please.`);render({glow:p.id});}
+      if(p.t==='one'){say(`They want at least one ${icon(p.id)} ${FLM[p.id].name} too!`);render({glow:p.id});}
+      else if(p.t==='under'){say(`You spent 🪙 ${spent()}. There ${p.d===1?'is':'are'} still ${NUMW[p.d]} ${p.d===1?'coin':'coins'} to spend!`);render();}
+      else if(p.t==='over'){say(`That costs 🪙 ${spent()}, ${NUMW[p.d]} too many. Tap a flower in the bunch to put it back.`);render();}
+      else if(p.t==='few'){say(`Almost! ${NUMW[p.d][0].toUpperCase()+NUMW[p.d].slice(1)} more ${icon(p.id)} ${p.d===1?FLM[p.id].name:FLM[p.id].pl}, please.`);render({glow:p.id});}
       else if(p.t==='many'){const idx=[];G.stems.forEach((s,k)=>{if(s===p.id)idx.push(k)});say(`Oops, ${NUMW[p.d]} too many ${icon(p.id)}! Tap one in the bunch to put it back.`);render({wig:idx.slice(-p.d)});}
       else {const idx=[];G.stems.forEach((s,k)=>{if(s===p.id)idx.push(k)});say(`I didn't ask for ${FLM[p.id].pl} ${icon(p.id)}. Tap it to put it back.`);render({wig:idx});}
       return;
@@ -450,12 +478,12 @@ function give(){
 function dayDone(){
   P.days[G.day]=true; save();
   SND.fanfare(); petals(36);
-  const last=G.day===4, all=DAYS.every(d=>P.days[d.n]);
-  overlay(`<span class="sticker" aria-hidden="true">${['🌷','🌼','🌹','🌻'][G.day-1]}</span>
-    <h2 id="overTitle">${last?'Flower Festival!':'Day '+G.day+' done!'}</h2>
+  const last=G.day===4, big=G.day===5, all=LITTLE_DAYS.every(d=>P.days[d.n]);
+  overlay(`<span class="sticker" aria-hidden="true">${['🌷','🌼','🌹','🌻','🪙'][G.day-1]}</span>
+    <h2 id="overTitle">${big?'Coin Champion!':last?'Flower Festival!':'Day '+G.day+' done!'}</h2>
     <p>You made ${PER_DAY} bouquets and every friend went home smiling.${all?' You finished every day at the stall!':''}</p>
     <div class="row">${G.made.map(b=>bouquetSVG(b.s,b.p,b.r)).join('')}</div>
-    <div class="btns">${G.day<4?`<button class="primary" id="oNext">Next: Day ${G.day+1} · ${DAYS[G.day].name}</button>`:''}
+    <div class="btns">${G.day<DAYS.length?`<button class="primary" id="oNext">${DAYS[G.day].big?'Big kids: ':'Next: '}Day ${G.day+1} · ${DAYS[G.day].name}</button>`:''}
     <button id="oAgain">Play Day ${G.day} again</button><button id="oMenu">🏠 Menu</button></div>`);
   $('#oNext')&&($('#oNext').onclick=()=>{closeOver();startDay(G.day+1)});
   $('#oAgain').onclick=()=>{closeOver();startDay(G.day)};
@@ -477,11 +505,11 @@ function show(s){
   if(s==='menu') renderMenu();
 }
 function renderMenu(){
-  $('#days').innerHTML=DAYS.map(d=>`<button class="daybtn" data-d="${d.n}"><span class="num">Day ${d.n}</span>${d.name}<span class="sub">${d.sub}</span>${P.days[d.n]?'<span class="done">✔ done</span>':''}</button>`).join('');
+  $('#days').innerHTML=DAYS.map(d=>`<button class="daybtn" data-d="${d.n}">${d.big?'<span class="bigTag">Big kids</span>':''}<span class="num">Day ${d.n}</span>${d.name}<span class="sub">${d.sub}</span>${P.days[d.n]?'<span class="done">✔ done</span>':''}</button>`).join('');
   document.querySelectorAll('.daybtn').forEach(b=>b.onclick=()=>{audio();startDay(+b.dataset.d)});
   $('#shelf').innerHTML=P.window.length?P.window.map(b=>bouquetSVG(b.s,b.p,b.r)).join(''):'<span class="empty">Your bouquets will show up here.</span>';
   $('#made').textContent=P.made?`Bouquets made: ${P.made}`:'';
-  const done=DAYS.filter(d=>P.days[d.n]).length;
+  const done=LITTLE_DAYS.filter(d=>P.days[d.n]).length;
   $('#poppySay').textContent=done===4?'You\'re a super florist! Play any day again, or make your own bouquets.':done?`Welcome back! ${4-done} more ${4-done===1?'day':'days'} at the stall to go.`:'Hi, I\'m Poppy! Will you help me run my flower stall today?';
 }
 $('#freeBtn').onclick=()=>{audio();startFree()};
