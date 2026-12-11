@@ -109,6 +109,35 @@ class PullFirst(unittest.TestCase):
         self.assertIn("nothing was added", str(self.run_it()))
         self.assertNotIn(APP, open(os.path.join(self.desk, "index.html"), encoding="utf-8").read())
 
+    SURFACE_GAME = "cowork apps/party_apps/2026-12-10-published-on-the-surface.html"
+
+    def test_an_identical_copy_here_no_longer_blocks_the_download(self):
+        """11 Dec 2026: the Surface published a game; the desktop had the same file, untracked, and git refused
+        to download over it. Identical (line endings aside) means nothing is lost: use GitHub's and carry on."""
+        self.elsewhere(self.SURFACE_GAME, "<!doctype html>\n<title>Same</title>\n")
+        write(os.path.join(self.desk, self.SURFACE_GAME), "<!doctype html>\r\n<title>Same</title>\r\n")   # CRLF copy
+        self.assertEqual(self.run_it(), 0)
+        self.assertEqual(g(self.desk, "status", "--porcelain", "--", self.SURFACE_GAME), "")     # now tracked, clean
+        self.assertIn(APP, self.github("index.html"))
+
+    def test_a_different_copy_here_still_stops_and_is_kept(self):
+        self.elsewhere(self.SURFACE_GAME, "<!doctype html><title>Surface version</title>")
+        write(os.path.join(self.desk, self.SURFACE_GAME), "<!doctype html><title>Desktop edits</title>")
+        head = g(self.desk, "rev-parse", "HEAD")
+        self.assertIn("nothing was added", str(self.run_it()))
+        self.assertEqual(g(self.desk, "rev-parse", "HEAD"), head)
+        self.assertEqual(open(os.path.join(self.desk, self.SURFACE_GAME), encoding="utf-8").read(),
+                         "<!doctype html><title>Desktop edits</title>")
+
+    def test_one_different_among_identical_copies_clears_nothing(self):
+        other = "cowork apps/kids_apps/2026-12-10-also-from-the-surface.html"
+        self.elsewhere(self.SURFACE_GAME, "same")
+        self.elsewhere(other, "surface")
+        write(os.path.join(self.desk, self.SURFACE_GAME), "same")
+        write(os.path.join(self.desk, other), "desktop")
+        self.assertIn("nothing was added", str(self.run_it()))
+        self.assertTrue(os.path.isfile(os.path.join(self.desk, self.SURFACE_GAME)))           # not removed
+
     def test_a_dry_run_downloads_nothing(self):
         self.elsewhere("notes.txt", "x")
         head = g(self.desk, "rev-parse", "HEAD")
