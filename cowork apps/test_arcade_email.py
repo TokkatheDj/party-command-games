@@ -76,14 +76,50 @@ class ArcadeEmail(unittest.TestCase):
             N.queue_arcade_step(KNOWN)
         em.assert_called_once()
 
+    def test_a_game_already_on_github_is_not_queued(self):
+        """11 Dec 2026: the Surface had published Squiggle Swap; the desktop's catalog was behind, so the desktop
+        queued it again and the step failed. GitHub's catalog counts too."""
+        qfile = os.path.join(self.tmp, "your-turn.json")
+        json.dump({"steps": []}, open(qfile, "w", encoding="utf-8"))
+        ptr = os.path.join(self.tmp, "ship-queue.txt")
+        open(ptr, "w", encoding="utf-8").write(qfile)
+        on_github = "src: 'kids_apps/2026-11-22-pepper-fire-pup-station.html'"
+        with mock.patch.object(N, "SHIP_QUEUE", ptr), mock.patch.object(N, "REPO", self.tmp), \
+             mock.patch.object(N, "github_catalog", lambda: on_github):
+            N.queue_arcade_step(KNOWN)
+        steps = json.load(open(qfile, encoding="utf-8"))["steps"]
+        self.assertEqual(len(steps), 1)
+        self.assertNotIn("Pepper's Fire Pup Station", steps[0]["title"])
+        self.assertIn("Clue Ladder Duel", steps[0]["title"])
+
+    def test_every_game_already_on_github_queues_nothing(self):
+        qfile = os.path.join(self.tmp, "your-turn.json")
+        json.dump({"steps": []}, open(qfile, "w", encoding="utf-8"))
+        ptr = os.path.join(self.tmp, "ship-queue.txt")
+        open(ptr, "w", encoding="utf-8").write(qfile)
+        on_github = " ".join("src: '%s'" % k for k in KNOWN)
+        with mock.patch.object(N, "SHIP_QUEUE", ptr), mock.patch.object(N, "REPO", self.tmp), \
+             mock.patch.object(N, "github_catalog", lambda: on_github):
+            N.queue_arcade_step(KNOWN)
+        self.assertEqual(json.load(open(qfile, encoding="utf-8"))["steps"], [])
+
+    def test_offline_github_falls_back_to_the_local_catalog(self):
+        ok = [(k, v) for k, v in KNOWN.items() if v["ok"]]
+        idx = os.path.join(self.tmp, "index.html")
+        open(idx, "w", encoding="utf-8").write("src: 'party_apps/2026-11-22-trivia-clue-ladder-duel.html'")
+        left = [k for k, _ in N.not_on_arcade(ok, idx, github="")]
+        self.assertNotIn("party_apps/2026-11-22-trivia-clue-ladder-duel.html", left)    # listed here
+        self.assertIn("kids_apps/2026-11-22-pepper-fire-pup-station.html", left)        # listed nowhere
+
     def test_desktop_with_ship_list_queues_step_and_sends_no_email(self):
         qfile = os.path.join(self.tmp, "your-turn.json")
         json.dump({"steps": []}, open(qfile, "w", encoding="utf-8"))
         ptr = os.path.join(self.tmp, "ship-queue.txt")
         open(ptr, "w", encoding="utf-8").write(qfile)
-        with mock.patch.object(N, "SHIP_QUEUE", ptr), \
+        with mock.patch.object(N, "SHIP_QUEUE", ptr), mock.patch.object(N, "REPO", self.tmp), \
+             mock.patch.object(N, "github_catalog", lambda: ""), \
              mock.patch.object(N, "email_arcade_ready", side_effect=AssertionError("emailed on the desktop")):
-            N.queue_arcade_step(KNOWN)
+            N.queue_arcade_step(KNOWN)       # a catalog (here and on GitHub) that lists none of them yet
         steps = json.load(open(qfile, encoding="utf-8"))["steps"]
         self.assertEqual(len(steps), 1)
         self.assertIn("Pepper's Fire Pup Station", steps[0]["title"])

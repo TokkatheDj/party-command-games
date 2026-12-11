@@ -349,13 +349,29 @@ def ready_for_arcade(known):
 ARCADE_MAIL_STATE = os.path.join(REPORTS, "arcade-email-sent.txt")   # gitignored, like all of test_reports
 
 
-def not_on_arcade(ok, index=None):
-    """Drop apps the Arcade catalog already lists. The 'waiting' flags come from the last nightly run, and on
-    22 Nov a hand run off a day-old list emailed 10 apps that had been published that morning."""
+def github_catalog():
+    """The Arcade catalog as it is ON GITHUB, or "" if that can't be had (offline, no upstream). 11 Dec 2026: the
+    Surface published Squiggle Swap; the desktop's copy of the catalog was 20 commits behind, so its nightly check
+    queued the game again and the SHIP IT step failed on the desktop's identical untracked copy."""
+    try:
+        subprocess.run(["git", "-C", REPO, "fetch", "-q"], capture_output=True, timeout=60)
+        r = subprocess.run(["git", "-C", REPO, "show", "@{u}:index.html"], capture_output=True, timeout=30)
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def not_on_arcade(ok, index=None, github=None):
+    """Drop apps the Arcade catalog already lists - here OR on GitHub. The 'waiting' flags come from the last
+    nightly run, and on 22 Nov a hand run off a day-old list emailed 10 apps that had been published that morning.
+    github: the catalog text on GitHub; None fetches it (only when reading the real index.html, never in tests)."""
     try:
         cat = open(index or os.path.join(REPO, "index.html"), encoding="utf-8").read()
     except OSError:
-        return ok
+        cat = ""
+    if github is None:
+        github = "" if index else github_catalog()
+    cat += "\n" + github
     return [(k, v) for k, v in ok if "src: '%s'" % k not in cat and "src: '%s'" % k.replace(" ", "%20") not in cat]
 
 
@@ -430,6 +446,7 @@ def queue_arcade_step(known):
         email_arcade_ready(known)
         return
     ok, unplaced = ready_for_arcade(known)
+    ok = not_on_arcade(ok)     # never queue a game the Arcade - here or on GitHub - already lists (11 Dec)
     # Replace only this script's own waiting step. Matching on the "arcade-add-" id alone
     # threw away a step queued by hand (27 Oct: arcade-add-amigos-candy-math vanished at 21:30).
     steps = [st for st in q.get("steps", []) if not (st.get("from") == "new_app_check.py" and st.get("status") == "waiting")]

@@ -59,7 +59,43 @@ def catch_up(repo, what):
     if r.returncode:
         if run("rev-parse", "--verify", "-q", "MERGE_HEAD").returncode == 0:
             run("merge", "--abort")
+        cleared = clear_copies_of_github(repo, r.stderr or r.stdout)
+        if cleared:
+            print("%s: %d file(s) here were already on GitHub, identical - using GitHub's: %s"
+                  % (what, len(cleared), ", ".join(os.path.basename(f) for f in cleared)))
+            r = run("pull", "-q", "--no-rebase", "--no-edit")
+            if r.returncode == 0:
+                return
+            if run("rev-parse", "--verify", "-q", "MERGE_HEAD").returncode == 0:
+                run("merge", "--abort")
         sys.exit("%s: couldn't download GitHub's updates, so nothing was added: %s" % (what, (r.stderr or r.stdout).strip()))
+
+
+def clear_copies_of_github(repo, message):
+    """11 Dec 2026: the Surface published Squiggle Swap; the desktop still had its own untracked copy of the same
+    file, so git refused the download ("untracked working tree files would be overwritten") and the SHIP IT step
+    failed. If EVERY file git names is identical to GitHub's (line endings aside), nothing is lost by removing it:
+    remove them and return their paths. Any difference - or anything else wrong - returns [] and the caller stops."""
+    if "untracked working tree files would be overwritten" not in message:
+        return []
+    def listed(*args):      # NUL-separated, so paths with spaces or accents come back exactly
+        r = subprocess.run(["git", "-C", repo] + list(args), capture_output=True)
+        return set(x.decode("utf-8") for x in r.stdout.split(b"\0") if x) if r.returncode == 0 else set()
+    # The files in the way are exactly the untracked ones here that GitHub's copy now has.
+    names = sorted(listed("ls-files", "-z", "--others", "--exclude-standard") & listed("ls-tree", "-r", "-z", "--name-only", "@{u}"))
+    if not names:
+        return []
+    for n in names:
+        theirs = subprocess.run(["git", "-C", repo, "show", "@{u}:" + n], capture_output=True)
+        try:
+            mine = open(os.path.join(repo, n), "rb").read()
+        except OSError:
+            return []
+        if theirs.returncode or theirs.stdout.replace(b"\r\n", b"\n") != mine.replace(b"\r\n", b"\n"):
+            return []
+    for n in names:
+        os.remove(os.path.join(repo, n))
+    return names
 
 
 def unsent(repo):
