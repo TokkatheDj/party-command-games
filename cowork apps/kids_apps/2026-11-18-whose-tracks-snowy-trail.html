@@ -33,6 +33,7 @@ h2{font-size:clamp(26px,7vw,40px);margin:8px 0;text-align:center;font-weight:700
 .walk{min-height:120px;background:var(--panel);color:var(--text);border:2px dashed var(--chalk);border-radius:16px 12px 18px 10px;padding:10px 8px;text-align:center;font-size:clamp(17px,4.6vw,22px);line-height:1.2;}
 .walk .em{font-size:34px;display:block;}
 .walk .st{display:block;color:var(--btn);font-size:22px;margin-top:4px;letter-spacing:2px;}
+.walk .bigTag{display:block;width:max-content;margin:0 auto 2px;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;background:#f4f1e8;color:#1f3a2e}
 .walk .sub{display:block;color:var(--muted);font-size:clamp(14px,3.8vw,18px);}
 .topbar{display:flex;align-items:center;gap:8px;padding:6px var(--gap);flex:0 0 auto;}
 .topbar .grow{flex:1;text-align:center;font-size:clamp(20px,5.4vw,28px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -260,7 +261,9 @@ const WALKS = [
   {name:'Pine Path',     em:'🌲', n:3, cross:false, snow:false, pool:['bunny','bird','duck','fox','deer','bear']},
   {name:'Criss-Cross',   em:'❄️', n:3, cross:true,  snow:false, pool:ANIMAL_KEYS},
   {name:'Busy Forest',   em:'🦉', n:4, cross:true,  snow:false, pool:ANIMAL_KEYS},
-  {name:'Snowy Evening', em:'🌙', n:4, cross:true,  snow:true,  pool:ANIMAL_KEYS}
+  {name:'Snowy Evening', em:'🌙', n:4, cross:true,  snow:true,  pool:ANIMAL_KEYS},
+  // Big kids (11 Dec 2026): the friend's whole trail is buried. Follow the OTHER trails; the spot no trail reaches is theirs.
+  {name:'Buried Trail',  em:'🕵️', n:4, cross:true,  snow:false, buried:true, big:true, pool:ANIMAL_KEYS}
 ];
 const ROUNDS = 4;
 const SPOT_KINDS = ['bush','log','rock','stump','drift','pine'];
@@ -328,13 +331,14 @@ function newRound(){
   let target=animals[Math.floor(Math.random()*n)];
   if (target===prev) target=animals.find(a=>a!==prev)||target;
   let order=[...Array(n).keys()];
-  if (walk.cross){ let tries=0; do { shuffle(order); tries++; } while (order.every((v,i)=>v===i) && tries<20); }
+  if (walk.cross){ let tries=0; do { shuffle(order); tries++; } while ((walk.buried ? order.some((v,i)=>v===i) : order.every((v,i)=>v===i)) && tries<200); }   // buried: no trail runs straight up
   G.R = { animals, target, order, spots:shuffle(SPOT_KINDS.slice()).slice(0,n),
           opened:Array(n).fill(null), seed:(Math.random()*1e9)|0, done:false };
   G.busy=false; G.token++;
   layout(true);
   updateClue();
-  setMsg(G.round===0 ? 'Tap a footprint to light up its trail.' : 'Whose tracks are these? Follow them!');
+  setMsg(walk.buried ? `Follow the OTHER trails. Which spot has NO trail?`
+    : G.round===0 ? 'Tap a footprint to light up its trail.' : 'Whose tracks are these? Follow them!');
   speak(`Find ${ANIMALS[target].name}'s tracks!`);
 }
 
@@ -346,6 +350,7 @@ function layout(rebuild){
     if (!G.R) return;
     R=seeded(G.R.seed);
     try { G.trails=buildTrails(W,H,WALKS[G.walk],G.R.animals,G.R.order); } finally { R=Math.random; }
+    if (WALKS[G.walk].buried) G.trails.find(t=>t.animal===G.R.target).prints.forEach(p=>{ p.hidden=true; p.buried=true; });
     // keep what has already been revealed
     G.R.opened.forEach((o,j)=>{ if(!o) return; const tr=G.trails.find(t=>t.end===j); tr.prints.forEach(p=>p.lit=o.ok?1:2); });
     G.flakes = WALKS[G.walk].snow && !reduceMotion ? Array.from({length:40},()=>({x:Math.random()*W,y:Math.random()*H,r:rnd(1,2.6),v:rnd(12,30)})) : [];
@@ -379,7 +384,7 @@ function light(tr, from, count, val=1, stepMs=75){
 }
 function nearestPrint(x,y){
   let best=null, bd=Infinity;
-  for (const tr of G.trails) tr.prints.forEach((p,i)=>{ const d=Math.hypot(p.x-x,p.y-y); if(d<bd){bd=d; best={tr,i};} });
+  for (const tr of G.trails) tr.prints.forEach((p,i)=>{ if (p.buried && !p.lit) return; const d=Math.hypot(p.x-x,p.y-y); if(d<bd){bd=d; best={tr,i};} });
   const lim=Math.max(30,(G.trails[0]?.S||24)*1.3);
   return bd<=lim ? best : null;
 }
@@ -396,6 +401,14 @@ cv.addEventListener('pointerdown',e=>{
 });
 $('hintBtn').addEventListener('click',()=>{
   if (!G.R || G.busy) return; audio();
+  if (WALKS[G.walk].buried){   // sniff along the OTHER trails; never the buried one
+    const other=G.trails.find(t=>t.animal!==G.R.target && !G.R.opened[t.end] && t.prints.some(p=>p.lit!==1));
+    if (!other){ setMsg('Every other trail has a spot. Which spot has NO trail?'); SFX.tap(); return; }
+    let i=0; while(i<other.prints.length && other.prints[i].lit===1) i++;
+    light(other, i, 6);
+    setMsg(i===0 ? `Sniff! ${ANIMALS[other.animal].name}'s prints. Where do they go?` : 'Sniff! Keep following. Where does it end?');
+    return;
+  }
   const tr=G.trails.find(t=>t.animal===G.R.target);
   let last=-1; tr.prints.forEach((p,i)=>{ if(p.lit===1) last=i; });
   // first sniff lights the start; each later sniff walks on from the furthest glowing print
@@ -424,7 +437,7 @@ function openSpot(j){
     tr.prints.forEach(p=>p.lit=2);
     setSpotsDisabled(false);
     setTimeout(()=>SFX.wrong(),100);
-    setMsg(`${A.em} "Hi! Those blue prints are MINE." Look for ${ANIMALS[G.R.target].name}'s!`);
+    setMsg(WALKS[G.walk].buried ? `${A.em} "Those are MY prints!" Which spot has NO trail?` : `${A.em} "Hi! Those blue prints are MINE." Look for ${ANIMALS[G.R.target].name}'s!`);
     speak(`Hi, I'm ${A.name}! Those were my prints. Keep looking for ${ANIMALS[G.R.target].name}.`);
   }
 }
@@ -464,6 +477,7 @@ function draw(now){
         chalkLine(c,[[a.x,a.y],[(a.x+b.x)/2+Math.cos(a.a)*S*0.18,(a.y+b.y)/2+Math.sin(a.a)*S*0.18],[b.x,b.y]],Math.max(1.5,S*0.06)); }
     }
     for (const p of P){
+      if (p.buried && !p.lit) continue;   // deep snow: nothing shows at all
       if (p.hidden && !p.lit){ // fresh snow puff covers this print
         c.fillStyle='#3d5e4e'; c.beginPath(); c.arc(p.x-S*0.2,p.y,S*0.3,0,Math.PI*2); c.arc(p.x+S*0.2,p.y+S*0.05,S*0.26,0,Math.PI*2); c.fill(); continue; }
       const col=p.lit===2?'#9fd3ff':p.lit?'#ffd166':'#f4f1e8';
@@ -503,7 +517,7 @@ function setMsg(t){ $('msg').innerHTML=''; const s=document.createElement('span'
 function updateClue(){
   const A=ANIMALS[G.R.target];
   $('clueText').innerHTML=''; $('clueText').append('Find ');
-  const b=document.createElement('b'); b.textContent=`${A.em} ${A.name}`; $('clueText').append(b, `'s tracks!`);
+  const b=document.createElement('b'); b.textContent=`${A.em} ${A.name}`; $('clueText').append(b, WALKS[G.walk].buried ? ` - tracks buried!` : `'s tracks!`);
   drawSample($('clueCv'),G.R.target,'#f4f1e8'); $('clueCv').setAttribute('aria-label',`${A.name}'s footprint: ${A.tip}`);
   updateDots();
 }
@@ -518,7 +532,7 @@ function renderMap(){
   const el=$('walks'); el.innerHTML='';
   WALKS.forEach((w,i)=>{
     const st=save.stars[i]||0, b=document.createElement('button'); b.className='walk';
-    b.innerHTML=`<span class="em" aria-hidden="true">${w.em}</span>Walk ${i+1}: ${w.name}<span class="sub">${w.n} trails${w.cross?', criss-cross':''}${w.snow?', fresh snow':''}</span><span class="st" aria-hidden="true">${starText(st)}</span><span class="sr">${st} of 3 stars</span>`;
+    b.innerHTML=`<span class="em" aria-hidden="true">${w.em}</span>${w.big?'<span class="bigTag">Big kids</span>':''}Walk ${i+1}: ${w.name}<span class="sub">${w.buried?'one trail is buried: think it out':`${w.n} trails${w.cross?', criss-cross':''}${w.snow?', fresh snow':''}`}</span><span class="st" aria-hidden="true">${starText(st)}</span><span class="sr">${st} of 3 stars</span>`;
     b.addEventListener('click',()=>startWalk(i)); el.appendChild(b);
   });
 }
