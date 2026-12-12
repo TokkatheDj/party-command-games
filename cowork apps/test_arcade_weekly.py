@@ -16,6 +16,11 @@ CUT = {"results": [{"what": "Feed the Monster (kids-feed)", "how": "Arcade tile"
                    {"what": "kids_apps/a.html", "how": "direct link", "ok": True, "problems": []}]}
 
 SUBJECTS_PASS = {"ok": True, "topics": 25, "problems": 250, "failures": [], "dialogs": [], "errors": []}
+# 11 Dec 2026: the deploy-folder (18 Nov) and controller (19 Nov) steps were added without teaching this test their
+# scripts, so the full run died with KeyError - but only on a machine where the Drive folder exists.
+SITES_SAFE = {"sites": [{"name": "carnival", "status": "SAFE", "problems": []}]}
+PADS_OK = {"checks": [{"site": "Games Arcade", "name": "menu", "ok": True, "detail": ""}],
+           "tiles": [{"id": "kids-a", "ok": True, "problem": ""}], "drift": [{"copy": "Arcade", "sha": "ab12", "ok": True}]}
 
 
 def ran(out, code=0):
@@ -88,7 +93,8 @@ class WeeklyRun(unittest.TestCase):
             script = os.path.basename(args[1])
             return ran({"arcade_play_check.js": tiles, "worksheet_blanks_check.js": {"pages": []},
                         "subject_worksheets_check.js": SUBJECTS_PASS, "worksheet_a11y_check.js": {"pages": []},
-                        "phone_fit_check.js": CUT}[script])
+                        "phone_fit_check.js": CUT, "predeploy_check.js": SITES_SAFE,
+                        "controller_check.js": PADS_OK}[script])
 
         sent = []
         def urlopen(req, timeout=0):
@@ -97,12 +103,68 @@ class WeeklyRun(unittest.TestCase):
 
         with mock.patch.object(aw.subprocess, "run", run), mock.patch.object(aw.urllib.request, "urlopen", urlopen), \
              mock.patch.object(aw, "OUT", os.path.join(d, "out.json")), mock.patch.object(aw, "REPORT_TO", report_to), \
-             mock.patch.object(aw, "log", lambda m: None), mock.patch.object(aw.sys, "argv", ["arcade_weekly.py"]):
+             mock.patch.object(aw, "log", lambda m: None), mock.patch.object(aw.sys, "argv", ["arcade_weekly.py"]), \
+             mock.patch.object(aw, "NETLIFY_APPS", d):        # the deploy step runs on every machine, Drive or not
             self.assertEqual(aw.main(), 0)
         url, body = sent[0]
         self.assertTrue(url.endswith("/door/arcade"))
         self.assertEqual(body["tiles"], 1)
         self.assertEqual([b["name"] for b in body["broken"]], ["Phone fit: Feed the Monster (kids-feed) (Arcade tile)"])
+
+
+
+class DeployFolders(unittest.TestCase):
+    """netlify_sites(): a Drive copy that would roll a live site back is reported; no Drive is a skip, not a failure."""
+
+    def setUp(self):
+        self.logged = []
+        self.d = tempfile.mkdtemp()
+
+    def call(self, out, folder=None):
+        with mock.patch.object(aw.subprocess, "run", lambda args, **kw: ran(out)), \
+             mock.patch.object(aw, "NETLIFY_APPS", folder or self.d), mock.patch.object(aw, "log", self.logged.append):
+            return aw.netlify_sites()
+
+    def test_all_safe_reports_nothing(self):
+        self.assertEqual(self.call(SITES_SAFE), [])
+
+    def test_a_rollback_and_a_broken_folder_are_reported(self):
+        out = {"sites": [{"name": "carnival", "status": "ROLLBACK", "problems": ["Drive copy older than live"]},
+                         {"name": "bubbles", "status": "NOT WHOLE", "problems": ["missing index.html"]},
+                         {"name": "fine", "status": "SAFE", "problems": []}]}
+        got = self.call(out)
+        self.assertEqual([b["name"] for b in got], ["Deploy folder carnival: ROLLBACK", "Deploy folder bubbles: NOT WHOLE"])
+        self.assertEqual(got[0]["problems"], ["Drive copy older than live"])
+
+    def test_no_drive_is_skipped_not_failed(self):
+        self.assertEqual(self.call(SITES_SAFE, folder=os.path.join(self.d, "not-there")), [])
+        self.assertTrue(any("skipped" in m for m in self.logged))
+
+    def test_garbage_output_is_one_clear_failure(self):
+        got = self.call("Error: netlify CLI not logged in")
+        self.assertEqual([b["name"] for b in got], ["Deploy folders check"])
+
+
+class Controllers(unittest.TestCase):
+    """controllers(): a failing check, a broken tile and a drifted pad.js copy are each reported."""
+
+    def call(self, out):
+        with mock.patch.object(aw.subprocess, "run", lambda args, **kw: ran(out)), mock.patch.object(aw, "log", lambda m: None):
+            return aw.controllers()
+
+    def test_all_working_reports_nothing(self):
+        self.assertEqual(self.call(PADS_OK), [])
+
+    def test_each_kind_of_failure_is_reported(self):
+        out = {"checks": [{"site": "Amigo Arcade", "name": "menu", "ok": False, "detail": "no focus ring"}],
+               "tiles": [{"id": "kids-a", "ok": False, "problem": "A button does nothing"}],
+               "drift": [{"copy": "Amigo Arcade", "sha": "ff00", "ok": False}]}
+        names = [b["name"] for b in self.call(out)]
+        self.assertEqual(names, ["Controller: Amigo Arcade - menu", "Controller: Games Arcade tile kids-a",
+                                 "Controller: pad.js copy on the Amigo Arcade differs from cowork apps/pad.js"])
+
+    def test_garbage_output_is_one_clear_failure(self):
+        self.assertEqual([b["name"] for b in self.call("crashed")], ["Controller check"])
 
 
 if __name__ == "__main__":
