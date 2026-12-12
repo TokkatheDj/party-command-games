@@ -37,6 +37,11 @@ class Sections(unittest.TestCase):
         self.assertEqual(f("kids_apps/2026-10-27-benny-fix-it-garage.html"), "kids")
         self.assertEqual(f("party_apps/2026-10-28-trivia-vowel-play.html"), "party")   # only kids apps move
 
+    def test_waiting_ready_treats_a_missing_flag_as_no(self):
+        placeable, unplaced = add_to_arcade.waiting_ready({"kids_apps/no-flags.html": {"ok": True, "a11y": []},
+                                                           "kids_apps/no-public.html": {"ok": True, "a11y": [], "waiting": True}})
+        self.assertEqual((placeable, unplaced), ([], []))
+
     def test_waiting_splits_placeable_from_unplaced(self):
         placeable, unplaced = add_to_arcade.waiting_ready(APPS)
         self.assertEqual(placeable, ["Action Games/a-reflex-game.html", "kids_apps/a-kids-game.html",
@@ -58,6 +63,13 @@ class FamilyNames(unittest.TestCase):
 
     def test_no_list_says_so(self):
         self.assertIsNone(add_to_arcade.private_names_in("anything", self.names + ".missing"))
+
+
+class PrivateFolders(unittest.TestCase):
+    def test_gitignored_folders_are_found_on_windows_too(self):
+        # 11 Dec 2026: newline input came back as quoted "x.html\r" and matched nothing - every app counted as public
+        got = new_app_check.private(["action_games/a.html", "Music Production/a b.html", "kids_apps/a.html", "party_apps/a.html"])
+        self.assertEqual(got, {"action_games/a.html", "Music Production/a b.html"})
 
 
 class NightlyStep(unittest.TestCase):
@@ -118,6 +130,33 @@ class NightlyStep(unittest.TestCase):
         self.assertIn("arcade-add-amigos-candy-math", ids)               # kept
         self.assertNotIn("arcade-add-2026-10-26-2130", ids)              # its own old one replaced
         self.assertEqual(len(ids), 2)
+
+    def test_the_step_names_its_exact_files(self):
+        # 11 Dec 2026: --waiting re-read the list and could add apps the title never named
+        new_app_check.queue_arcade_step(APPS)
+        s = self.step()
+        run, guard = s["commands"][0]["run"], s["guard"]["run"]
+        self.assertNotIn("--waiting", run + guard)
+        for f in ("kids_apps/a-kids-game.html", "party_apps/a-party-game.html", "Action Games/a-reflex-game.html"):
+            self.assertIn('"%s"' % f, run)
+            self.assertIn('"%s"' % f, guard)
+        self.assertNotIn("vr_puzzle_apps", run)
+        self.assertTrue(guard.endswith("--dry"))
+
+    def test_only_waiting_public_apps_that_are_not_gitignored(self):
+        # 11 Dec 2026: one new game queued a step naming 23 apps - private ones the check only plays for its
+        # reports, and apps a cut-off run had saved with no flags at all
+        known = {"party_apps/a-party-game.html": APPS["party_apps/a-party-game.html"],
+                 "kids_apps/no-flags.html": {"ok": True, "a11y": [], "title": "No Flags"},          # cut-off run
+                 "kids_apps/committed.html": dict(GOOD, title="Committed", waiting=False),
+                 "kids_apps/private-ish.html": dict(GOOD, title="Marked Private", public=False),
+                 "action_games/mirror.html": dict(GOOD, title="Mirror Knight")}                     # gitignored folder
+        new_app_check.queue_arcade_step(known)
+        s = self.step()
+        self.assertEqual(s["title"].split(": ", 1)[1], "Party Game")
+        self.assertEqual(len(s["verify"]), 1)
+        for gone in ("No Flags", "Committed", "Marked Private", "Mirror Knight"):
+            self.assertNotIn(gone, s["title"] + s["why"] + s["commands"][0]["run"])
 
     def test_only_unplaced_apps_means_no_step(self):
         new_app_check.queue_arcade_step({"vr_puzzle_apps/a-vr-room.html": APPS["vr_puzzle_apps/a-vr-room.html"]})

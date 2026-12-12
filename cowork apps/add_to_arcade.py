@@ -172,7 +172,7 @@ def waiting_ready(checked):
     --waiting adds only the placeable ones: on 16 Oct an Action Games app made the
     whole SHIP IT step stop on 'which section?' before adding anything."""
     ready = [k for k, v in sorted(checked.items())
-             if v.get("ok") and not v.get("a11y") and v.get("waiting", True) and v.get("public", True)]
+             if v.get("ok") and not v.get("a11y") and v.get("waiting") is True and v.get("public") is True]   # no flag = no (11 Dec)
     return [k for k in ready if section_for(k)], [k for k in ready if not section_for(k)]
 
 
