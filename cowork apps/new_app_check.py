@@ -121,9 +121,11 @@ def recent_apps(look=RECENT_DAYS):
 def private(rels):
     """The ones in gitignored folders - never published, never offered to the Arcade."""
     folder = os.path.relpath(HERE, REPO).replace(os.sep, "/")
-    r = subprocess.run([GIT, "-C", REPO, "check-ignore", "--stdin"], input="\n".join(folder + "/" + x for x in rels),
+    # -z, NUL-separated: with newlines, Windows text mode sent git "x.html\r\n", git answered with a quoted
+    # "x.html\r", and this matched nothing - every private app counted as public until 11 Dec 2026
+    r = subprocess.run([GIT, "-C", REPO, "check-ignore", "-z", "--stdin"], input="\0".join(folder + "/" + x for x in rels),
                        capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW)
-    return {ln.strip()[len(folder) + 1:] for ln in r.stdout.splitlines() if ln.strip()}
+    return {ln[len(folder) + 1:] for ln in r.stdout.split("\0") if ln.startswith(folder + "/")}
 
 
 def play(apps):
@@ -340,7 +342,13 @@ def ready_for_arcade(known):
     folder has an Arcade section. Only apps add_to_arcade.py --waiting will really add go in ok: one whose
     folder has no section made the whole step stop on "which section?" (16 Oct, an Action Games app)."""
     from add_to_arcade import section_for
-    passed = sorted((k, v) for k, v in known.items() if v.get("ok") and not v.get("a11y"))
+    # 11 Dec 2026: this took EVERY app that passed - the private ones it only plays for its reports too - and a
+    # run cut off mid-way saves apps with no waiting/public flags. The step named 23 apps for one new game and
+    # would have stopped on a private-folder one. Now: flagged waiting AND public, and not gitignored right now.
+    passed = sorted((k, v) for k, v in known.items() if v.get("ok") and not v.get("a11y")
+                    and v.get("waiting") is True and v.get("public") is True)
+    hidden = private([k for k, _ in passed]) if passed else set()
+    passed = [(k, v) for k, v in passed if k not in hidden]
     ok = [(k, v) for k, v in passed if section_for(k)]
     unplaced = [v["title"][:40] for k, v in passed if not section_for(k)]
     return ok, unplaced
@@ -452,6 +460,7 @@ def queue_arcade_step(known):
     steps = [st for st in q.get("steps", []) if not (st.get("from") == "new_app_check.py" and st.get("status") == "waiting")]
     if ok:
         names = ", ".join(v["title"][:40] for _, v in ok)
+        files, PY = " ".join('"%s"' % k for k, _ in ok), sys.executable.replace("pythonw", "python")
         steps.append({
             "id": "arcade-add-" + time.strftime("%Y-%m-%d-%H%M"),
             "title": "Put on the Games Arcade - only once you've played them: " + names,
@@ -460,9 +469,10 @@ def queue_arcade_step(known):
                    + (" Not included - their folder has no Arcade section, so ask Claude to place them: "
                       + ", ".join(unplaced) + "." if unplaced else ""),
             "from": "new_app_check.py",
-            "guard": {"cwd": HERE, "run": '"%s" add_to_arcade.py --waiting --dry' % sys.executable.replace("pythonw", "python"),
-                      "explain": "something waiting didn't pass the nightly check, or nothing is waiting"},
-            "commands": [{"cwd": HERE, "run": '"%s" add_to_arcade.py --waiting' % sys.executable.replace("pythonw", "python")}],
+            # the exact files the title names, not --waiting (which re-reads the list and can add others)
+            "guard": {"cwd": HERE, "run": '"%s" add_to_arcade.py %s --dry' % (PY, files),
+                      "explain": "one of these no longer passes the nightly check, or is already on the Arcade"},
+            "commands": [{"cwd": HERE, "run": '"%s" add_to_arcade.py %s' % (PY, files)}],
             "verify": [{"label": "%s is on the Arcade" % v["title"][:40], "type": "http", "url": ARCADE, "status": 200,
                         "contains": "src: '%s'" % "/".join(x.replace(" ", "%20") for x in k.split("/")), "patience": 120}
                        for k, v in ok],
