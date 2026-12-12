@@ -120,10 +120,12 @@ def recent_apps(look=RECENT_DAYS):
 
 def private(rels):
     """The ones in gitignored folders - never published, never offered to the Arcade."""
-    folder = os.path.relpath(HERE, REPO).replace(os.sep, "/")
+    # the folder's own repo and name, not REPO: tests point REPO at a temp folder, often on another drive,
+    # where relpath raises (11 Dec 2026)
+    folder = os.path.basename(HERE)
     # -z, NUL-separated: with newlines, Windows text mode sent git "x.html\r\n", git answered with a quoted
     # "x.html\r", and this matched nothing - every private app counted as public until 11 Dec 2026
-    r = subprocess.run([GIT, "-C", REPO, "check-ignore", "-z", "--stdin"], input="\0".join(folder + "/" + x for x in rels),
+    r = subprocess.run([GIT, "-C", os.path.dirname(HERE), "check-ignore", "-z", "--stdin"], input="\0".join(folder + "/" + x for x in rels),
                        capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW)
     return {ln[len(folder) + 1:] for ln in r.stdout.split("\0") if ln.startswith(folder + "/")}
 

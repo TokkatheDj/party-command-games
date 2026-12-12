@@ -71,6 +71,13 @@ class PrivateFolders(unittest.TestCase):
         got = new_app_check.private(["action_games/a.html", "Music Production/a b.html", "kids_apps/a.html", "party_apps/a.html"])
         self.assertEqual(got, {"action_games/a.html", "Music Production/a b.html"})
 
+    def test_works_when_repo_is_pointed_at_another_drive(self):
+        # 11 Dec 2026: test_arcade_email points REPO at a temp folder; on the desktop that's C: while the games are
+        # on D:, and relpath(HERE, REPO) raised in three tests
+        other = "C:\\" if os.path.splitdrive(new_app_check.HERE)[0].upper() != "C:" else "D:\\"
+        with mock.patch.object(new_app_check, "REPO", other):
+            self.assertEqual(new_app_check.private(["action_games/a.html", "kids_apps/a.html"]), {"action_games/a.html"})
+
 
 class NightlyStep(unittest.TestCase):
     def setUp(self):
