@@ -955,8 +955,12 @@ function showOverlay(mode) {
             '<button id="helpBtn" class="alt">❓ How to play</button>';
   h += '</div>';
   if (mode === 'title') h += '<p class="credit">Game idea by a young game designer · made with the Amigo App Builder</p>';
+  // 13 Dec 2026: a controller's highlight (pad.js) stays on the same button when the card is rebuilt (choosing a theme or mode)
+  const hl = card.querySelector('.amigo-pad-focus'), keep = hl && (hl.dataset.theme ? '[data-theme="' + hl.dataset.theme + '"]' : hl.dataset.mode ? '[data-mode="' + hl.dataset.mode + '"]' : hl.id ? '#' + hl.id : null);
   card.innerHTML = h;
-  $('ovBtn').onclick = mode === 'help' ? closeHelp : startGame;
+  const again = keep && card.querySelector(keep);
+  if (again) { again.classList.add('amigo-pad-focus'); again.focus({ preventScroll: true }); }
+  $('ovBtn').onclick = mode === 'help' ? closeHelp : () => { if (state !== 'play') startGame(); };   // not again while the card fades out
   if ($('helpBtn')) $('helpBtn').onclick = openHelp;
   card.querySelectorAll('.themes button[data-theme]').forEach(b => b.onclick = () => { setTheme(b.dataset.theme); showOverlay('title'); });
   card.querySelectorAll('.modes button').forEach(b => b.onclick = () => { setMode(b.dataset.mode); showOverlay('title'); });
@@ -977,6 +981,9 @@ function closeHelp() {
 function startGame() {
   initAudio(); startMusic(); sfx.start();
   helpOpen = false; state = 'play'; newGame(); $('overlay').classList.add('hide');
+  // 13 Dec 2026: drop a controller's menu highlight, so A in the game brings up the pointer instead of a hidden button
+  const hl = document.querySelector('.amigo-pad-focus'); if (hl) hl.classList.remove('amigo-pad-focus');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   raceDone = false; raceCalls = {}; clockShown = '';
   raceEnd = performance.now() + RACE_S * 1000;
   $('clock').textContent = gameMode === 'race' ? '⏱ 2:00' : '';
@@ -1022,14 +1029,16 @@ $('amigoBtn').onclick = () => { initAudio(); if (!coachOpen) cheer('tap'); };
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   // While the help card is open, only the keys that close it work
-  if (helpOpen) { if (k === 'escape' || k === 'enter' || k === 'h') { e.preventDefault(); closeHelp(); } return; }
-  if (e.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ')) return;   // let buttons handle their own keys
+  if (helpOpen) { if (k === 'escape' || k === 'enter' || k === ' ' || k === 'h') { e.preventDefault(); closeHelp(); } return; }
+  if (e.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ') && e.isTrusted) return;   // let buttons handle their own keys (a controller's Start, sent by pad.js, still starts)
   if (k === 'm') { initAudio(); toggleMute(); }
   else if (k === 'v') toggleRumble();
   else if (k === 'a') toggleVoice();
   else if (k === 't') { nextTheme(); if (state === 'title') showOverlay('title'); }
   else if (k === 'h') openHelp();
   else if (k === 'r' || (k === 'enter' && state !== 'play')) startGame();
+  // 13 Dec 2026: Space (a controller's A) also starts from the title, even when Play! is scrolled below the screen
+  else if (k === ' ' && state === 'title') { e.preventDefault(); startGame(); }
   else if (k === 's') doShuffle();
 });
 
