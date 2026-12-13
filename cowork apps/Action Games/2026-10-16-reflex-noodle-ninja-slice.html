@@ -6,17 +6,22 @@
 <style>
 html,body{margin:0;height:100%;background:#1b1020;overflow:hidden;font-family:system-ui,Segoe UI,Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;cursor:crosshair}
-#over{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(20,8,24,.72);color:#fff;text-align:center}
-#over h1{font-size:clamp(32px,7vw,64px);margin:0 0 8px;color:#ffd166}
-#over p{font-size:clamp(16px,3vw,24px);margin:4px 0}
-#over button{margin-top:18px;font-size:clamp(18px,3.5vw,28px);padding:12px 34px;border:0;border-radius:40px;background:#ff6b6b;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 6px 0 #b23a3a}
-#over button:active{transform:translateY(4px);box-shadow:0 2px 0 #b23a3a}
+#over,#ready{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(20,8,24,.72);color:#fff;text-align:center}
+#over h1,#ready h1{font-size:clamp(32px,7vw,64px);margin:0 0 8px;color:#ffd166}
+#over p,#ready p{font-size:clamp(16px,3vw,24px);margin:4px 0}
+#over button,#ready button{margin-top:18px;font-size:clamp(18px,3.5vw,28px);padding:12px 34px;border:0;border-radius:40px;background:#ff6b6b;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 6px 0 #b23a3a}
+#over button:active,#ready button:active{transform:translateY(4px);box-shadow:0 2px 0 #b23a3a}
 
 /* contrast fixes 2026-12-09 (amigo-arcade-tests/contrast-sweep) */
 #over #again{color:#2b0d0d}
+
+/* title gate 2026-12-13 (controller sweep): the game started at once and ended in ~4 s */
+#ready{display:flex;cursor:pointer}
+#ready #go{color:#2b0d0d}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="over"><h1>Pot's Empty!</h1><p id="fs"></p><p id="fb"></p><p id="fl"></p><button id="again">Play Again</button><p style="font-size:14px;opacity:.7">or press Enter</p></div>
+<div id="ready"><h1>🍜 Noodle Ninja</h1><p>Slice every ingredient before it falls.</p><p>Avoid the spiky pufferfish!</p><button id="go">▶ Start</button><p style="font-size:14px;opacity:.7">Press A or tap to start (Space on a keyboard)</p></div>
+<div id="over"><h1>Pot's Empty!</h1><p id="fs"></p><p id="fb"></p><p id="fl"></p><button id="again">Play Again</button><p style="font-size:14px;opacity:.7">or press A (Space or Enter on a keyboard)</p></div>
 <script>
 (()=>{
 const W=800,H=600,G=950;
@@ -44,7 +49,7 @@ const SFX={
 /* ---------- state ---------- */
 const GOOD=['🍅','🍋','🍉','🥕','🍄','🍎','🌽','🥦'];
 const COLS={'🍅':'#e63946','🍋':'#ffe14d','🍉':'#ff4d6d','🥕':'#ff9f1c','🍄':'#e8d8c3','🍎':'#d62828','🌽':'#ffd23f','🥦':'#52b788'};
-let st,items,halves,parts,texts,trail,best=0,shake=0,flash=0,flashCol='#f00',over=false,bladeDown=false,ptr={x:W/2,y:H/2,has:false},useKey=false;
+let st,items,halves,parts,texts,trail,best=0,shake=0,flash=0,flashCol='#f00',over=false,bladeDown=false,ptr={x:W/2,y:H/2,has:false},useKey=false,waiting=true;
 try{best=+localStorage.getItem('noodleNinjaBest')||0}catch(e){}
 function reset(){
  st={score:0,lives:3,mult:1,streak:0,sliced:0,level:1,t:0,spawnT:1,queue:[],slow:0,bestStreak:0,strokeN:0,lvlBanner:0};
@@ -84,16 +89,19 @@ const up=()=>{endStroke();bladeDown=false};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 const keys={};
+function begin(){if(!waiting)return;waiting=false;ac();reset();document.getElementById('ready').style.display='none'}
 addEventListener('keydown',e=>{
  ac();
+ if(waiting){if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)begin()}return}
  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
- if(over&&(e.key==='Enter'||e.key==='r'||e.key==='R')){reset();return}
+ if(over&&(e.key==='Enter'||e.key==='r'||e.key==='R'||(e.key===' '&&!e.repeat&&document.getElementById('over').style.display==='flex'))){reset();return}
  if(e.key==='r'||e.key==='R'){if(!over)reset()}
  keys[e.key.toLowerCase()]=true;
  if(e.key===' '&&!e.repeat){useKey=true;bladeDown=true;st.strokeN=0;trail=[{x:ptr.x,y:ptr.y,t:performance.now()}]}
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(e.key===' '){endStroke();bladeDown=false}});
 document.getElementById('again').addEventListener('click',()=>{ac();reset()});
+document.getElementById('ready').addEventListener('click',begin);
 
 /* ---------- slicing ---------- */
 function segDist(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));const cx=ax+t*dx,cy=ay+t*dy;return Math.hypot(px-cx,py-cy)}
@@ -139,6 +147,7 @@ function die(){
 /* ---------- update ---------- */
 let last=performance.now();
 function update(dt){
+ if(waiting){fx(dt);return}
  let kx=0,ky=0;
  if(keys['arrowleft']||keys['a'])kx--;if(keys['arrowright']||keys['d'])kx++;
  if(keys['arrowup']||keys['w'])ky--;if(keys['arrowdown']||keys['s'])ky++;
@@ -212,7 +221,7 @@ function draw(){
  ctx.fillText(hs,W-16,42);
  if(st.slow>0){ctx.fillStyle='#ffe14d';ctx.font='bold 16px system-ui,sans-serif';ctx.fillText('⭐ SLOW-MO ×2 points  '+st.slow.toFixed(1)+'s',W-16,70)}
  ctx.textAlign='center';
- if(st.t<9&&!over){const a=Math.min(1,(9-st.t));ctx.globalAlpha=a;ctx.fillStyle='#fff';ctx.font='bold 40px system-ui,sans-serif';ctx.fillText('🍜 NOODLE NINJA',W/2,H*.3);ctx.font='18px system-ui,sans-serif';ctx.fillText('Slice every ingredient before it falls. Avoid the spiky pufferfish!',W/2,H*.3+30);ctx.globalAlpha=1}
+ if(st.t<9&&!over&&!waiting){const a=Math.min(1,(9-st.t));ctx.globalAlpha=a;ctx.fillStyle='#fff';ctx.font='bold 40px system-ui,sans-serif';ctx.fillText('🍜 NOODLE NINJA',W/2,H*.3);ctx.font='18px system-ui,sans-serif';ctx.fillText('Slice every ingredient before it falls. Avoid the spiky pufferfish!',W/2,H*.3+30);ctx.globalAlpha=1}
  ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='13px system-ui,sans-serif';
  ctx.fillText('Swipe mouse/finger  •  or Arrows/WASD + hold SPACE to cut (Shift=fast)  •  R restart  •  Slice 3+ per stroke = CHAIN',W/2,H-8);
  if(st.lvlBanner>0){ctx.globalAlpha=Math.min(1,st.lvlBanner);ctx.fillStyle='#ffd166';ctx.font='bold 54px system-ui,sans-serif';ctx.lineWidth=6;ctx.strokeStyle='rgba(0,0,0,.6)';ctx.strokeText('LEVEL '+st.level+'!',W/2,H*.45);ctx.fillText('LEVEL '+st.level+'!',W/2,H*.45);ctx.globalAlpha=1}
