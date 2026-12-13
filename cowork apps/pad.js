@@ -229,14 +229,20 @@
       keyEvent("keyup", " ");
     });
     edge("B", btn(p, 1), () => keyEvent("keydown", "Escape"), () => keyEvent("keyup", "Escape"));
-    edge("Start", btn(p, 9), () => { if (pressStart()) was.Sclick = true; else keyEvent("keydown", "Enter"); },
+    edge("Start", btn(p, 9), () => {
+      // 13 Dec 2026: Start on a highlighted button presses it, as A does (a first Start may have scrolled to Start)
+      const a = document.activeElement;
+      if (MODE !== "relay" && a && a.classList && a.classList.contains("amigo-pad-focus") && /^(BUTTON|A|SUMMARY)$/.test(a.tagName)) { a.click(); was.Sclick = true; return; }
+      if (pressStart()) was.Sclick = true; else keyEvent("keydown", "Enter");
+    },
       () => { if (was.Sclick) was.Sclick = false; else keyEvent("keyup", "Enter"); });
   }
 
   // A title screen with only a START button and nothing focused (Click Click): A or Start presses it
   // Most wanted first (19 Nov 2026: Line Limit's A pressed the small "New game" in its header
   // instead of the big "Start the game"): a Start / Play button beats Spin / Roll / Deal
-  const START = [/^\W*(start(?!\s*(over|again))|play(?!\s*again)|begin|let'?s (go|play|start)|tap to (start|play)|1 player|one player|single player|solo)/i,
+  // 13 Dec 2026: play\b, so "+ Player" (Match Snatch) is not a Play button
+  const START = [/^\W*(start(?!\s*(over|again))|play\b(?!\s*again)|begin|let'?s (go|play|start)|tap to (start|play)|1 player|one player|single player|solo)/i,
                  /^\W*(go\b|ready|spin|roll|deal|new word|let'?s)/i];   // never "New game" / "Start over" / "Play again": they would restart a game in progress (Line Limit, ABC Barnyard)
   function pressStart() {
     if (MODE === "relay") return false;            // inside the locked frame the game decides
@@ -249,7 +255,9 @@
     const label = e => (e.innerText || e.value || e.getAttribute("aria-label") || "").trim();
     let b = null;
     for (const re of START) { b = shown.find(e => re.test(label(e))); if (b) break; }
-    if (!b) return false;
+    // 13 Dec 2026 (~30 Game Night setup screens): no Start on screen but one further down the page: scroll to it
+    // and highlight it; the next A (or Start) presses it, so a child sees what they are about to press
+    if (!b) return !!navFocus(document, "start");
     b.click();
     return true;
   }
@@ -271,26 +279,95 @@
   // the receiver inside a student game's locked frame runs the same function.
   function navFocus(doc, dir) {
     var W = doc.defaultView, hit = doc.elementFromPoint(W.innerWidth / 2, W.innerHeight / 2);
-    if (hit && hit.tagName === "CANVAS") return;
+    if (hit && hit.tagName === "CANVAS") return null;
     if (!doc.getElementById("amigo-pad-focus-style")) {
       var st = doc.createElement("style"); st.id = "amigo-pad-focus-style";
       st.textContent = ".amigo-pad-focus{outline:4px solid #ffcc33 !important;outline-offset:3px !important;box-shadow:0 0 0 8px rgba(20,26,51,.55) !important}";
       (doc.head || doc.documentElement).appendChild(st);
     }
-    var all = [].slice.call(doc.querySelectorAll("button,a[href],[role=button],input[type=button],input[type=submit],select")).filter(function (e) {
+    var SEL = "button,a[href],[role=button],input[type=button],input[type=submit],select";
+    var lbl = function (e) { return (e.innerText || e.value || e.getAttribute("aria-label") || "").trim(); };
+    var START1 = /^\W*(start(?!\s*(over|again))|play\b(?!\s*again)|begin|let'?s (go|play|start)|tap to (start|play)|1 player|one player|single player|solo)/i;
+    // 13 Dec 2026 sweep: a first highlight never lands on a control that removes, resets, mutes or nudges something
+    // (✕, "Remove last player", 🔊, − / +, "+ Add player"): the next A would press it
+    var risky = function (e) { return /✕|×|✖|❌|🗑|\b(remove|delete|clear|reset)\b|\b(sound|mute)\b|🔊|🔇|🔈|🔉|^\W*[−+＋➕–-]\W*$|^\W*([+＋➕]\s*)?add( a)?( player)?\W*$/i.test(lbl(e)); };
+    var all = [].slice.call(doc.querySelectorAll(SEL)).filter(function (e) {
       var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
       return r.width > 4 && r.height > 4 && !e.disabled && cs.visibility !== "hidden" && cs.display !== "none" && r.bottom > 0 && r.top < W.innerHeight && r.right > 0 && r.left < W.innerWidth
         && doc.elementFromPoint(Math.min(W.innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(W.innerHeight - 1, Math.max(0, r.top + r.height / 2))) !== null;
     });
-    if (!all.length) return;
     var now = all.indexOf(doc.activeElement) >= 0 ? doc.activeElement : null, best = null;
-    if (!now) {
-      // first press: a Start / Play button if there is one, else the button nearest the middle of the screen
-      var lbl = function (e) { return (e.innerText || e.value || e.getAttribute("aria-label") || "").trim(); };
-      best = all.filter(function (e) { return /^\W*(start(?!\s*(over|again))|play(?!\s*again)|begin|go\b|let'?s|ready|1 player|one player|single player|solo|spin|roll|deal|new word)/i.test(lbl(e)); })[0] || all.slice().sort(function (x, y) {
-        var rx = x.getBoundingClientRect(), ry = y.getBoundingClientRect(), cx = W.innerWidth / 2, cy = W.innerHeight / 2;
-        return Math.hypot(rx.left + rx.width / 2 - cx, rx.top + rx.height / 2 - cy) - Math.hypot(ry.left + ry.width / 2 - cx, ry.top + ry.height / 2 - cy);
-      })[0];
+    // 2 Dec 2026: the next button that way is below or above the screen (Clue Ladder's Start): scroll to it.
+    // Only inside something a player could scroll, so hidden slides and off-screen panels stay put.
+    var scroller = function (e) {
+      for (var p = e.parentElement; p && p !== doc.documentElement; p = p.parentElement) {
+        // 13 Dec 2026 (Shake On It): <body> can be the scroller, unless <html> takes its overflow
+        if (p === doc.body && W.getComputedStyle(doc.documentElement).overflowY === "visible") continue;
+        if (/auto|scroll/.test(W.getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 4) return p;
+      }
+      var root = doc.scrollingElement || doc.documentElement, clip = /hidden|clip/;
+      var ov = W.getComputedStyle(doc.documentElement).overflowY;
+      if (ov === "visible" && doc.body) ov = W.getComputedStyle(doc.body).overflowY;
+      return root.scrollHeight > W.innerHeight + 4 && !clip.test(ov) ? root : null;
+    };
+    var offscreen = function (down, fx, fy, ok) {
+      var far = Infinity, pick = null, sc = null;
+      [].slice.call(doc.querySelectorAll(SEL)).forEach(function (e) {
+        if (e === now || e.disabled || (ok && !ok(e))) return;
+        var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
+        if (r.width <= 4 || r.height <= 4 || cs.visibility === "hidden" || cs.display === "none" || r.right <= 0 || r.left >= W.innerWidth) return;
+        var along = (r.top + r.height / 2 - fy) * (down ? 1 : -1);
+        var d = along + Math.abs(r.left + r.width / 2 - fx) * 2;
+        if (along <= 2 || d >= far) return;
+        var box = scroller(e); if (!box) return;
+        far = d; pick = e; sc = box;
+      });
+      if (!pick) return null;
+      var br = pick.getBoundingClientRect(), was = sc.scrollTop;
+      sc.scrollTo({ top: was + br.top + br.height / 2 - W.innerHeight / 2, behavior: "instant" });
+      br = pick.getBoundingClientRect();
+      if (br.bottom <= 0 || br.top >= W.innerHeight) { sc.scrollTo({ top: was, behavior: "instant" }); return null; }
+      return pick;
+    };
+    var below = function (ok) {   // nothing usable on screen: the nearest one below the middle, else above
+      return offscreen(true, W.innerWidth / 2, W.innerHeight / 2, ok) || offscreen(false, W.innerWidth / 2, W.innerHeight / 2, ok);
+    };
+    var starty = function (e) { return START1.test(lbl(e)) && !risky(e); };
+    if (dir === "start") {
+      // pressStart found no Start on screen: one further down (or up) the page, scrolled into view
+      if (now || all.some(starty)) return null;
+      best = below(starty);
+      if (!best) return null;
+    }
+    else if (!now) {
+      // first press: a Start / Play button (on screen, else scrolled to), else "New game" on a title menu (13 Dec 2026:
+      // Wink Out), else the button nearest the middle of the screen; if that one sits in a row or grid of look-alikes
+      // (a level menu), the first of them, so kids start at level 1. Never one of the risky buttons above.
+      var safe = all.filter(function (e) { return !risky(e); });
+      var near = function (list) {
+        return list.slice().sort(function (x, y) {
+          var rx = x.getBoundingClientRect(), ry = y.getBoundingClientRect(), cx = W.innerWidth / 2, cy = W.innerHeight / 2;
+          return Math.hypot(rx.left + rx.width / 2 - cx, rx.top + rx.height / 2 - cy) - Math.hypot(ry.left + ry.width / 2 - cx, ry.top + ry.height / 2 - cy);
+        })[0];
+      };
+      var newGame = safe.filter(function (e) { return /^\W*new game\W*$/i.test(lbl(e)); });
+      var menuOnly = newGame.length === 1 && safe.every(function (e) { return e === newGame[0] || /how to|help|rules|info|setting|❓|⚙|ℹ/i.test(lbl(e)); });
+      best = safe.filter(function (e) { return /^\W*(start(?!\s*(over|again))|play\b(?!\s*again)|begin|go\b|let'?s|ready|1 player|one player|single player|solo|spin|roll|deal|new word)/i.test(lbl(e)); })[0]
+        || below(starty) || (menuOnly ? newGame[0] : null) || near(safe);
+      if (best && !starty(best) && best !== newGame[0]) {
+        // look-alikes: same tag, first class and size, side by side in one parent (or one wrapper each, Pip's <li>)
+        var cls = function (e) { return String(e.className).split(/\s+/)[0]; }, b0 = best.getBoundingClientRect();
+        var up = function (e, n) { while (e && n--) e = e.parentElement; return e; };
+        for (var depth = 1; depth <= 2; depth++) {
+          var box = up(best, depth), kin = box ? all.filter(function (e) {
+            var r = e.getBoundingClientRect();
+            return up(e, depth) === box && e.tagName === best.tagName && cls(e) === cls(best) && !risky(e)
+              && Math.abs(r.width - b0.width) < b0.width * 0.35 && Math.abs(r.height - b0.height) < b0.height * 0.35;
+          }) : [];
+          if (kin.length >= 3) { best = kin[0]; break; }
+        }
+      }
+      if (!best) best = below(function (e) { return !risky(e); }) || near(all);   // all risky: as before, never a dead A
     }
     else {
       var a = now.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, bestD = Infinity;
@@ -303,42 +380,17 @@
         var d = along + across * 2;
         if (d < bestD) { bestD = d; best = e; }
       });
-    }
-    if (!best && now && (dir === "ArrowDown" || dir === "ArrowUp")) {
-      // 2 Dec 2026: the next button that way is below or above the screen (Clue Ladder's Start): scroll to it.
-      // Only inside something a player could scroll, so hidden slides and off-screen panels stay put.
-      var scroller = function (e) {
-        for (var p = e.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
-          if (/auto|scroll/.test(W.getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 4) return p;
-        }
-        var root = doc.scrollingElement || doc.documentElement, clip = /hidden|clip/;
-        var ov = W.getComputedStyle(doc.documentElement).overflowY;
-        if (ov === "visible" && doc.body) ov = W.getComputedStyle(doc.body).overflowY;
-        return root.scrollHeight > W.innerHeight + 4 && !clip.test(ov) ? root : null;
-      };
-      var from = now.getBoundingClientRect(), fy = from.top + from.height / 2, fx = from.left + from.width / 2, far = Infinity, sc = null;
-      [].slice.call(doc.querySelectorAll("button,a[href],[role=button],input[type=button],input[type=submit],select")).forEach(function (e) {
-        if (e === now || e.disabled) return;
-        var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
-        if (r.width <= 4 || r.height <= 4 || cs.visibility === "hidden" || r.right <= 0 || r.left >= W.innerWidth) return;
-        var along = (r.top + r.height / 2 - fy) * (dir === "ArrowDown" ? 1 : -1);
-        var d = along + Math.abs(r.left + r.width / 2 - fx) * 2;
-        if (along <= 2 || d >= far) return;
-        var box = scroller(e); if (!box) return;
-        far = d; best = e; sc = box;
-      });
-      if (best) {
-        var br = best.getBoundingClientRect(), was = sc.scrollTop;
-        sc.scrollTo({ top: was + br.top + br.height / 2 - W.innerHeight / 2, behavior: "instant" });
-        br = best.getBoundingClientRect();
-        if (br.bottom <= 0 || br.top >= W.innerHeight) { sc.scrollTo({ top: was, behavior: "instant" }); best = null; }
+      if (!best && (dir === "ArrowDown" || dir === "ArrowUp")) {
+        var from = now.getBoundingClientRect();
+        best = offscreen(dir === "ArrowDown", from.left + from.width / 2, from.top + from.height / 2, null);
       }
     }
     if (!best) best = now;   // nowhere further that way: keep (and show) the current one
-    if (!best) return;
+    if (!best) return null;
     var old = doc.querySelector(".amigo-pad-focus"); if (old) old.classList.remove("amigo-pad-focus");
     best.classList.add("amigo-pad-focus");
     try { best.focus({ preventScroll: true }); } catch (e) { best.focus(); }
+    return best;
   }
   function firePointer(doc, type, x, y) {
     const el = doc.elementFromPoint(x, y); if (!el) return;
