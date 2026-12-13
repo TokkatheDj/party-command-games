@@ -1,4 +1,4 @@
-<!-- CONCEPT: ARCADE / MAZE CHASE (you are the ghost) - Boo Tag: Boo the friendly ghost floats through a haunted candy maze to tag Chompy, a greedy green slime gobbling every candy; tag Chompy before the candy runs out. A power cookie makes Chompy brave for a few seconds and Boo has to float away (a catch just sends Boo home, no lives lost), and a BOO! button freezes Chompy with a fright, then recharges. Three nights: solo practice, one ghost friend, then two friends against a faster Chompy. Stars per night, saved. Two players on one device too: Ghost vs Slime (player 2 IS Chompy) or Ghost Team (two ghosts vs Chompy), each with their own D-pad (or arrows vs WASD). Ages 5-11. [style: Haunted Night (hand-made) / sound: Spooky Synth (hand-made)] -->
+<!-- CONCEPT: ARCADE / MAZE CHASE (you are the ghost) - Boo Tag: Boo the friendly ghost floats through a haunted candy maze to tag Chompy, a greedy green slime gobbling every candy; tag Chompy before the candy runs out. A power cookie makes Chompy brave for a few seconds and Boo has to float away (a catch just sends Boo home, no lives lost), and a BOO! button freezes Chompy with a fright, then recharges. Three nights: solo practice, one ghost friend, then two friends against a faster Chompy. Stars per night, saved. Two players on one device too: Ghost vs Slime (player 2 IS Chompy) or Ghost Team (two ghosts vs Chompy), each with their own D-pad (or arrows vs WASD), or game controllers (one each, or two sharing one). Ages 5-11. [style: Haunted Night (hand-made) / sound: Spooky Synth (hand-made)] -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -59,6 +59,11 @@ h1{flex:1;margin:0;font-size:clamp(20px,5.5vw,30px);color:var(--gold);white-spac
 .stars{font-size:clamp(30px,9vw,42px);letter-spacing:4px;margin:4px 0}
 @media (max-height:620px){.pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,42px)}#booBtn{width:88px;height:88px;font-size:24px}}
 @media (prefers-reduced-motion:reduce){.btn,.pad button{transition:none}}
+.padfocus{outline:4px solid var(--gold)!important;outline-offset:3px;box-shadow:0 0 0 8px rgba(255,216,74,.35)!important}
+#padToast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;pointer-events:none;max-width:calc(100% - 20px);
+  background:var(--panel);border:3px solid var(--gold);border-radius:14px;padding:8px 14px;font-weight:bold;text-align:center;font-size:clamp(14px,3.8vw,18px)}
+#padToast[hidden]{display:none}
+.padhint{font-size:clamp(13px,3.6vw,16px)!important}
 </style>
 </head>
 <body>
@@ -96,9 +101,11 @@ h1{flex:1;margin:0;font-size:clamp(20px,5.5vw,30px);color:var(--gold);white-spac
         <div class="big" id="inIcon">🌙</div>
         <h2 id="inName">Night 1</h2>
         <p id="inTip"></p>
+        <p class="padhint" id="inPad"></p>
         <button class="btn" id="goBtn">Boo! Let's go 👻</button>
       </div>
     </div>
+    <div id="padToast" role="status" hidden></div>
     <div class="ov" id="ovEnd" hidden>
       <div class="card">
         <div class="big" id="endIcon">🎉</div>
@@ -276,6 +283,7 @@ function startNight(i){
   braveT=0;frozenT=0;booCool=0;parts=[];flash=0;playing=true;updateCandy();
   say(mode==='versus'?'P1 Boo: tag Chompy! P2 Chompy: eat all the candy! 🍬':
       mode==='team'?'Ghost team! Trap Chompy between you! 👻👻':'Find Chompy and tag it! 👻');
+  sharedToast();
 }
 function updateCandy(){$('candy').textContent='🍬 '+candy}
 function say(t){$('msgT').textContent=t}
@@ -403,6 +411,7 @@ function draw(){
 function frame(t){
   requestAnimationFrame(frame);
   const ts=t/1000;let dt=lastT?ts-lastT:0;lastT=ts;dt=Math.max(0,Math.min(.05,dt));
+  try{pollPads()}catch(e){console.error(e)}
   try{update(dt);draw()}catch(e){console.error(e)}
 }
 requestAnimationFrame(frame);
@@ -439,6 +448,7 @@ function hideAll(){OVS.forEach(o=>$(o).hidden=true)}
 function openIntro(i){
   playing=false;const n=NIGHTS[i];$('inIcon').textContent=n.icon;$('inName').textContent='Night '+(i+1)+': '+n.name;$('inTip').textContent=mode==='versus'?'P1 (right pad or arrows) is Boo: tag Chompy! P2 (green pad or WASD) is Chompy: eat every candy first! Power cookies make Chompy brave.':
     mode==='team'?'Two ghosts! P1: right pad or arrows. P2: green pad or WASD. Trap Chompy between you!':n.tip;
+  $('inPad').textContent=mode==='solo'?'🎮 Controller: stick moves, A = BOO!, Start = pause.':'🎮 Controllers: one each, or share one (left stick P1, right stick P2).';
   $('goBtn').onclick=()=>{ac();hideAll();startNight(i)};show('ovIntro');
 }
 function openNights(){
@@ -461,6 +471,71 @@ $('nightsBtn').onclick=openNights;$('menuBtn').onclick=openNights;
 $('nightsClose').onclick=()=>{if(night&&!over){hideAll();playing=true}else show('ovTitle')};   // back to the night in progress
 $('nextBtn').onclick=()=>openIntro(Math.min(NIGHTS.length-1,level+1));
 $('againBtn').onclick=()=>openIntro(level);
+/* ---------- game controllers (Gamepad API, standard mapping) ----------
+   1 player: left stick / D-pad moves Boo, A B X Y and the bumpers/triggers = BOO!, Start = pause (the nights menu).
+   2 players, two controllers: the first is P1 (Boo), the second is P2 (Chompy or the second ghost).
+   2 players, ONE controller: P1 = left stick + D-pad + LB/LT (BOO!), P2 = right stick + RB/RT + A B X Y.
+   Menus: stick / D-pad moves the highlight, A or Start picks, B goes back. Once this reads a controller,
+   the Arcade's pad.js stands aside, so no press counts twice. */
+const DZ=.2,padPrev={},padDir={},padStick={};
+let padSig='',padScreen=null,padFocusI=0,toastT=0;
+function readPads(){let l=[];try{l=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(p=>p&&p.connected&&p.buttons)}catch(e){}
+  return l.sort((a,b)=>a.index-b.index)}
+const padDown=(p,i)=>!!(p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>.5));
+function stickDir(x,y,dz){x=x||0;y=y||0;if(Math.max(Math.abs(x),Math.abs(y))<dz)return null;
+  return Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up')}
+const dpadDir=p=>padDown(p,12)?'up':padDown(p,13)?'down':padDown(p,14)?'left':padDown(p,15)?'right':null;
+function padToast(t){const el=$('padToast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},2000)}
+function sharedToast(){if(mode!=='solo'&&readPads().length===1)
+  padToast('🎮 Sharing one controller: left stick = '+(mode==='versus'?'Ghost':'Ghost 1')+', right stick = '+(mode==='versus'?'Chompy':'Ghost 2'))}
+function clearPadFocus(){document.querySelectorAll('.padfocus').forEach(b=>b.classList.remove('padfocus'))}
+function pollPads(){
+  const pads=readPads(),sig=pads.map(p=>p.index).join(',');
+  if(sig!==padSig){                                   // a controller came or went: start clean so nothing sticks
+    const midGame=padSig!==''&&playing;padSig=sig;
+    for(const o of[padPrev,padDir,padStick])for(const k in o)delete o[k];
+    pads.forEach(p=>{padPrev[p.index]=p.buttons.map((b,i)=>padDown(p,i))});   // a button already down is not a new press
+    if(midGame){for(const m of[boo,mode==='versus'?chomp:null,p2])if(m)m.want=null;   // no queued turn from a stick that is gone
+      if(mode!=='solo'&&pads.length===1)sharedToast()}
+  }
+  if(!pads.length){if(padScreen!==null){clearPadFocus();padScreen=null}return}
+  // every button's new presses, worked out once a frame, so a press held over from a menu never acts in play
+  const ed=pads.map(p=>{const was=padPrev[p.index]||[],now=p.buttons.map((b,i)=>padDown(p,i));padPrev[p.index]=now;return i=>!!now[i]&&!was[i]});
+  const any=(n,list)=>list.map(i=>ed[n](i)).some(Boolean);
+  const screen=OVS.find(o=>!$(o).hidden)||null,inPlay=playing&&!screen,shared=mode!=='solo'&&pads.length===1;
+  // stick / D-pad: held = the way to go, sent every frame like a held key (Boo keeps floating after)
+  const move=(key,d,who)=>{if(inPlay&&d)want(d,who);padDir[key]=d};
+  const menuStick=pads.map(p=>{const s=stickDir(p.axes[0],p.axes[1],.6)||stickDir(p.axes[2],p.axes[3],.6),fresh=s&&!padStick[p.index];
+    padStick[p.index]=s;return fresh?s:null});   // tracked every frame, so a stick held in play is no menu push
+  if(shared){const p=pads[0];
+    move(p.index+'L',dpadDir(p)||stickDir(p.axes[0],p.axes[1],DZ),1);
+    move(p.index+'R',stickDir(p.axes[2],p.axes[3],DZ),2);
+  }else pads.forEach((p,n)=>{const who=mode==='solo'?1:n+1;if(who<=2)move(p.index+'L',dpadDir(p)||stickDir(p.axes[0],p.axes[1],DZ),who)});
+  if(inPlay){
+    if(padScreen!==null){clearPadFocus();padScreen=null}
+    if(shared?any(0,[4,6]):pads.some((p,n)=>(mode==='solo'||n===0)&&any(n,[0,1,2,3,4,5,6,7])))booScare();   // P1's BOO! (P2 has no button of its own)
+    if(pads.some((p,n)=>ed[n](9)))openNights();       // Start: pause; Close (or Start) carries on
+    return;
+  }
+  if(!screen){if(padScreen!==null){clearPadFocus();padScreen=null}return}
+  const btns=[...$(screen).querySelectorAll('button')].filter(b=>!b.hidden&&!b.disabled&&b.offsetParent!==null);
+  if(!btns.length)return;
+  if(screen!==padScreen){padScreen=screen;padFocusI=screen==='ovNights'&&night&&!over?btns.length-1:0;   // pause menu: Close first
+    btns[padFocusI].scrollIntoView({block:'nearest'})}
+  let d=0,pick=false,back=false,start=false;
+  pads.forEach((p,n)=>{
+    if(ed[n](12)||ed[n](14))d=-1;if(ed[n](13)||ed[n](15))d=1;
+    const s=menuStick[n];if(s)d=s==='up'||s==='left'?-1:1;
+    if(ed[n](0))pick=true;if(ed[n](9))start=true;if(ed[n](1))back=true;
+  });
+  if(d){padFocusI=(padFocusI+d+btns.length)%btns.length;btns[padFocusI].scrollIntoView({block:'nearest'})}
+  padFocusI=Math.min(padFocusI,btns.length-1);
+  btns.forEach((b,i)=>b.classList.toggle('padfocus',i===padFocusI));
+  const resume=screen==='ovNights'&&night&&!over;
+  if(start&&resume){clearPadFocus();padScreen=null;$('nightsClose').click()}   // Start again: carry on with the night
+  else if(pick||start){ac();clearPadFocus();padScreen=null;btns[padFocusI].click()}
+  else if(back){if(screen==='ovNights')$('nightsClose').click();else if(screen!=='ovTitle')show('ovTitle')}
+}
 window.BOO={get boo(){return boo},get chomp(){return chomp},get candy(){return candy},get playing(){return playing},
   get brave(){return braveT},get mode(){return mode},get p2(){return p2},setMode,want,get frozen(){return frozenT},get stars(){return stars},start:startNight,scare:booScare,
   place:(m,x,y)=>Object.assign(m,{x,y,tx:x,ty:y,prog:1,dir:null})};
