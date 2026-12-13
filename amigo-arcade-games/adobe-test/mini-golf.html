@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mini Golf</title>
 <!-- Mini Golf (24 Nov 2026): 6 holes with water, sand, sliding blocks and windmills. Pull back and let go to putt.
+     13 Dec 2026: 6 more holes (12 in all) with two new pieces, bumpers and speed arrows. Play the Front 6, the Back 6 or all 12.
      Walls: Adobe Stock #320483183 (white gray marble), licensed 23 Nov 2026, the same texture as Marble Maze 3D.
      Title font: Yerk by Harbor Bickmore (That That Type), served by Adobe Fonts kit pur5moc.
      3D: three.js r160 (MIT), loaded from jsDelivr. No buzzers: water plays a soft splash. -->
@@ -40,10 +41,13 @@
     color: #fff; background: #ff6b6b; box-shadow: 0 6px 0 #a61e4d; cursor: pointer; }
   .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #a61e4d; }
   .big.alt { background: #4dabf7; box-shadow: 0 6px 0 #1864ab; }
+  .big.mid { font-size: 19px; padding: 9px 24px; }
+  .course .hb { color: #8ce99a; font-weight: 700; }
   .big:focus-visible, .hudbtn:focus-visible { outline: 4px solid #ffd84d; outline-offset: 3px; }
   .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   .hide { display: none !important; }
   @media (max-width: 560px) { .screen h1 { font-size: clamp(40px, 14vw, 64px); } .inner { gap: 11px; }
+    .screen h1#msgTitle { font-size: clamp(30px, 10vw, 64px); } /* "Hole 3: Windmill" was wider than a phone */
     .course { grid-template-columns: 1fr 1fr; gap: 6px; } .course li { font-size: 13px; padding: 6px 8px; } }
 </style>
 </head>
@@ -57,10 +61,11 @@
 <div class="screen" id="start"><div class="inner">
   <h1 class="title">Mini<br>Golf</h1>
   <p>Pull back anywhere on the screen, aim with the arrow, and let go to putt. Get the ball in the cup in as few strokes as you can!</p>
-  <button class="big" id="play">Play</button>
+  <button class="big" id="play">Play all 12</button>
+  <div class="btns"><button class="big alt mid" id="playFront">Front 6</button><button class="big alt mid" id="playBack">Back 6</button></div>
   <p id="best"></p>
   <ul class="course" id="course"></ul>
-  <p class="small">💦 Water costs a stroke and puts your ball back. Sand slows it down. Too fast, and it rolls right over the cup.</p>
+  <p class="small">💦 Water costs a stroke and puts your ball back. Sand slows it down. Too fast, and it rolls right over the cup. On the Back 6, pink bumpers bounce your ball and yellow arrows make it zoom.</p>
 </div></div>
 <div class="screen hide" id="msg"><div class="inner"><h1 class="title" id="msgTitle"></h1><p id="msgText"></p>
   <div class="btns"><button class="big" id="msgBtn"></button><button class="big alt" id="msgMenu">Start screen</button></div></div></div>
@@ -71,11 +76,15 @@ const BALL_R = 0.3;  // ball size (one square of the course = 1)
 
 // ===== Mini Golf: pull back and let go to putt. Fewest strokes wins. =====
 // Course map:  # wall  . grass  S tee  G cup  ~ water (+1 stroke, back to where you putted from)  : sand (slows the ball)
+//              o bumper (a springy post that bounces the ball away)   > < ^ v speed arrows (push the ball that way)
 // movers: slide = a block that slides back and forth (dx / dz = how far it slides each way, in squares)
 //         spin  = a windmill (len = arm length in squares, bars: 1 = two arms, 2 = four arms, speed: minus = turns the other way)
 const SHOT_MAX = 11;      // the speed of the hardest putt
 const MAX_STROKES = 8;    // after this many strokes the hole ends and you move on
 const GOLF_BOUNCE = 0.7;  // how bouncy the walls are (1 = super bouncy)
+const BUMPER_R = 0.28, BUMPER_KICK = 2.5;  // a bumper's size, and the extra push it gives the ball
+const BOOST_ACC = 14, BOOST_TOP = 6.5;     // speed arrows push this hard, up to this speed
+const BOOST = { ">": [1, 0], "<": [-1, 0], "^": [0, -1], "v": [0, 1] };
 const GOLF = [
   { name: "Slider Alley", par: 2, tip: "Two blocks slide across the lane. Wait for a gap, then putt!", grid: ["############","####....####","####..G.####","####....####","####....####","####....####",
     "####....####","####....####","####....####","####....####","####..S.####","############"],
@@ -95,7 +104,24 @@ const GOLF = [
   { name: "Spin Cycle", par: 4, tip: "Three windmills, a pond, and sand around the hole. Good luck!", grid: ["############","#S.........#","#..........#","#..........#","#..........#","#....~~....#",
     "#....~~....#","#..........#","#..........#","#.......::.#","#.......:G.#","############"],
     movers: [{ type: "spin", r: 3, c: 3.5, len: 1.3, bars: 1, speed: 2 }, { type: "spin", r: 3, c: 8.5, len: 1.3, bars: 2, speed: -1.5 },
-             { type: "spin", r: 8, c: 5.5, len: 1.5, bars: 2, speed: 1.2 }] }
+             { type: "spin", r: 8, c: 5.5, len: 1.5, bars: 2, speed: 1.2 }] },
+  // ----- the Back 6 (13 Dec 2026) -----
+  { name: "Bumper Garden", par: 2, tip: "Pink bumpers are springy! They bounce your ball away. Putt around them, or bounce off one.", grid: ["############","#....G.....#","#..........#","#..o....o..#","#..........#","#....o.....#",
+    "#..........#","#..o....o..#","#..........#","#..........#","#....S.....#","############"] },
+  { name: "Rocket Loop", par: 3, tip: "Yellow arrows are speed arrows. Roll onto them and zoom the way they point! Up, across the top, then down to the cup.", grid: ["############","#..>>>>>...#","#..>>>>>...#","#..######vv#","#..######vv#","#..######..#",
+    "#..######..#","#..######..#","#..######..#","#..######..#","#S.######.G#","############"] },
+  { name: "Windmill Island", par: 3, tip: "A windmill spins on an island in the pond. Cross the bridges and slip between its arms.", grid: ["############","#....G.....#","#..........#","#~~~~..~~~~#","#~~......~~#","#~~......~~#",
+    "#~~......~~#","#~~~~..~~~~#","#..........#","#..........#","#....S.....#","############"],
+    movers: [{ type: "spin", r: 5, c: 5.5, len: 1.4, bars: 2, speed: 1.1 }] },
+  { name: "Pinball Alley", par: 4, tip: "Sneak past the sliding gate, bounce up through the bumpers, then cross the sand to the cup.", grid: ["############","#G..:......#","#...:..o...#","#...:......#","######..o..#","#...o......#",
+    "#.......o..#","#..o.......#","#.....######","#..o.......#","#.........S#","############"],
+    movers: [{ type: "slide", r: 8, c: 3.5, w: 1.6, d: 0.5, dx: 1.4, speed: 1.2 }] },
+  { name: "River Run", par: 4, tip: "The speed arrows zoom you over the river, and the sand catches you. Watch out for the log near the cup!", grid: ["############","#S.........#","#..........#","#~~~~~~vv~~#","#......::..#","#......::..#",
+    "#..........#","#~~vv~~~~~~#","#..........#","#..........#","#.......G..#","############"],
+    movers: [{ type: "slide", r: 9, c: 5.5, w: 1.6, d: 0.45, dx: 3, speed: 0.9, color: "#8d5a2b" }] },
+  { name: "Grand Finale", par: 5, tip: "The big finish! Go the long way past the windmill, speed arrows and bumpers. Brave? Try the skinny bridge and dodge the log!", grid: ["############","#...:...o..#","#.G.:.o....#","#~.~~~~~~..#","#~.~~~~~~^^#","#~.~~~~~~^^#",
+    "#~.~~~~~~^^#","#~.~~~~~~..#","#~.~~~~~~..#","#..........#","#S.........#","############"],
+    movers: [{ type: "spin", r: 9.5, c: 6, len: 0.95, bars: 2, speed: 1.4 }, { type: "slide", r: 5.5, c: 2, w: 0.9, d: 0.45, dx: 1.6, speed: 1.1, color: "#8d5a2b" }] }
 ];
 
 // ===== three.js scene =====
@@ -121,16 +147,28 @@ const tileGeo = new THREE.PlaneGeometry(1, 1);
 const waterMat = new THREE.MeshStandardMaterial({ color: "#2b8be0", roughness: 0.1, metalness: 0.2, emissive: "#0b3d7a", emissiveIntensity: 0.4 });
 const sandMat = new THREE.MeshStandardMaterial({ color: "#e8d49a", roughness: 1 });
 const feltMat = new THREE.MeshStandardMaterial({ color: "#3fa34d", roughness: 0.95 });
+// speed arrows: two orange chevrons on a yellow square, turned to point the way they push
+const arrowMat = (() => {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d");
+  g.fillStyle = "#ffd84d"; g.fillRect(0, 0, 128, 128); g.fillStyle = "#e8590c";
+  for (const y of [14, 64]) { g.beginPath(); g.moveTo(64, y); g.lineTo(112, y + 44); g.lineTo(86, y + 44); g.lineTo(64, y + 22); g.lineTo(42, y + 44); g.lineTo(16, y + 44); g.closePath(); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, emissive: "#ffd84d", emissiveIntensity: 0.15 });
+})();
+const ARROW_TURN = { "^": 0, ">": -Math.PI / 2, "v": Math.PI, "<": Math.PI / 2 };
+const bumperGeo = new THREE.CylinderGeometry(BUMPER_R, BUMPER_R, 0.45, 24), bumperTopGeo = new THREE.CylinderGeometry(BUMPER_R * 0.6, BUMPER_R * 0.6, 0.47, 24);
+const bumperMat = new THREE.MeshStandardMaterial({ color: "#e64980", roughness: 0.35, emissive: "#e64980", emissiveIntensity: 0 });
+const bumperTopMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.3 });
 
 const board = new THREE.Group(); scene.add(board);
-let walls = [], movers = [], goal, startPos, ball, ballMesh, curGrid, level = 0;
+let walls = [], movers = [], bumpers = [], goal, startPos, ball, ballMesh, curGrid, level = 0;
 let N = 12, HALF = N / 2;
 const cell = (r, c) => ({ x: c - HALF + 0.5, z: r - HALF + 0.5 });
 
 function buildLevel(n) {
   level = n; curGrid = GOLF[n].grid; N = curGrid.length; HALF = N / 2;
   while (board.children.length) board.remove(board.children[0]);
-  walls = []; movers = []; goal = null;
+  walls = []; movers = []; bumpers = []; goal = null;
   const floor = new THREE.Mesh(new THREE.BoxGeometry(N, 0.4, N), feltMat);
   floor.position.y = -0.2; floor.receiveShadow = true; board.add(floor);
   curGrid.forEach((row, r) => [...row].forEach((ch, c) => {
@@ -142,6 +180,13 @@ function buildLevel(n) {
     } else if (ch === "~" || ch === ":") {
       const m = new THREE.Mesh(tileGeo, ch === "~" ? waterMat : sandMat);
       m.rotation.x = -Math.PI / 2; m.position.set(p.x, 0.004, p.z); m.receiveShadow = true; board.add(m);
+    } else if (BOOST[ch]) { // a speed arrow
+      const m = new THREE.Mesh(tileGeo, arrowMat);
+      m.rotation.set(-Math.PI / 2, 0, ARROW_TURN[ch]); m.position.set(p.x, 0.004, p.z); m.receiveShadow = true; board.add(m);
+    } else if (ch === "o") { // a bumper: a pink post with a white top
+      const m = new THREE.Group(), body = new THREE.Mesh(bumperGeo, bumperMat.clone()), top = new THREE.Mesh(bumperTopGeo, bumperTopMat);
+      body.castShadow = true; m.add(body, top); m.position.set(p.x, 0.225, p.z); board.add(m);
+      bumpers.push({ x: p.x, z: p.z, mesh: m, mat: body.material, flash: 0 });
     } else if (ch === "G") { goal = p; addCup(p); }
     else if (ch === "S") startPos = p;
   }));
@@ -166,6 +211,7 @@ const sfx = {
   putt: () => tone(520, 380, 0.07, 0.07),
   bump: v => tone(160, 120, 0.06, Math.min(0.05, v * 0.01)),
   splash: () => { tone(700, 180, 0.45, 0.05); tone(1200, 400, 0.25, 0.02, 0.05); },
+  boing: () => tone(330, 660, 0.12, 0.05),
   goal: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.25, 0.08, i * 0.1))
 };
 
@@ -189,12 +235,21 @@ function saveRec() { try { localStorage.setItem(REC_KEY, JSON.stringify(rec)); }
 // ===== Game flow =====
 let state = "start", time = 0, holeClock = 0, toastTimer = 0;
 const $ = id => document.getElementById(id);
-const PAR = GOLF.reduce((a, h) => a + h.par, 0);
-$("course").innerHTML = GOLF.map((h, i) => `<li><b>${i + 1}. ${h.name}</b> · par ${h.par}</li>`).join("");
-function showBest() { $("best").textContent = rec.golf ? `Your best round: ${rec.golf} strokes (par ${PAR})` : `6 holes · par ${PAR}`; }
+// three rounds: the Front 6 (holes 1-6; its best is still kept as rec.golf, as before the Back 6 came), the Back 6 and all 12
+const ROUNDS = { all: { from: 0, to: 11, name: "All 12", key: "golf12" }, front: { from: 0, to: 5, name: "Front 6", key: "golf" }, back: { from: 6, to: 11, name: "Back 6", key: "golfBack" } };
+let round = ROUNDS.all;
+const parOf = (a, b) => GOLF.slice(a, b + 1).reduce((s, h) => s + h.par, 0);
+function showCourse() { // each hole, with your best on it (kept per hole, so new holes start blank)
+  const hb = rec.holes || {};
+  $("course").innerHTML = GOLF.map((h, i) => `<li><b>${i + 1}. ${h.name}</b> · par ${h.par}${hb[i + 1] ? ` · <span class="hb">best ${hb[i + 1]}</span>` : ""}</li>`).join("");
+}
+function showBest() {
+  $("best").textContent = Object.values(ROUNDS).map(r => `${r.name}: par ${parOf(r.from, r.to)}${rec[r.key] ? `, your best ${rec[r.key]}` : ""}`).join(" · ");
+  showCourse();
+}
 function hud() {
-  const sum = scores.reduce((a, b) => a + b, 0), par = GOLF.slice(0, scores.length).reduce((a, x) => a + x.par, 0);
-  $("lvl").textContent = `⛳ Hole ${level + 1}/${GOLF.length}`; $("par").textContent = `Par ${GOLF[level].par}`;
+  const sum = scores.reduce((a, b) => a + b, 0), par = parOf(round.from, round.from + scores.length - 1), of = round.to - round.from + 1;
+  $("lvl").textContent = round.from ? `⛳ Hole ${level + 1} (${level - round.from + 1}/${of})` : `⛳ Hole ${level + 1}/${of}`; $("par").textContent = `Par ${GOLF[level].par}`;
   $("strokes").textContent = `Strokes: ${strokes}`; $("total").textContent = scores.length ? `Total: ${vsPar(sum - par)}` : "";
 }
 function toast(text) {
@@ -203,12 +258,14 @@ function toast(text) {
 }
 function showMsg(title, text, btn, next) {
   state = "msg"; $("msgTitle").textContent = title; $("msgText").textContent = text; $("msgBtn").textContent = btn;
-  $("msgBtn").onclick = () => { $("msg").classList.add("hide"); next(); }; $("msg").classList.remove("hide");
+  const shownAt = performance.now(); // a double tap on Next hole must not also press the Tee off! that takes its place
+  $("msgBtn").onclick = () => { if (performance.now() - shownAt < 350) return; $("msg").classList.add("hide"); next(); }; $("msg").classList.remove("hide");
   $("msgBtn").focus();
 }
-function startGame() {
+function startGame(r) { // r: one of ROUNDS (all 12 when left out)
+  round = r && r.key ? r : ROUNDS.all;
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; }
-  scores = []; $("start").classList.add("hide"); document.body.classList.remove("menu"); startLevel(0);
+  scores = []; $("start").classList.add("hide"); document.body.classList.remove("menu"); startLevel(round.from);
 }
 function startLevel(n) { // aim at the flag to start, then show the hole's card
   time = 0; strokes = 0; buildLevel(n);
@@ -220,7 +277,9 @@ function toMenu() {
   state = "start"; $("msg").classList.add("hide"); $("toast").classList.add("hide");
   showBest(); document.body.classList.add("menu"); $("start").classList.remove("hide"); $("play").focus();
 }
-$("play").onclick = startGame;
+$("play").onclick = () => startGame(ROUNDS.all);
+$("playFront").onclick = () => startGame(ROUNDS.front);
+$("playBack").onclick = () => startGame(ROUNDS.back);
 $("msgMenu").onclick = toMenu;
 $("menu").onclick = toMenu;
 
@@ -270,12 +329,21 @@ function updateMovers() {
     } else { m.angle = ph; m.mesh.rotation.y = ph; }
   }
 }
-function hit(px, pz, vox, voz, thick) { // bounce the ball off the point (px, pz), which may be moving
+function hit(px, pz, vox, voz, thick, bounce = GOLF_BOUNCE) { // bounce the ball off the point (px, pz), which may be moving
   const dx = ball.x - px, dz = ball.z - pz, d = Math.hypot(dx, dz), R = BALL_R + thick;
   if (d >= R || d === 0) return;
   const nx = dx / d, nz = dz / d; ball.x = px + nx * R; ball.z = pz + nz * R;
   const vn = (ball.vx - vox) * nx + (ball.vz - voz) * nz;
-  if (vn < 0) { ball.vx -= (1 + GOLF_BOUNCE) * vn * nx; ball.vz -= (1 + GOLF_BOUNCE) * vn * nz; if (vn < -1.5) sfx.bump(-vn); }
+  if (vn < 0) { ball.vx -= (1 + bounce) * vn * nx; ball.vz -= (1 + bounce) * vn * nz; if (vn < -1.5) sfx.bump(-vn); }
+}
+function collideBumpers() { // a bumper bounces the ball back at full speed, plus a little extra push
+  for (const b of bumpers) {
+    const dx = ball.x - b.x, dz = ball.z - b.z, d = Math.hypot(dx, dz);
+    if (d >= BALL_R + BUMPER_R || d === 0) continue;
+    hit(b.x, b.z, 0, 0, BUMPER_R, 1);
+    const kick = BUMPER_KICK * Math.pow(0.6, ball.bumps || 0); ball.bumps = (ball.bumps || 0) + 1; // each bump in one putt pushes less, so a ball can't bounce forever
+    ball.vx += dx / d * kick; ball.vz += dz / d * kick; b.flash = 0.3; sfx.boing();
+  }
 }
 function collideMovers() {
   for (const m of movers) {
@@ -302,7 +370,7 @@ function shoot() {
   if (!ballStill()) return;
   const v = 1 + aimPower * (SHOT_MAX - 1);
   ball.vx = Math.cos(aimAngle) * v; ball.vz = -Math.sin(aimAngle) * v;
-  strokes++; lastShot = { x: ball.x, z: ball.z }; ball.moving = true; sfx.putt(); hud();
+  strokes++; lastShot = { x: ball.x, z: ball.z }; ball.moving = true; ball.bumps = 0; sfx.putt(); hud();
 }
 function golfStep(dt) {
   updateMovers();
@@ -322,12 +390,14 @@ function golfStep(dt) {
   for (let i = 0; i < sub; i++) {
     ball.x += ball.vx * h; ball.z += ball.vz * h;
     for (const w of walls) hit(clamp(ball.x, w.x0, w.x1), clamp(ball.z, w.z0, w.z1), 0, 0, 0);
-    collideMovers();
+    collideMovers(); collideBumpers();
   }
   const tile = tileAt(ball.x, ball.z);
   if (tile === "~") { // splash: +1 stroke
     ball.vx = ball.vz = 0; ball.falling = 0.5; strokes++; sfx.splash(); toast("💦 Splash! +1 stroke"); hud(); return;
   }
+  const push = BOOST[tile]; // a speed arrow pushes the ball its way, up to a top speed
+  if (push && ball.vx * push[0] + ball.vz * push[1] < BOOST_TOP) { ball.vx += push[0] * BOOST_ACC * dt; ball.vz += push[1] * BOOST_ACC * dt; ball.moving = true; }
   const k = Math.pow(tile === ":" ? 0.95 : 0.986, dt * 60); // sand slows the ball much faster than grass
   ball.vx *= k; ball.vz *= k;
   let sp = Math.hypot(ball.vx, ball.vz);
@@ -355,12 +425,15 @@ function golfHoleDone(maxed) {
   const g = GOLF[level], s = maxed ? MAX_STROKES : strokes; scores.push(s);
   const names = { "-3": "Albatross!", "-2": "Eagle!", "-1": "Birdie!", "0": "Par!", "1": "Bogey", "2": "Double bogey" };
   const title = maxed ? "On to the next hole" : s === 1 ? "⛳ Hole in one!" : names[s - g.par] || `${s} strokes`;
-  const sum = scores.reduce((a, b) => a + b, 0), par = GOLF.slice(0, scores.length).reduce((a, x) => a + x.par, 0);
+  const sum = scores.reduce((a, b) => a + b, 0), par = parOf(round.from, level);
+  rec.holes = rec.holes || {}; if (!rec.holes[level + 1] || s < rec.holes[level + 1]) { rec.holes[level + 1] = s; saveRec(); }
   const text = maxed ? `That's ${MAX_STROKES} strokes, the most for one hole.` : `Hole ${level + 1} in ${s} ${s === 1 ? "stroke" : "strokes"} (par ${g.par}).`;
-  if (level < GOLF.length - 1) return showMsg(title, `${text} Total so far: ${vsPar(sum - par)}.`, "Next hole", () => startLevel(level + 1));
-  const best = !rec.golf || sum < rec.golf; if (best) { rec.golf = sum; saveRec(); }
-  showMsg(title, `${text} Your card: ${scores.join(" · ")} = ${sum} strokes (par ${par}, ${vsPar(sum - par)}).${best ? " That's your best round!" : ` Your best is ${rec.golf}.`}`,
-    "Play again", startGame);
+  if (level < round.to) return showMsg(title, `${text} Total so far: ${vsPar(sum - par)}.`, "Next hole", () => startLevel(level + 1));
+  const key = round.key, best = !rec[key] || sum < rec[key]; if (best) { rec[key] = sum; saveRec(); }
+  const nine = (a, b, label) => { const part = scores.slice(a, b); return `${label}: ${part.join(" · ")} = ${part.reduce((x, y) => x + y, 0)}`; };
+  const card = scores.length > 6 ? `${nine(0, 6, "Front 6")}. ${nine(6, 12, "Back 6")}. Total: ${sum} strokes` : `Your card: ${scores.join(" · ")} = ${sum} strokes`;
+  showMsg(title, `${text} ${card} (par ${par}, ${vsPar(sum - par)}).${best ? ` That's your best ${round.name} round!` : ` Your best ${round.name} is ${rec[key]}.`}`,
+    "Play again", () => startGame(round));
 }
 // pull back from anywhere on the screen, then let go to putt (like a slingshot)
 const ray = new THREE.Raycaster(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
@@ -386,7 +459,10 @@ function resize() {
   camera.position.set(0, fit, fit * 0.55); camera.lookAt(0, 0, 0.6 * N / 12); camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
-function step(dt) { holeClock += dt; golfStep(dt); }
+function step(dt) {
+  holeClock += dt; golfStep(dt);
+  for (const b of bumpers) { b.flash = Math.max(0, b.flash - dt); b.mat.emissiveIntensity = b.flash * 2; b.mesh.scale.x = b.mesh.scale.z = 1 + b.flash * 0.6; } // a bumper glows and swells when hit
+}
 buildLevel(0); showBest();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
