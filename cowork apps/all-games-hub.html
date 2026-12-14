@@ -241,6 +241,21 @@ html[data-amigo-theme=light] .see-all { color: #1e293b; }
 html[data-amigo-theme=light] .see-all:hover { background: rgba(15,23,42,.07); color: #0f172a; }
 html[data-amigo-calm=true] .card:hover { transform: none; }
 html[data-amigo-calm=true] header h1 { filter: none; }
+/* Play together (13 Dec 2026): a small "how" badge across the top of a card. One line only, so it
+   fits a 108 px card on a phone: the best way in words, a second way as its emoji (both in the title). */
+.card .tg {
+  position: absolute; top: 4px; left: 3px; right: 3px; z-index: 1;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0 2px; pointer-events: none;
+  font-size: 9px; height: 1.7em; overflow: hidden;   /* one line: a second badge that will not fit drops out of sight */
+}
+.card .tg > span {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: rgba(13,11,26,0.62); color: #fff; font-weight: 800; line-height: 1;
+  padding: 0.35em 0.5em; border-radius: 50px;
+}
+.card .tg > .tg-2 { flex: 0 0 auto; padding: 0.35em 0.35em; }
+@media (min-width: 560px) { .card .tg { font-size: 10px; } }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 <script src="amigo-theme.js?v=20261209" data-default="arcade"></script>
 </head>
@@ -526,6 +541,44 @@ const REGISTRY = {};
 SECTIONS.forEach(sec => sec.games.forEach(g => { g._section = sec; REGISTRY[g.id] = g; }));
 const TOTAL = Object.keys(REGISTRY).length;
 
+/* ── PLAY TOGETHER (13 Dec 2026) ──
+   Games two or more people can play in one session, at once or by taking turns as part of the game,
+   checked by reading each game's code. Best way first, at most two. A single-player high-score table
+   does not count. The 👫 chip shows just these; each one's card wears its "how" badge all the time. */
+const TOGETHER_LABELS = {
+  one: ['🎮', 'One controller'], two: ['🎮🎮', 'Two controllers'], same: ['📱', 'Same screen'],
+  turns: ['🔁', 'Take turns'], group: ['🎉', 'Group game'],
+};
+const TOGETHER = {};
+[
+  // host-run party games, or the device sits in the middle of the room
+  ['group', 'party-lava party-simon party-rglg party-hp party-mc party-fd party-wyr party-charades party-tod party-nihe party-hunt ' +
+            'party-boss party-bingo party-beatcircle party-nevereverhea party-glitchhunt party-freezefrenzy party-whythough ' +
+            'party-winkout party-linelimit party-humanremote party-commonground party-alphabetscen party-dontsayyes'],
+  // ...and the phone is passed round
+  ['group turns', 'party-backronym party-doodle party-goldilocks party-wiretap party-fillinfiasco party-shakeonit party-lockampladde ' +
+                  'party-blindblanks party-houserules party-whispervault party-foleyfrenzy party-stowaway party-fridgemagnet ' +
+                  'party-livewirerela party-bagoftricks party-storysmuggle party-unsigned party-bucketbrigad party-clueladder ' +
+                  'party-thefoldedpag party-lineemup party-insidesource party-twohalves party-drawwhatisay party-wordweld ' +
+                  'party-clueconga party-babblebooth party-perfectpair party-pebblepot party-squiggleswap'],
+  // ...and several players tap their own pads on one screen
+  ['group same', 'party-matchsnatch party-vowelplay party-tugofwits party-rulepile party-slowfocus party-gutclock party-dropanchor'],
+  // the Party Classics with a player list that takes turns
+  ['turns', 'party-mem party-qmatch'],
+  // two players share one controller (or a pad each on the screen)
+  ['one same', 'kids-bootag'],
+].forEach(([how, ids]) => ids.split(' ').forEach(id => { TOGETHER[id] = how.split(' '); }));
+const TOGETHER_N = Object.keys(TOGETHER).filter(id => REGISTRY[id]).length;
+let together = false;
+
+function togetherBadge(how) {
+  const [e1, t1] = TOGETHER_LABELS[how[0]];
+  const all = how.map(k => TOGETHER_LABELS[k].join(' ')).join(', ');
+  let html = `<span class="tg-1">${e1} ${t1}</span>`;
+  if (how[1]) { const [e2, t2] = TOGETHER_LABELS[how[1]]; html += `<span class="tg-2"><span aria-hidden="true">${e2}</span><span class="vh">, ${t2}</span></span>`; }
+  return `<span class="tg" title="Play together: ${all}">${html}</span>`;
+}
+
 /* ── RENDER CATALOG ── */
 const catalog = document.getElementById('catalog');
 const chips = document.getElementById('chips');
@@ -543,6 +596,22 @@ function addChip(key, label, emoji, n, color) {
   chip.addEventListener('click', () => showCat(key));
   chips.appendChild(chip);
 }
+// 👫 Play together: an on/off chip that works with any category and the search. It comes first, so a phone
+// shows it without scrolling the chip row and the D-pad reaches it by pressing Left along the chips.
+const togetherChip = document.createElement('button');
+togetherChip.className = 'chip';
+togetherChip.id = 'together-chip';
+togetherChip.setAttribute('aria-pressed', 'false');
+togetherChip.style.setProperty('--chip', '#be185d');
+togetherChip.innerHTML = `<span>👫</span>Play together <span class="n">(${TOGETHER_N})</span>`;
+togetherChip.addEventListener('click', () => {
+  together = !together;
+  togetherChip.classList.toggle('on', together);
+  togetherChip.setAttribute('aria-pressed', String(together));
+  applyFilter();
+  window.scrollTo(0, 0);
+});
+chips.appendChild(togetherChip);
 addChip('all', 'All', '🕹️', TOTAL);
 
 SECTIONS.forEach(sec => {
@@ -574,6 +643,7 @@ SECTIONS.forEach(sec => {
     card.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
     card.style.boxShadow = `0 6px 22px ${hexA(c1, 0.38)}`;
     card.innerHTML = `<span class="c-emoji">${g.emoji}</span><span class="c-name">${g.name}</span>`;
+    if (TOGETHER[g.id]) { card.dataset.together = TOGETHER[g.id].join(' '); card.insertAdjacentHTML('beforeend', togetherBadge(TOGETHER[g.id])); }
     card.addEventListener('click', () => { location.hash = 'play/' + g.id; });
     grid.appendChild(card);
   });
@@ -596,7 +666,7 @@ function showCat(key) {
 }
 function setCat(key) {
   currentCat = SECTIONS.some(s => s.key === key) ? key : 'all';
-  chips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.cat === currentCat));
+  chips.querySelectorAll('.chip[data-cat]').forEach(c => c.classList.toggle('on', c.dataset.cat === currentCat));
   applyFilter();
 }
 
@@ -608,14 +678,14 @@ const noResults = document.getElementById('no-results');
 function applyFilter() {
   const q = search.value.trim().toLowerCase();
   searchClear.style.display = q ? 'flex' : 'none';
-  const preview = !q && currentCat === 'all';
+  const preview = !q && currentCat === 'all' && !together;   // 👫 on: show every match, not 12 a category
   let anyVisible = false;
   document.querySelectorAll('.section').forEach(sec => {
     // a search looks in every category
     const inCat = q || currentCat === 'all' || sec.dataset.section === currentCat;
     let secVisible = 0;
     sec.querySelectorAll('.card').forEach((card, i) => {
-      const match = inCat && (!q || card.dataset.search.includes(q)) && !(preview && i >= PREVIEW);
+      const match = inCat && (!q || card.dataset.search.includes(q)) && (!together || !!card.dataset.together) && !(preview && i >= PREVIEW);
       card.classList.toggle('hidden', !match);
       if (match) secVisible++;
     });
@@ -625,6 +695,7 @@ function applyFilter() {
     if (secVisible) anyVisible = true;
   });
   noResults.style.display = anyVisible ? 'none' : 'block';
+  noResults.textContent = together ? 'No play-together games here. Tap 👫 Play together to see every game.' : 'No games match your search.';
 }
 search.addEventListener('input', applyFilter);
 searchClear.addEventListener('click', () => { search.value = ''; applyFilter(); search.focus(); });
