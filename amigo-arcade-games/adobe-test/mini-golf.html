@@ -49,11 +49,40 @@
   @media (max-width: 560px) { .screen h1 { font-size: clamp(40px, 14vw, 64px); } .inner { gap: 11px; }
     .screen h1#msgTitle { font-size: clamp(30px, 10vw, 64px); } /* "Hole 3: Windmill" was wider than a phone */
     .course { grid-template-columns: 1fr 1fr; gap: 6px; } .course li { font-size: 13px; padding: 6px 8px; } }
+  /* take turns: 2 to 4 players on one device (14 Dec 2026) */
+  .pcount { display: flex; gap: 8px; align-items: center; justify-content: center; font-weight: 800; font-size: 19px; }
+  .pc { width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; background: #ffffff22; color: #fff; font: 800 21px system-ui, sans-serif; cursor: pointer; padding: 0; }
+  .pc.on { background: #ffd84d; color: #1c2133; box-shadow: 0 0 0 3px #2b8a3e; }
+  .pc:focus-visible, .sw:focus-visible { outline: 4px solid #ffd84d; outline-offset: 3px; }
+  .pnames { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 430px; }
+  .pname { display: flex; align-items: center; gap: 6px; background: #ffffff14; border: 3px solid var(--pc); border-radius: 14px; padding: 3px 8px 3px 5px; min-width: 0; }
+  .sw { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--pc); border: 3px solid #fff; cursor: pointer; padding: 0; }
+  .pname input { min-width: 0; width: 100%; font: 700 16px system-ui, sans-serif; color: #fff; background: transparent; border: 0; outline: 0; padding: 7px 2px;
+    user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+  .pname input:focus { background: #ffffff22; border-radius: 8px; }
+  #who { padding: 0 12px; border-radius: 20px; background: #000a; border: 3px solid var(--pc); white-space: nowrap; }
+  #who i, .card i, .banner i { display: inline-block; width: .75em; height: .75em; border-radius: 50%; background: var(--pc); margin-right: 6px; vertical-align: -1px; border: 2px solid #fff; }
+  #msg.turn { background: #0d1424b8; }
+  .screen h1#cardTitle { font-size: clamp(34px, 10vw, 60px); }
+  body.mp .screen h1#msgTitle { overflow-wrap: anywhere; font-size: clamp(28px, 8vw, 60px); } /* "Alexandria wins!" stays whole on a phone */
+  .banner { font-weight: 800; font-size: clamp(20px, 5vw, 26px); padding: 6px 18px; border-radius: 30px; border: 3px solid var(--pc); background: #0006; }
+  #msgCard, #cardBody { width: 100%; overflow-x: auto; }
+  table.card { border-collapse: collapse; margin: 0 auto; font-size: 15px; background: #0004; border-radius: 10px; }
+  .card th, .card td { padding: 3px 7px; border-bottom: 1px solid #ffffff26; text-align: center; }
+  .card th { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ffd84d; }
+  .card th i { margin-right: 3px; }
+  .card tr.now td { background: #ffd84d33; }
+  .card tr.sub td { font-weight: 800; color: #d3f9d8; }
+  .card td.win { color: #ffd84d; }
+  #confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  #confetti b { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 3px; animation: fall 2.6s linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  @media (max-width: 560px) { .card th, .card td { padding: 3px 4px; font-size: 14px; } .card th { max-width: 66px; } }
 </style>
 </head>
 <body class="menu">
-<div id="hud"><span class="title">Mini Golf</span><span id="lvl">Hole 1</span><span id="par">Par 2</span><span id="strokes">Strokes: 0</span><span id="total"></span>
-  <span id="hudBtns"><button id="mute" class="hudbtn" aria-label="Sound on or off">🔊</button>
+<div id="hud"><span class="title">Mini Golf</span><span id="who" class="hide"></span><span id="lvl">Hole 1</span><span id="par">Par 2</span><span id="strokes">Strokes: 0</span><span id="total"></span>
+  <span id="hudBtns"><button id="cardBtn" class="hudbtn hide" aria-label="Scorecard">📋</button><button id="mute" class="hudbtn" aria-label="Sound on or off">🔊</button>
   <button id="menu" class="hudbtn" aria-label="Back to the start screen">☰</button></span></div>
 <div id="toast" class="hide"></div>
 <div id="golfHint">Pull back anywhere, then let go to putt.<span class="keysHint"> Keys: ← → aim, ↑ ↓ power, Space putts.</span></div>
@@ -61,14 +90,20 @@
 <div class="screen" id="start"><div class="inner">
   <h1 class="title">Mini<br>Golf</h1>
   <p>Pull back anywhere on the screen, aim with the arrow, and let go to putt. Get the ball in the cup in as few strokes as you can!</p>
+  <div class="pcount" role="group" aria-label="How many players">Players: <button class="pc" data-n="1">1</button><button class="pc" data-n="2">2</button><button class="pc" data-n="3">3</button><button class="pc" data-n="4">4</button></div>
+  <div class="pnames hide" id="pnames"></div>
   <button class="big" id="play">Play all 12</button>
   <div class="btns"><button class="big alt mid" id="playFront">Front 6</button><button class="big alt mid" id="playBack">Back 6</button></div>
   <p id="best"></p>
+  <p id="partyBest" class="small hide"></p>
   <ul class="course" id="course"></ul>
   <p class="small">💦 Water costs a stroke and puts your ball back. Sand slows it down. Too fast, and it rolls right over the cup. On the Back 6, pink bumpers bounce your ball and yellow arrows make it zoom.</p>
 </div></div>
-<div class="screen hide" id="msg"><div class="inner"><h1 class="title" id="msgTitle"></h1><p id="msgText"></p>
-  <div class="btns"><button class="big" id="msgBtn"></button><button class="big alt" id="msgMenu">Start screen</button></div></div></div>
+<div class="screen hide" id="msg"><div class="inner"><h1 class="title" id="msgTitle"></h1><p id="msgText"></p><div id="msgCard" class="hide"></div>
+  <div class="btns"><button class="big" id="msgBtn"></button><button class="big alt" id="msgMenu">Start screen</button><button class="big alt mid hide" id="msgCardBtn">📋 Scorecard</button></div></div></div>
+<div class="screen hide" id="cardScr"><div class="inner"><h1 class="title" id="cardTitle">Scorecard</h1><div id="cardBody"></div>
+  <button class="big" id="cardOk">OK, keep playing</button></div></div>
+<div id="confetti"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
 <script>
@@ -251,35 +286,38 @@ function hud() {
   const sum = scores.reduce((a, b) => a + b, 0), par = parOf(round.from, round.from + scores.length - 1), of = round.to - round.from + 1;
   $("lvl").textContent = round.from ? `⛳ Hole ${level + 1} (${level - round.from + 1}/${of})` : `⛳ Hole ${level + 1}/${of}`; $("par").textContent = `Par ${GOLF[level].par}`;
   $("strokes").textContent = `Strokes: ${strokes}`; $("total").textContent = scores.length ? `Total: ${vsPar(sum - par)}` : "";
+  if (MP) mpHud();
 }
 function toast(text) {
   const t = $("toast"); t.textContent = text; t.classList.remove("hide");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hide"), 1600);
 }
 function showMsg(title, text, btn, next) {
-  state = "msg"; $("msgTitle").textContent = title; $("msgText").textContent = text; $("msgBtn").textContent = btn;
+  mpPlain(); state = "msg"; $("msgTitle").textContent = title; $("msgText").textContent = text; $("msgBtn").textContent = btn;
   const shownAt = performance.now(); // a double tap on Next hole must not also press the Tee off! that takes its place
   $("msgBtn").onclick = () => { if (performance.now() - shownAt < 350) return; $("msg").classList.add("hide"); next(); }; $("msg").classList.remove("hide");
   $("msgBtn").focus();
 }
-function startGame(r) { // r: one of ROUNDS (all 12 when left out)
+function startGame(r, list) { // r: one of ROUNDS (all 12 when left out); list: 2-4 players who take turns (one player when left out)
   round = r && r.key ? r : ROUNDS.all;
+  MP = list && list.length > 1 ? { players: list.map(p => ({ name: p.name, color: p.color, scores: [] })), cur: 0 } : null; mpShow();
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; }
   scores = []; $("start").classList.add("hide"); document.body.classList.remove("menu"); startLevel(round.from);
 }
 function startLevel(n) { // aim at the flag to start, then show the hole's card
+  if (MP) return mpStartLevel(n);
   time = 0; strokes = 0; buildLevel(n);
   lastShot = { x: startPos.x, z: startPos.z }; aimPower = 0.5; aimAngle = Math.atan2(-(goal.z - startPos.z), goal.x - startPos.x);
   const g = GOLF[n]; hud();
   showMsg(`⛳ Hole ${n + 1}: ${g.name}`, `Par ${g.par}. ${g.tip}`, "Tee off!", () => { if (document.activeElement) document.activeElement.blur(); state = "play"; });
 }
 function toMenu() {
-  state = "start"; $("msg").classList.add("hide"); $("toast").classList.add("hide");
-  showBest(); document.body.classList.add("menu"); $("start").classList.remove("hide"); $("play").focus();
+  state = "start"; $("msg").classList.add("hide"); $("toast").classList.add("hide"); $("cardScr").classList.add("hide"); $("confetti").innerHTML = "";
+  showBest(); showParty(); document.body.classList.add("menu"); $("start").classList.remove("hide"); $("play").focus();
 }
-$("play").onclick = () => startGame(ROUNDS.all);
-$("playFront").onclick = () => startGame(ROUNDS.front);
-$("playBack").onclick = () => startGame(ROUNDS.back);
+$("play").onclick = () => startGame(ROUNDS.all, partyList());
+$("playFront").onclick = () => startGame(ROUNDS.front, partyList());
+$("playBack").onclick = () => startGame(ROUNDS.back, partyList());
 $("msgMenu").onclick = toMenu;
 $("menu").onclick = toMenu;
 
@@ -383,6 +421,7 @@ function golfStep(dt) {
       if (ball.sunk) return golfHoleDone(false);
       const p = lastShot; resetBall(); ball.x = p.x; ball.z = p.z; // back to where you putted from
       if (strokes >= MAX_STROKES) return golfHoleDone(true);
+      if (MP) return mpNext("💦 Splash!");
     }
     hud(); return;
   }
@@ -409,7 +448,7 @@ function golfStep(dt) {
   if (sp > 0) { const ns = Math.max(0, sp - 0.6 * dt); ball.vx *= ns / sp; ball.vz *= ns / sp; sp = ns; }
   if (sp < 0.05) {
     ball.vx = ball.vz = 0;
-    if (ball.moving) { ball.moving = false; if (strokes >= MAX_STROKES) return golfHoleDone(true); }
+    if (ball.moving) { ball.moving = false; if (strokes >= MAX_STROKES) return golfHoleDone(true); if (MP) return mpNext(); }
   }
   if (ballStill()) { // aim with the keys or a controller, and show the aim arrow
     if (keys["arrowleft"] || keys["a"]) aimAngle += dt * 1.8;
@@ -422,6 +461,7 @@ function golfStep(dt) {
   hud();
 }
 function golfHoleDone(maxed) {
+  if (MP) return mpOut(maxed); // taking turns: no solo or per-hole bests are saved
   const g = GOLF[level], s = maxed ? MAX_STROKES : strokes; scores.push(s);
   const names = { "-3": "Albatross!", "-2": "Eagle!", "-1": "Birdie!", "0": "Par!", "1": "Bogey", "2": "Double bogey" };
   const title = maxed ? "On to the next hole" : s === 1 ? "⛳ Hole in one!" : names[s - g.par] || `${s} strokes`;
@@ -450,6 +490,174 @@ addEventListener("pointermove", e => {
 });
 addEventListener("pointerup", () => { if (aimDrag && aimDrag.len > 0.3) shoot(); aimDrag = null; });
 addEventListener("pointercancel", () => { aimDrag = null; });
+
+// ===== Take turns (14 Dec 2026): 2 to 4 players share one device =====
+// Plain rotation, one putt per turn: Player 1, 2, 3, 4, then back to 1, skipping anyone whose ball is in the cup
+// (or who picked up at MAX_STROKES). Each player has their own ball in their colour; only the player whose turn
+// it is has a solid ball, the others are see-through ghosts that nothing touches. These rounds never save the
+// solo bests or the per-hole bests: they keep their own "best winning score" under PARTY_KEY.
+const PCOLORS = ["#ff6b6b", "#4dabf7", "#ffd43b", "#b197fc", "#f8f9fa", "#38d9a9"]; // red, blue, yellow, purple, white, teal
+const PARTY_KEY = "miniGolf.party";
+let party = { n: 1, names: ["Player 1", "Player 2", "Player 3", "Player 4"], colors: [0, 1, 2, 3], best: {} };
+try {
+  const p = JSON.parse(localStorage.getItem(PARTY_KEY)) || {};
+  if (p.n >= 1 && p.n <= 4) party.n = Math.floor(p.n);
+  if (Array.isArray(p.names)) party.names = party.names.map((d, i) => typeof p.names[i] === "string" ? p.names[i].slice(0, 10) : d);
+  if (Array.isArray(p.colors) && p.colors.length === 4 && new Set(p.colors).size === 4 && p.colors.every(c => PCOLORS[c])) party.colors = p.colors;
+  if (p.best && typeof p.best === "object") party.best = p.best;
+} catch (e) {}
+function saveParty() { try { localStorage.setItem(PARTY_KEY, JSON.stringify(party)); } catch (e) {} }
+let MP = null; // during a take-turns round: { players: [{ name, color, scores, ball, mesh, strokes, ... }], cur }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const dot = (p, text) => `<span style="--pc:${p.color}"><i></i>${esc(text)}</span>`;
+
+// --- the start screen: Players 1 2 3 4, then a name and a colour for each player
+function partyList() { // the players for a new round, or null for one player
+  if (party.n < 2) return null;
+  return party.names.slice(0, party.n).map((nm, i) => ({ name: nm.trim() || `Player ${i + 1}`, color: PCOLORS[party.colors[i]] }));
+}
+party.names.forEach((nm, i) => {
+  const row = document.createElement("div"); row.className = "pname";
+  row.innerHTML = `<button type="button" class="sw" aria-label="Change player ${i + 1}'s colour"></button><input type="text" maxlength="10" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Player ${i + 1}'s name">`;
+  const inp = row.querySelector("input"); inp.value = nm;
+  inp.addEventListener("input", () => { party.names[i] = inp.value; saveParty(); });
+  inp.addEventListener("focus", () => inp.select()); // typing replaces "Player 1"
+  inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") inp.blur(); }); // typing a name never putts or starts
+  row.querySelector(".sw").onclick = () => { // the next colour nobody else has
+    let c = party.colors[i];
+    do c = (c + 1) % PCOLORS.length; while (party.colors.some((o, j) => j !== i && o === c));
+    party.colors[i] = c; saveParty(); showParty();
+  };
+  $("pnames").appendChild(row);
+});
+function showParty() { // never rebuilds the buttons, so a controller's highlight stays put
+  document.querySelectorAll(".pc").forEach(b => { const on = +b.dataset.n === party.n; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  [...$("pnames").children].forEach((row, i) => { row.classList.toggle("hide", i >= party.n); row.style.setProperty("--pc", PCOLORS[party.colors[i]]); });
+  $("pnames").classList.toggle("hide", party.n < 2);
+  const pb = Object.values(ROUNDS).filter(r => party.best[r.key]).map(r => `${r.name}: ${party.best[r.key]}`);
+  $("partyBest").textContent = pb.length ? `🏆 Best winning score when taking turns: ${pb.join(" · ")}` : "";
+  $("partyBest").classList.toggle("hide", party.n < 2 || !pb.length);
+}
+const setPlayers = n => { party.n = clamp(n, 1, 4); saveParty(); showParty(); };
+document.querySelectorAll(".pc").forEach(b => { b.onclick = () => setPlayers(+b.dataset.n); });
+document.querySelector(".pcount").addEventListener("keydown", e => { // the D-pad (or arrow keys) left and right picks how many
+  const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+  if (!d || !e.target.classList.contains("pc")) return;
+  e.preventDefault(); setPlayers(party.n + d); document.querySelector(`.pc[data-n="${party.n}"]`).focus();
+});
+showParty();
+
+// --- playing: each player's ball, strokes and aim are swapped in and out of the solo game's own variables
+function mpShow() {
+  document.body.classList.toggle("mp", !!MP); $("who").classList.toggle("hide", !MP); $("cardBtn").classList.toggle("hide", !MP);
+}
+function mpHud() { const p = MP.players[MP.cur]; $("who").style.setProperty("--pc", p.color); $("who").innerHTML = `<i></i>${esc(p.name)}`; }
+function mpPlain() { // undo the take-turns extras on the message screen
+  $("msgCard").innerHTML = ""; $("msgCard").classList.add("hide"); $("msgCardBtn").classList.add("hide");
+  $("msgTitle").style.color = ""; $("msg").classList.remove("turn"); $("msgMenu").textContent = "Start screen"; $("msgMenu").onclick = toMenu;
+}
+function mpMsg(title, text, btn, next, o = {}) {
+  showMsg(title, text, btn, next);
+  const shownAt = performance.now(); // these screens are taller, so a double tap's second tap can land on another button: guard them all
+  $("msgMenu").onclick = () => { if (performance.now() - shownAt >= 350) toMenu(); };
+  $("msgCardBtn").onclick = () => { if (performance.now() - shownAt >= 350) openCard(); };
+  if (o.html) { $("msgCard").innerHTML = o.html; $("msgCard").classList.remove("hide"); }
+  if (o.color) $("msgTitle").style.color = o.color;
+  $("msg").classList.toggle("turn", !!o.turn); $("msgCardBtn").classList.toggle("hide", !o.cardBtn);
+}
+function mpSave() { const p = MP.players[MP.cur]; Object.assign(p, { ball, strokes, scores, lastShot, aimAngle, aimPower }); }
+function mpLoad(i) {
+  MP.cur = i; const p = MP.players[i];
+  ({ ball, strokes, scores, lastShot, aimAngle, aimPower } = p); ballMesh = p.mesh;
+  MP.players.forEach((q, j) => { // the player's own ball is solid; the others are ghosts
+    const m = q.mesh, mine = j === i;
+    m.visible = !q.done; m.position.set(q.ball.x, q.ball.y, q.ball.z); m.castShadow = mine;
+    m.material.transparent = !mine; m.material.opacity = mine ? 1 : 0.4; m.material.depthWrite = mine; m.material.needsUpdate = true;
+  });
+}
+function mpStartLevel(n) {
+  time = 0; buildLevel(n); board.remove(ballMesh);
+  const aim = Math.atan2(-(goal.z - startPos.z), goal.x - startPos.x);
+  MP.players.forEach(p => {
+    p.mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28), new THREE.MeshPhysicalMaterial({ color: p.color, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 }));
+    board.add(p.mesh); resetBall();
+    Object.assign(p, { ball, strokes: 0, lastShot: { x: startPos.x, z: startPos.z }, aimAngle: aim, aimPower: 0.5, done: false });
+  });
+  mpLoad(0); hud();
+  const g = GOLF[n], p = MP.players[0];
+  mpMsg(`⛳ Hole ${n + 1}: ${g.name}`, `Par ${g.par}. ${g.tip}`, `Tee off, ${p.name}!`, () => { if (document.activeElement) document.activeElement.blur(); state = "play"; },
+    { html: `<div class="banner">${dot(p, `${p.name} goes first!`)}</div>`, cardBtn: n > round.from });
+}
+function mpOut(maxed) { // this player is done with the hole: in the cup, or picked up at the most strokes
+  const g = GOLF[level], s = maxed ? MAX_STROKES : strokes, p = MP.players[MP.cur];
+  scores.push(s); p.done = true; ball.vx = ball.vz = 0;
+  const names = { "-3": "Albatross", "-2": "Eagle", "-1": "Birdie", "0": "Par", "1": "Bogey", "2": "Double bogey" };
+  const note = maxed ? `${p.name} picks up after ${MAX_STROKES} strokes.` : s === 1 ? `⛳ Hole in one for ${p.name}!`
+    : names[s - g.par] ? `${names[s - g.par]} for ${p.name}!` : `${p.name} is in, ${s} strokes.`;
+  mpNext(note);
+}
+let mpWait = 0;
+function mpNext(note) { // a putt is over: the next player still on the hole, in turn order
+  mpSave(); MP.note = note || "";
+  const P = MP.players; let i = MP.cur;
+  if (P.every(p => p.done)) { state = "pause"; mpWait = setTimeout(() => { if (state === "pause") mpHoleDone(); }, 700); return; }
+  do i = (i + 1) % P.length; while (P[i].done);
+  if (i === MP.cur) { hud(); return; } // everyone else is in: keep putting, no need to pass
+  state = "pause"; // a short look at where the ball stopped, then pass the device
+  clearTimeout(mpWait); mpWait = setTimeout(() => {
+    if (state !== "pause") return;
+    mpLoad(i); hud(); const p = P[i];
+    mpMsg(`${p.name}'s turn!`, `${note ? note + " " : ""}Pass to ${p.name}.`, `Go, ${p.name}!`, () => { if (document.activeElement) document.activeElement.blur(); state = "play"; },
+      { color: p.color, turn: true, cardBtn: true });
+  }, 700);
+}
+function mpCard() { // the scorecard: holes down the side, players across the top
+  const P = MP.players, from = round.from, holes = round.to - from + 1, playing = state !== "done";
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  let h = `<table class="card"><tr><th>Hole</th><th>Par</th>${P.map(p => `<th>${dot(p, p.name)}</th>`).join("")}</tr>`;
+  for (let k = 0; k < holes; k++) {
+    const now = playing && from + k === level && P.some(p => p.scores.length === k);
+    h += `<tr${now ? ' class="now"' : ""}><td>${from + k + 1}</td><td>${GOLF[from + k].par}</td>${P.map(p => `<td>${p.scores[k] ?? ""}</td>`).join("")}</tr>`;
+  }
+  const row = (a, b, label) => `<tr class="sub"><td>${label}</td><td>${parOf(from + a, from + b - 1)}</td>${P.map(p => `<td>${p.scores.length > a ? sum(p.scores.slice(a, b)) : ""}</td>`).join("")}</tr>`;
+  if (holes > 6) h += row(0, 6, "Front 6") + row(6, 12, "Back 6");
+  h += row(0, holes, "Total");
+  const tot = P.map(p => p.scores.length === holes ? sum(p.scores) : null), low = Math.min(...tot.filter(t => t !== null));
+  h += `<tr class="sub"><td colspan="2">vs par</td>${P.map((p, j) => {
+    if (!p.scores.length) return "<td></td>";
+    const d = sum(p.scores) - parOf(from, from + p.scores.length - 1);
+    return `<td${!playing && tot[j] === low ? ' class="win"' : ""}>${d === 0 ? "even" : d > 0 ? "+" + d : d}</td>`;
+  }).join("")}</tr></table>`;
+  return h;
+}
+function mpHoleDone() {
+  const P = MP.players, line = P.map(p => `${p.name} ${p.scores[p.scores.length - 1]}`).join(" · ");
+  if (level < round.to) return mpMsg(`⛳ Hole ${level + 1} done!`, `${MP.note ? MP.note + " " : ""}${line}.`, "Next hole", () => startLevel(level + 1), { html: mpCard() });
+  // the end of the round: lowest total wins
+  state = "done";
+  const tot = P.map(p => p.scores.reduce((a, b) => a + b, 0)), low = Math.min(...tot), win = P.filter((p, j) => tot[j] === low);
+  const par = parOf(round.from, round.to), and = a => a.length < 3 ? a.join(" and ") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+  let text = win.length === 1 ? `${win[0].name} wins with ${low} strokes (${vsPar(low - par)})!` : `${and(win.map(p => p.name))} tie with ${low} strokes each (${vsPar(low - par)})!`;
+  const key = round.key; if (!party.best[key] || low < party.best[key]) { party.best[key] = low; saveParty(); text += ` That's the best winning score for ${round.name} when taking turns.`; }
+  const html = `<div class="banner">${win.map(p => dot(p, p.name)).join(" ")}</div>` + mpCard();
+  mpMsg(win.length === 1 ? `🏆 ${win[0].name} wins!` : "🤝 It's a tie!", text, "Play again", () => startGame(round, P.map(p => ({ name: p.name, color: p.color }))),
+    { html, color: win.length === 1 ? win[0].color : null });
+  $("msgMenu").textContent = "Change players";
+  sfx.goal(); setTimeout(() => sfx.goal(), 450);
+  const cf = $("confetti"); cf.innerHTML = "";
+  for (let k = 0; k < 60; k++) {
+    const b = document.createElement("b"), c = k % 3 ? (win[k % win.length] || win[0]).color : ["#ffd84d", "#ff6b6b", "#4dabf7", "#8ce99a"][k % 4];
+    b.style.cssText = `left:${Math.random() * 100}%;background:${c};animation-delay:${(Math.random() * 1.2).toFixed(2)}s`; cf.appendChild(b);
+  }
+  setTimeout(() => { cf.innerHTML = ""; }, 4200);
+}
+function openCard() { // the scorecard, any time the ball is still
+  if (!MP || !(state === "msg" || ballStill())) return;
+  $("cardBody").innerHTML = mpCard(); $("cardScr").dataset.back = state; state = "card";
+  $("cardScr").classList.remove("hide"); $("cardOk").focus();
+}
+$("cardBtn").onclick = openCard;
+$("cardOk").onclick = () => { $("cardScr").classList.add("hide"); state = $("cardScr").dataset.back || "play"; if (state === "msg") $("msgBtn").focus(); };
 
 
 // ===== Render loop =====
