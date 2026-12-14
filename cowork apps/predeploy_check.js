@@ -111,7 +111,10 @@ async function checkFolder(folder) {
   catch (e) { return { name, url: site.url, status: "UNKNOWN", problems: ["couldn't fetch the live page: " + e.message] }; }
   // a Vite page names its bundles: the same names mean the same build, whatever else changed
   const bundles = b => [...b.toString().matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(m => m[1]).sort().join(" ");
-  const same = sha(local) === sha(live) || (bundles(local) && bundles(local) === bundles(live));
+  // 14 Dec 2026: same bundle names is not enough - a <script> hand-added to Splashy's dist/index.html
+  // was called SAME AS LIVE. The rest of the page must match too (spacing and line endings aside).
+  const flat = b => b.toString().replace(/^\uFEFF/, "").replace(/\s+/g, "");
+  const same = sha(local) === sha(live) || (bundles(local) && bundles(local) === bundles(live) && flat(local) === flat(live));
   if (same) return { name, url: site.url, status: "SAME AS LIVE", problems: [] };
   const liveT = site.deployedAt ? Date.parse(site.deployedAt) : 0;
   if (liveT && newest < liveT) return { name, url: site.url, status: "ROLLBACK", problems: [
