@@ -197,14 +197,19 @@ async function ipadPro(browser, out) {
     //    Carnival Midway: A brings up the pointer, the next A taps) - both did nothing before 19 Nov
     pg = await ctx.newPage(); pg.on("dialog", d => d.dismiss().catch(() => {}));
     const HUB = GAMES.replace("index.html", "cowork%20apps/all-games-hub.html") + "?v=" + Date.now();
-    for (const [id, name, want] of [["kids-bootag", "Boo Tag: A starts 1 Player", /click:.*1 Player/], ["carnival", "Carnival Midway: A brings up the pointer and taps", /pointerdown:CANVAS/]]) {
+    for (const [id, name, want] of [["kids-bootag", "Boo Tag: A starts 1 Player", /click:.*1 Player/], ["carnival", "Carnival Midway: A starts a booth", /pointerdown:CANVAS/]]) {
       await pg.goto(HUB + "#play/" + id, { waitUntil: "load", timeout: 60000 }); await pg.waitForTimeout(5000);
       const gf = pg.frames().find(f => f.parentFrame() === pg.mainFrame());
       if (!gf) { check(name, false, "no game frame"); continue; }
       await gf.evaluate(() => { window.__log = []; for (const t of ["pointerdown", "click"]) addEventListener(t, e => __log.push(t + ":" + ((e.target.innerText || e.target.tagName) + "").trim().slice(0, 16)), true); });
       await press(pg, BOTTOM); await pg.waitForTimeout(500); await press(pg, BOTTOM); await pg.waitForTimeout(500);
       const got = await gf.evaluate(() => __log.join(" ")).catch(() => "frame changed");
-      check(name, want.test(got) || (id === "kids-bootag" && got === "frame changed"), got.replace(/\s+/g, " ").slice(0, 80));
+      // 13 Dec 2026: Carnival Midway took arrow keys, so A now picks a booth with the keyboard (Space) instead of a
+      // pointer tap: a booth starting (the hub scene gone) counts too
+      const scene = id !== "carnival" ? "" : await pg.frames().find(f => f.parentFrame() === pg.mainFrame()).evaluate(() => {
+        try { return game.scene.getScenes(true).map(s => s.scene.key).join(","); } catch (e) { return ""; } }).catch(() => "");
+      check(name, !!(want.test(got) || (id === "kids-bootag" && got === "frame changed") || (scene && !/HubScene/.test(scene))),
+        (got.replace(/\s+/g, " ") + (scene ? " scene:" + scene : "")).slice(0, 80));
     }
     await pg.close();
   } finally { await ctx.close(); }
