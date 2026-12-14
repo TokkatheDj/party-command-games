@@ -6,6 +6,9 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
 
 - squad-leader.html - Squad Leader, by Massey M. (from the desktop AppVerse,
   Shooting Games/2026-10-17-space-shooter-squad-leader.html, updated 4 Nov 2026)
+  14 Dec 2026: the Rogue (Cards) button is off the menu; its slot is now EASY / NORMAL / HARD (7/5/4 hull,
+  enemy toughness x0.7/x1/x1.35, fire rate x0.7/x1/x1.25, bullet speed x0.8/x1/x1.15; NORMAL = the old game).
+  Each difficulty keeps its own best (NORMAL keeps the old keys). The desktop AppVerse copy does not have this yet.
 - squad-leader-frontier.html - Squad Leader: Frontier, by Massey M. (from the desktop AppVerse,
   Shooting Games/2026-11-02-squad-leader-frontier-rpg.html, updated 6 Nov 2026: two-player co-pilot; P2 from a second device works only
   inside AppVerse at home, through its relay, so here the button stays hidden)
@@ -30,6 +33,8 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   The softer hit, drone-lost and game-over sounds stay. The private source and the desktop AppVerse copy match this file.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the
   monkey comes back on the last platform it stood on, clear of spikes; the green snakes walk back and forth and can be stomped.
+  14 Dec 2026: 7 new levels (10 in all: River Run, Treetop Climb, Long Leaps, Stepping Stones, Spike Garden, Snake Valley,
+  Mango King); every jump was checked with the game's own physics. Game Over's TRY AGAIN now replays the same level.
 - robo-beat-galaxy.html - Robo-Beat Galaxy, a robot-band beat maker (Amigo App Builder, 24 Nov 2026), unchanged.
 - deep-sea-dive-quiz.html - Deep Sea Dive Quiz, 10 ocean questions (Amigo App Builder, 24 Nov 2026). Blue whale fact
   corrected to about 30 m (2.5 school buses). 27 Nov 2026: a double-tap on START or PLAY AGAIN no longer

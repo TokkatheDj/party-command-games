@@ -1,4 +1,4 @@
-<!-- CONCEPT: Space Shooter - SQUAD LEADER: side-scroll shooter where a timed mirror shield reflects enemy bullets straight back as super-bolts; Wingmate ships, Nova blasts, Star Shield and an ultimate laser; flip to fire backwards; works with a game controller; Rogue (Cards) mode: pick 1 of 3 rarity cards that last the whole run | Controls: WASD/Arrows move, Space/Left-click hold to fire, C/Ctrl/Middle-click hold to flip & fire backwards, Shift/X/Right-click for Mirror Shield (tap just before impact to reflect, hold to absorb; covers front and rear), E = Ultimate Laser when charged. Touch: left half = drag to move (auto-fire), bottom-right row: REAR (tap to flip facing) + SHIELD (tap/hold), LASER button above SHIELD when charged. Co-pilot (title toggle, OFF by default, saved): a second player flies a green P2 ship that aims and fires by itself, with its own Mirror Shield and a homing missile barrage; P2 = arrow keys + / shield + . missiles, a 2nd controller, or the right half of a touch screen (P1's buttons move bottom-left); Share one controller (ON by default): P1 left stick/LT shield/LB rear/D-pad left laser, P2 right stick/X shield/A missiles. P2 MEDIC beam: hold it close to P1 to slowly repair P1's hull from P2's own beam charge (comma key, B on a controller, MEDIC button on the right edge). P2 knocked out comes back after 5 sec; only P1's hull ends the game; co-op runs keep their own high scores -->
+<!-- CONCEPT: Space Shooter - SQUAD LEADER: side-scroll shooter where a timed mirror shield reflects enemy bullets straight back as super-bolts; Wingmate ships, Nova blasts, Star Shield and an ultimate laser; flip to fire backwards; works with a game controller; Easy / Normal / Hard difficulty (14 Dec 2026: replaced the Rogue (Cards) mode) | Controls: WASD/Arrows move, Space/Left-click hold to fire, C/Ctrl/Middle-click hold to flip & fire backwards, Shift/X/Right-click for Mirror Shield (tap just before impact to reflect, hold to absorb; covers front and rear), E = Ultimate Laser when charged. Touch: left half = drag to move (auto-fire), bottom-right row: REAR (tap to flip facing) + SHIELD (tap/hold), LASER button above SHIELD when charged. Co-pilot (title toggle, OFF by default, saved): a second player flies a green P2 ship that aims and fires by itself, with its own Mirror Shield and a homing missile barrage; P2 = arrow keys + / shield + . missiles, a 2nd controller, or the right half of a touch screen (P1's buttons move bottom-left); Share one controller (ON by default): P1 left stick/LT shield/LB rear/D-pad left laser, P2 right stick/X shield/A missiles. P2 MEDIC beam: hold it close to P1 to slowly repair P1's hull from P2's own beam charge (comma key, B on a controller, MEDIC button on the right edge). P2 knocked out comes back after 5 sec; only P1's hull ends the game; co-op runs keep their own high scores -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -239,7 +239,7 @@ function padItems(){
   const toMenu=()=>{paused=false;state='title';showHelp=false;};
   if(state==='title'){
     if(showHelp)return [{r:CLOSEBTN,go:()=>{showHelp=false;}}];
-    const it=[{r:PLAYBTN,go:()=>startGame(false)},{r:ROGUEBTN,go:()=>startGame(true)},{r:HELPBTN,go:()=>{showHelp=true;}}];
+    const it=[{r:PLAYBTN,go:()=>startGame(false)},{r:DIFFBTN,go:cycleDiff},{r:HELPBTN,go:()=>{showHelp=true;}}];
     const T=titleToggles();it.push({r:T.coop,go:()=>setCoop(!coop),nb:T.share?{r:4}:null});if(T.share)it.push({r:T.share,go:()=>setShare(!shareOne),nb:{l:3}});   // the two switches sit side by side: left and right go straight across
     return it;
   }
@@ -368,7 +368,7 @@ function titleToggles(){const sh=coop&&(shareOne||padCount>0||padActive);
   return sh?{coop:{x:W/2-255,y:398,w:250,h:40},share:{x:W/2+5,y:398,w:250,h:40}}:{coop:{x:W/2-125,y:398,w:250,h:40},share:null};}
 function inRect(r,p){return p.x>=r.x-8&&p.x<=r.x+r.w+8&&p.y>=r.y-8&&p.y<=r.y+r.h+8;}
 const PLAYBTN={x:W/2-110,y:222,w:220,h:52};
-const ROGUEBTN={x:W/2-110,y:284,w:220,h:52};
+const DIFFBTN={x:W/2-110,y:284,w:220,h:52};   // 14 Dec 2026: was the ROGUE (CARDS) button
 const PAUSEBTN={x:W-58,y:40,w:44,h:36},MUTEBTN={x:W-110,y:40,w:44,h:36};
 function setPause(v){if(state!=='play')return;paused=v;for(const id in touches)delete touches[id];mouseFire=mouseShield=mouseRear=false;
   for(const k in keys)keys[k]=false;}
@@ -387,7 +387,7 @@ cv.addEventListener('pointerdown',e=>{
   if(state==='title'){
     if(showHelp){if(inBox(CLOSEBTN,p)||e.pointerType!=='mouse')showHelp=false;}
     else if(inBox(PLAYBTN,p))startGame(false);
-    else if(inBox(ROGUEBTN,p))startGame(true);
+    else if(inBox(DIFFBTN,p))cycleDiff();
     else if(inBox(HELPBTN,p))showHelp=true;
     else{const T=titleToggles();if(inBox(T.coop,p))setCoop(!coop);else if(T.share&&inBox(T.share,p))setShare(!shareOne);}
     return;
@@ -464,6 +464,21 @@ try{cbest=+localStorage.getItem('mm_best_coop')||0;cbestWave=+localStorage.getIt
 function shownBests(co){return co?(rogue?['CO-OP ROGUE BEST',crbest,crbestWave]:['CO-OP BEST',cbest,cbestWave]):(rogue?['ROGUE BEST',rbest,rbestWave]:['BEST',best,bestWave]);}
 stars=[];for(let i=0;i<90;i++)stars.push({x:Math.random()*W,y:Math.random()*H,z:0.2+Math.random()*0.8});
 
+/* ---------- Difficulty (14 Dec 2026): EASY / NORMAL / HARD, picked on the title screen, remembered on this device.
+   hull = ship's starting hull; hp = enemy toughness; fire = how fast enemy fire timers run (lower = they shoot less often);
+   shot = enemy bullet speed. NORMAL is exactly the game as it was. Each difficulty keeps its own best score and best wave
+   (NORMAL keeps the old keys, so nobody loses a best). The Rogue (Cards) button was taken off the menu the same day: the
+   card code below is left in place but can no longer be started. ---------- */
+const DIFFS=[{k:'easy',name:'EASY',hull:7,hp:0.7,fire:0.7,shot:0.8,col:'#7dff9a',tip:'7 hull, softer enemies, slower bullets'},
+             {k:'normal',name:'NORMAL',hull:5,hp:1,fire:1,shot:1,col:'#6cf',tip:'the classic game'},
+             {k:'hard',name:'HARD',hull:4,hp:1.35,fire:1.25,shot:1.15,col:'#ff6b6b',tip:'4 hull, tougher enemies, faster fire'}];
+let diffI=1;try{const s=localStorage.getItem('sl_diff');const i=DIFFS.findIndex(d=>d.k===s);if(i>=0)diffI=i;}catch(e){}
+function DIFF(){return DIFFS[diffI];}
+function bestKey(k){return diffI===1?k:k+'_'+DIFFS[diffI].k;}
+function loadBests(){try{best=+localStorage.getItem(bestKey('mm_best'))||0;bestWave=+localStorage.getItem(bestKey('mm_wave'))||0;
+  cbest=+localStorage.getItem(bestKey('mm_best_coop'))||0;cbestWave=+localStorage.getItem(bestKey('mm_wave_coop'))||0;}catch(e){}}
+loadBests();
+function cycleDiff(){diffI=(diffI+1)%DIFFS.length;try{localStorage.setItem('sl_diff',DIFFS[diffI].k);}catch(e){}loadBests();}
 /* ---------- Rogue (Cards): pick 1 of 3. Everything lasts until the ship goes down. All of these are neutral in Classic. ---------- */
 let rogue=false,hand=null,rogueHand=null,lastCardAt=0;
 const CARD_COOL=75;
@@ -569,7 +584,8 @@ function drawDeck(cx,y,sz){
 }
 function startGame(mode){
   if(mode!==undefined)rogue=!!mode;
-  player={deck:[],m:newMods(),panicAt:0,x:130,y:H/2,dir:1,hp:5,maxhp:5,energy:100,sh:{on:false,t:0,cd:0,parried:false,broken:0},inv:0,fire:0,rapid:0,wide:0,twin:0,laser:0,missile:0,mfire:0,pulse:0,drones:[]};
+  rogue=false;   // 14 Dec 2026: Rogue (Cards) is off the menu
+  player={deck:[],m:newMods(),panicAt:0,x:130,y:H/2,dir:1,hp:DIFF().hull,maxhp:DIFF().hull,energy:100,sh:{on:false,t:0,cd:0,parried:false,broken:0},inv:0,fire:0,rapid:0,wide:0,twin:0,laser:0,missile:0,mfire:0,pulse:0,drones:[]};
   bullets=[];ebullets=[];enemies=[];parts=[];pops=[];pows=[];novas=[];ult=0;ultReadyShown=false;lastScore=0;lastDrop='';
   wave=0;score=0;combo=0;bestCombo=0;shake=0;flash=0;time=0;
   copilot=coop?copilotMake():null;
@@ -757,7 +773,7 @@ function buildWave(n){
 function spawn(type,side){
   const d=ET[type];
   const hpMul=1+Math.floor(wave/(rogue?4:6))*0.35; // Rogue players are stronger, so enemies toughen sooner
-  const e={type,x:W+40,y:rnd(60,H-60),dir:-1,hp:Math.ceil(d.hp*(type==='boss'?(1+wave*0.1)*(rogue?1.25:1):hpMul)),r:d.r,t:0,f:rnd(d.fire[0],d.fire[1])*0.8,ph:Math.random()*6.28,by:0,state:0};
+  const e={type,x:W+40,y:rnd(60,H-60),dir:-1,hp:Math.max(1,Math.round(Math.ceil(d.hp*(type==='boss'?(1+wave*0.1)*(rogue?1.25:1):hpMul))*DIFF().hp)),r:d.r,t:0,f:rnd(d.fire[0],d.fire[1])*0.8,ph:Math.random()*6.28,by:0,state:0};
   e.max=e.hp;e.by=e.y;
   if(side===-1&&(type==='drifter'||type==='sprayer'||type==='splitter')){e.x=-40;e.dir=1;}
   if(type==='boss'){e.kind=bossKind(wave);e.col=BOSS_KINDS[e.kind].col;e.sc=bossScale(wave);e.r=Math.round(d.r*e.sc);e.hp=e.max=Math.ceil(e.hp*(0.6+0.4*e.sc));e.y=H/2;e.by=H/2;e.f=2;}
@@ -774,7 +790,7 @@ const BOSS_KINDS=[
   {name:'VENOM WHEEL',col:'#9f3',pts:16,inner:0.8}];
 function bossKind(w){return (Math.max(1,Math.round(w/5))-1)%BOSS_KINDS.length;}
 function bossSizeName(w){const sc=bossScale(w);return sc<0.9?'MINI BOSS':sc<1.2?'BOSS':sc<1.8?'BIG BOSS':'HUGE BOSS';}
-function ebSpeed(){return Math.min(400,230+wave*9);}
+function ebSpeed(){return Math.min(400,230+wave*9)*DIFF().shot;}
 function shootE(e,ang,spd){
   ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,r:6});
 }
@@ -917,21 +933,21 @@ function update(dt){
     if(e.type==='drifter'){
       const ent=e.dir<0?e.x>W-90:e.x<90;
       e.x+=e.dir*(ent?150:70)*dt;e.y=e.by+Math.sin(e.t*2+e.ph)*60;
-      e.f-=dt;if(e.f<=0&&onScreen(e)){e.f=rnd(1.6,2.6)*Math.max(0.5,1-wave*0.02);shootE(e,aimAng(e),es);}
+      e.f-=dt*DIFF().fire;if(e.f<=0&&onScreen(e)){e.f=rnd(1.6,2.6)*Math.max(0.5,1-wave*0.02);shootE(e,aimAng(e),es);}
     }else if(e.type==='splitter'){ // slow wobbling green blob; splits into 2 minis when destroyed
       const ent=e.dir<0?e.x>W-110:e.x<110;
       e.x+=e.dir*(ent?120:38)*dt;e.y=e.by+Math.sin(e.t*1.6+e.ph)*70;
-      e.f-=dt;if(e.f<=0&&onScreen(e)){e.f=rnd(2.6,3.6)*Math.max(0.6,1-wave*0.02);const a=aimAng(e);shootE(e,a-0.12,es*0.8);shootE(e,a+0.12,es*0.8);}
+      e.f-=dt*DIFF().fire;if(e.f<=0&&onScreen(e)){e.f=rnd(2.6,3.6)*Math.max(0.6,1-wave*0.02);const a=aimAng(e);shootE(e,a-0.12,es*0.8);shootE(e,a+0.12,es*0.8);}
     }else if(e.type==='mini'){ // zips toward the player, curving
       const a=Math.atan2(player.y-e.y,player.x-e.x),sp=170+wave*6;e.vx+=(Math.cos(a)*sp-e.vx)*Math.min(1,2.2*dt);e.vy+=(Math.sin(a)*sp-e.vy)*Math.min(1,2.2*dt);
       e.x+=e.vx*dt;e.y+=e.vy*dt;e.life-=dt;if(e.life<=0){e.dead=true;boom(e.x,e.y,'#7f8',6,120);}
     }else if(e.type==='sprayer'){
       const ent=e.dir<0?e.x>W-120:e.x<120;
       e.x+=e.dir*(ent?140:45)*dt;e.y=e.by+Math.sin(e.t*1.3+e.ph)*90;
-      e.f-=dt;if(e.f<=0&&onScreen(e)){e.f=rnd(2.2,3.2)*Math.max(0.55,1-wave*0.02);const a=aimAng(e);for(let k=-1;k<=1;k++)shootE(e,a+k*0.28,es*0.9);}
+      e.f-=dt*DIFF().fire;if(e.f<=0&&onScreen(e)){e.f=rnd(2.2,3.2)*Math.max(0.55,1-wave*0.02);const a=aimAng(e);for(let k=-1;k<=1;k++)shootE(e,a+k*0.28,es*0.9);}
     }else if(e.type==='tank'){
       e.x-=(e.x>W-140?100:28)*dt;e.y+=Math.sin(e.t+e.ph)*20*dt;
-      e.f-=dt;if(e.f<=0&&e.x<W-30){e.f=rnd(2.4,3.4)*Math.max(0.6,1-wave*0.02);const n=10;for(let k=0;k<n;k++)shootE(e,e.t+k/n*6.283,es*0.7);}
+      e.f-=dt*DIFF().fire;if(e.f<=0&&e.x<W-30){e.f=rnd(2.4,3.4)*Math.max(0.6,1-wave*0.02);const n=10;for(let k=0;k<n;k++)shootE(e,e.t+k/n*6.283,es*0.7);}
     }else if(e.type==='diver'){
       if(e.state===0){e.x-=160*dt;if(e.x<W-120+Math.sin(e.ph)*60){e.state=1;e.t=0;}}
       else if(e.state===1){ // telegraph
@@ -941,7 +957,7 @@ function update(dt){
     }else if(e.type==='boss'){
       if(e.x>W-150)e.x-=80*dt;
       e.y=e.by+Math.sin(e.t*0.9)*Math.min(150,H/2-e.r-30);
-      e.f-=dt;
+      e.f-=dt*DIFF().fire;
       if(e.f<=0&&e.x<=W-150){
         const rate=Math.max(0.9,1.7-wave*0.03);
         // each boss kind cycles through its own set of attacks (6s each)
@@ -1190,7 +1206,7 @@ function gameOver(){
     if(rogue){if(score>crbest){crbest=score;newBest=true;}if(wave>crbestWave)crbestWave=wave;
       try{localStorage.setItem('sl_rogue_best_coop',crbest);localStorage.setItem('sl_rogue_wave_coop',crbestWave);}catch(e){}}
     else{if(score>cbest){cbest=score;newBest=true;}if(wave>cbestWave)cbestWave=wave;
-      try{localStorage.setItem('mm_best_coop',cbest);localStorage.setItem('mm_wave_coop',cbestWave);}catch(e){}}
+      try{localStorage.setItem(bestKey('mm_best_coop'),cbest);localStorage.setItem(bestKey('mm_wave_coop'),cbestWave);}catch(e){}}
   }else if(rogue){
     if(score>rbest){rbest=score;newBest=true;}
     if(wave>rbestWave)rbestWave=wave;
@@ -1198,7 +1214,7 @@ function gameOver(){
   }else{
     if(score>best){best=score;newBest=true;}
     if(wave>bestWave)bestWave=wave;
-    try{localStorage.setItem('mm_best',best);localStorage.setItem('mm_wave',bestWave);}catch(e){}
+    try{localStorage.setItem(bestKey('mm_best'),best);localStorage.setItem(bestKey('mm_wave'),bestWave);}catch(e){}
   }
   overNew=newBest;
 }
@@ -1803,7 +1819,7 @@ function drawTitle(){
   const bp=1+0.04*Math.sin(TD.t*4);
   ctx.save();ctx.translate(PLAYBTN.x+PLAYBTN.w/2,PLAYBTN.y+PLAYBTN.h/2);ctx.scale(bp,bp);ctx.translate(-(PLAYBTN.x+PLAYBTN.w/2),-(PLAYBTN.y+PLAYBTN.h/2));
   btn(PLAYBTN,'PLAY');ctx.restore();
-  btn(ROGUEBTN,'ROGUE (CARDS)',22,'#ffd24a');
+  btn(DIFFBTN,'◀ '+DIFF().name+' ▶',22,DIFF().col);
   btn(HELPBTN,'HOW TO PLAY',18);
   {const T=titleToggles();toggleBtn(T.coop,'👥 Co-pilot',coop);if(T.share)toggleBtn(T.share,'🎮 Share one controller',shareOne);}
   if(SHOW_AMIGO){noGlow();drawAmigo(790,318,TD.t,1.3);
@@ -1811,8 +1827,8 @@ function drawTitle(){
     ctx.fillText('AMIGO',790,318+Math.sin(TD.t*1.6)*6+72);}
   ctx.fillStyle='#9ab';ctx.font='14px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   if(touchy&&window.innerHeight>window.innerWidth){ctx.fillStyle='#ff6';ctx.fillText('Turn your tablet sideways for a bigger view',W/2,H-46);ctx.fillStyle='#9ab';}
-  if(coop)ctx.fillText('CO-OP BEST '+cbest+' | WAVE '+cbestWave+'     CO-OP ROGUE BEST '+crbest+' | WAVE '+crbestWave,W/2,H-14);   // the co-pilot is on: its own bests
-  else ctx.fillText('BEST '+best+' | WAVE '+bestWave+'     ROGUE BEST '+rbest+' | WAVE '+rbestWave,W/2,H-14);
+  if(coop)ctx.fillText(DIFF().name+' ('+DIFF().tip+')  |  CO-OP BEST '+cbest+'  WAVE '+cbestWave,W/2,H-14);   // the co-pilot is on: its own bests
+  else ctx.fillText(DIFF().name+' ('+DIFF().tip+')  |  BEST '+best+'  WAVE '+bestWave,W/2,H-14);
 }
 function drawHelp(touchy){
   ctx.fillStyle='rgba(8,12,30,.92)';ctx.strokeStyle='#8cf5';ctx.lineWidth=2;
@@ -1859,7 +1875,7 @@ function drawHelp(touchy){
   if(co){ctx.fillStyle=P2C;ctx.fillText('CO-PILOT: P2 fires by itself, has its own hearts, is back 5 s after a knock-out.',80,y);y+=paraH;
     ctx.fillText('MEDIC: P2 close to you + hold medic = a green beam slowly repairs your hull.',80,y);y+=paraH;ctx.fillStyle='#9ab';}
   else{ctx.fillText('Reflections and kills build your COMBO. Getting hit resets it. Every 5th wave: boss.',80,y);y+=paraH;}
-  ctx.fillText('ROGUE (CARDS): pick 1 of 3 cards. They last until your ship goes down.',80,y);y+=paraH;
+  ctx.fillText('DIFFICULTY: tap the button under PLAY for EASY, NORMAL or HARD. Each keeps its own best.',80,y);y+=paraH;
   // power-up legend with real icons
   ctx.fillStyle='#fff';ctx.font='bold 15px monospace';ctx.fillText('POWER-UPS',80,y);y+=co?27:30;
   const P=[['R','#fd4','Rapid fire'],['W','#4f8','Wide shot'],['H','#f55','Hull +1, repairs wingmates'],
@@ -1886,8 +1902,8 @@ function drawOver(){
   ctx.fillText('Score  '+score,W/2,200);
   ctx.fillText('Wave reached  '+wave+'     Best combo  '+bestCombo,W/2,238);
   ctx.fillStyle='#9ab';ctx.font='18px monospace';
-  if(copilot)ctx.fillText((rogue?'Co-op Rogue best ':'Co-op best ')+(rogue?crbest:cbest)+'   |   Best wave '+(rogue?crbestWave:cbestWave),W/2,276);
-  else ctx.fillText((rogue?'Rogue high score ':'High score ')+(rogue?rbest:best)+'   |   Best wave '+(rogue?rbestWave:bestWave),W/2,276);
+  if(copilot)ctx.fillText((rogue?'Co-op Rogue best ':DIFF().name+' co-op best ')+(rogue?crbest:cbest)+'   |   Best wave '+(rogue?crbestWave:cbestWave),W/2,276);
+  else ctx.fillText((rogue?'Rogue high score ':DIFF().name+' high score ')+(rogue?rbest:best)+'   |   Best wave '+(rogue?rbestWave:bestWave),W/2,276);
   ctx.fillStyle='#5cf';ctx.font='16px monospace';
   ctx.fillText('Wingmen recruited '+stats.recruited+'   |   lost '+stats.lost+(stats.topName?'   |   top pilot: '+RANKS[stats.topRank]+' '+stats.topName:''),W/2,306);
   if(overNew){ctx.fillStyle='#ff6';ctx.font='bold 26px monospace';ctx.fillText(copilot?'NEW CO-OP BEST!':'NEW HIGH SCORE!',W/2,336);}
@@ -1897,8 +1913,8 @@ function drawOver(){
 }
 
 /* ---------- loop ---------- */
-if(location.hash==='#test')window.__sl={pad,get padActive(){return padActive;},get padFocusI(){return padFocusI;},get showHelp(){return showHelp;},get manualFacing(){return manualFacing;},padItems,update,startGame,pickCard,dealHand,cardRect,wrapText,hurt,setPause,addDrone,CARDS,keys,PLAYBTN,ROGUEBTN,OVERBTN,MENUBTN,PAUSEBTN,CARD_COOL,ctx,
-  get state(){return state;},get paused(){return paused;},get player(){return player;},get hand(){return hand;},get rogue(){return rogue;},get wave(){return wave;},get score(){return score;},get time(){return time;},get enemies(){return enemies;},get bullets(){return bullets;},get ebullets(){return ebullets;},get pows(){return pows;},get novas(){return novas;},get countdown(){return countdown;},get scale(){return scale;},get offX(){return offX;},get offY(){return offY;},get best(){return best;},get rbest(){return rbest;},get overT(){return overT;},get waveClear(){return waveClear;},
+if(location.hash==='#test')window.__sl={pad,get padActive(){return padActive;},get padFocusI(){return padFocusI;},get showHelp(){return showHelp;},get manualFacing(){return manualFacing;},padItems,update,startGame,pickCard,dealHand,cardRect,wrapText,hurt,setPause,addDrone,CARDS,keys,PLAYBTN,DIFFBTN,OVERBTN,MENUBTN,PAUSEBTN,CARD_COOL,ctx,
+  get state(){return state;},get paused(){return paused;},get player(){return player;},get hand(){return hand;},get rogue(){return rogue;},get diffI(){return diffI;},DIFFS,DIFF,cycleDiff,ebSpeed,get wave(){return wave;},get score(){return score;},get time(){return time;},get enemies(){return enemies;},get bullets(){return bullets;},get ebullets(){return ebullets;},get pows(){return pows;},get novas(){return novas;},get countdown(){return countdown;},get scale(){return scale;},get offX(){return offX;},get offY(){return offY;},get best(){return best;},get rbest(){return rbest;},get overT(){return overT;},get waveClear(){return waveClear;},
   killAll(){for(const e of enemies)e.dead=true;enemies=[];queue=[];},setScore(n){score=n;},setPows(a){pows=a;},setEnemies(a){enemies=a;},setHandT(v){if(hand)hand.t=v;},setClearT(v){clearT=v;},setWave(v){wave=v;},setUlt(v){ult=v;},spawn,
   get copilot(){return copilot;},get coop(){return coop;},get shareOne(){return shareOne;},get share(){return share;},get combo(){return combo;},touches,setCoop,setShare,p2Missiles,titleToggles,coopBtns,
   get cbest(){return cbest;},get cbestWave(){return cbestWave;},get crbest(){return crbest;},get crbestWave(){return crbestWave;},get bestWave(){return bestWave;},get rbestWave(){return rbestWave;},
