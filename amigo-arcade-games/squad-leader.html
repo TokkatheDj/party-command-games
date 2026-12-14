@@ -198,21 +198,22 @@ function padRead(){
    One shared controller: P1 = left stick, LT shield, LB hold rear, D-pad left laser, D-pad up flip;
    P2 = right stick, X shield, A / RB / RT missiles. Once a second controller is pressed it takes P2 and sharing steps aside. */
 let coop=false;try{coop=localStorage.getItem('sl_copilot')==='on';}catch(e){}
-let shareOne=false;try{shareOne=localStorage.getItem('sl_share1')==='on';}catch(e){}
+let shareOne=true;try{shareOne=localStorage.getItem('sl_share2')!=='off';}catch(e){}   // 13 Dec: ON by default (one controller + co-pilot: the right stick flies P2 straight away)
 let copilot=null;
 const share={on:false,mx:0,my:0,sh:false,hold:[],rs:false,at:-99};let padCount=0;const pad2Seen=new Set();let pad2Prev=[];
 function padNote(list){
   padCount=list.length;
-  for(const q of list)if(padIdx>=0&&q.index!==padIdx&&(q.buttons.some(b=>b&&b.pressed)||(q.axes||[]).some(a=>Math.abs(a)>0.5)))pad2Seen.add(q.index);
+  const p1=list.find(q=>q.index===padIdx),sig=q=>q.buttons.map(b=>b&&b.pressed?1:0).join('')+'|'+(q.axes||[]).map(a=>Math.round(a*4)).join(',');   // an iPad can list ONE controller twice: a copy that mirrors pad 1 is not a second player
+  for(const q of list)if(padIdx>=0&&q.index!==padIdx&&(q.buttons.some(b=>b&&b.pressed)||(q.axes||[]).some(a=>Math.abs(a)>0.5))&&!(p1&&sig(q)===sig(p1)))pad2Seen.add(q.index);
   for(const i of [...pad2Seen])if(i===padIdx||!list.some(q=>q.index===i))pad2Seen.delete(i);
 }
 function shareWanted(){return shareOne&&!!copilot&&state==='play'&&padIdx>=0&&!pad2Seen.size;}
 function shareZero(on,cur){share.on=on;share.mx=share.my=0;share.sh=false;share.hold=cur?cur.slice():[];}
 function setCoop(on){coop=!!on;try{localStorage.setItem('sl_copilot',coop?'on':'off');}catch(e){}}
-function setShare(on){shareOne=!!on;try{localStorage.setItem('sl_share1',shareOne?'on':'off');}catch(e){}}
+function setShare(on){shareOne=!!on;try{localStorage.setItem('sl_share2',shareOne?'on':'off');}catch(e){}}
 function pad2Read(){   // any controller that isn't player 1's
   if(!navigator.getGamepads||padIdx<0)return null;
-  let list=[];try{list=[...navigator.getGamepads()].filter(q=>q&&q.connected&&q.buttons&&q.buttons.length&&q.index!==padIdx);}catch(e){return null;}
+  let list=[];try{list=[...navigator.getGamepads()].filter(q=>q&&q.connected&&q.buttons&&q.buttons.length&&q.index!==padIdx&&pad2Seen.has(q.index));}catch(e){return null;}   // only a controller that has really been used as a second one (not a mirror copy of pad 1)
   return padByPos(list.find(q=>q.buttons.some(b=>b.pressed)||(q.axes||[]).some(a=>Math.abs(a)>0.5))||list[0]||null);
 }
 const p2pad={mx:0,my:0,sh:false};
