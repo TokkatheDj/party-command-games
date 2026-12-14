@@ -1,4 +1,4 @@
-<!-- CONCEPT: Space Shooter - SQUAD LEADER: side-scroll shooter where a timed mirror shield reflects enemy bullets straight back as super-bolts; Wingmate ships, Nova blasts, Star Shield and an ultimate laser; flip to fire backwards; works with a game controller; Rogue (Cards) mode: pick 1 of 3 rarity cards that last the whole run | Controls: WASD/Arrows move, Space/Left-click hold to fire, C/Ctrl/Middle-click hold to flip & fire backwards, Shift/X/Right-click for Mirror Shield (tap just before impact to reflect, hold to absorb; covers front and rear), E = Ultimate Laser when charged. Touch: left half = drag to move (auto-fire), bottom-right row: REAR (tap to flip facing) + SHIELD (tap/hold), LASER button above SHIELD when charged. Co-pilot (title toggle, OFF by default, saved): a second player flies a green P2 ship that aims and fires by itself, with its own Mirror Shield and a homing missile barrage; P2 = arrow keys + / shield + . missiles, a 2nd controller, or the right half of a touch screen (P1's buttons move bottom-left); opt-in Share one controller: P1 left stick/LT shield/LB rear/D-pad left laser, P2 right stick/X shield/A missiles. P2 knocked out comes back after 5 sec; only P1's hull ends the game -->
+<!-- CONCEPT: Space Shooter - SQUAD LEADER: side-scroll shooter where a timed mirror shield reflects enemy bullets straight back as super-bolts; Wingmate ships, Nova blasts, Star Shield and an ultimate laser; flip to fire backwards; works with a game controller; Rogue (Cards) mode: pick 1 of 3 rarity cards that last the whole run | Controls: WASD/Arrows move, Space/Left-click hold to fire, C/Ctrl/Middle-click hold to flip & fire backwards, Shift/X/Right-click for Mirror Shield (tap just before impact to reflect, hold to absorb; covers front and rear), E = Ultimate Laser when charged. Touch: left half = drag to move (auto-fire), bottom-right row: REAR (tap to flip facing) + SHIELD (tap/hold), LASER button above SHIELD when charged. Co-pilot (title toggle, OFF by default, saved): a second player flies a green P2 ship that aims and fires by itself, with its own Mirror Shield and a homing missile barrage; P2 = arrow keys + / shield + . missiles, a 2nd controller, or the right half of a touch screen (P1's buttons move bottom-left); Share one controller (ON by default): P1 left stick/LT shield/LB rear/D-pad left laser, P2 right stick/X shield/A missiles. P2 MEDIC beam: hold it close to P1 to slowly repair P1's hull from P2's own beam charge (comma key, B on a controller, MEDIC button on the right edge). P2 knocked out comes back after 5 sec; only P1's hull ends the game; co-op runs keep their own high scores -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -196,11 +196,12 @@ function padRead(){
    auto-aimed guns, its own Mirror Shield and a homing missile barrage. P2 flies with: a second controller, the right half
    of a touch screen, the arrow keys (/ shield, . missiles), or (opt-in) the right half of ONE shared controller.
    One shared controller: P1 = left stick, LT shield, LB hold rear, D-pad left laser, D-pad up flip;
-   P2 = right stick, X shield, A / RB / RT missiles. Once a second controller is pressed it takes P2 and sharing steps aside. */
+   P2 = right stick, X shield, A / RB / RT missiles. Once a second controller is pressed it takes P2 and sharing steps aside.
+   13 Dec round 2: P2's MEDIC beam (B on pad 2 or on the shared pad, comma on the keyboard, MEDIC on the touch screen). */
 let coop=false;try{coop=localStorage.getItem('sl_copilot')==='on';}catch(e){}
 let shareOne=true;try{shareOne=localStorage.getItem('sl_share2')!=='off';}catch(e){}   // 13 Dec: ON by default (one controller + co-pilot: the right stick flies P2 straight away)
 let copilot=null;
-const share={on:false,mx:0,my:0,sh:false,hold:[],rs:false,at:-99};let padCount=0;const pad2Seen=new Set();let pad2Prev=[];
+const share={on:false,mx:0,my:0,sh:false,med:false,hold:[],rs:false,at:-99};let padCount=0;const pad2Seen=new Set();let pad2Prev=[];
 function padNote(list){
   padCount=list.length;
   const p1=list.find(q=>q.index===padIdx),sig=q=>q.buttons.map(b=>b&&b.pressed?1:0).join('')+'|'+(q.axes||[]).map(a=>Math.round(a*4)).join(',');   // an iPad can list ONE controller twice: a copy that mirrors pad 1 is not a second player
@@ -208,7 +209,7 @@ function padNote(list){
   for(const i of [...pad2Seen])if(i===padIdx||!list.some(q=>q.index===i))pad2Seen.delete(i);
 }
 function shareWanted(){return shareOne&&!!copilot&&state==='play'&&padIdx>=0&&!pad2Seen.size;}
-function shareZero(on,cur){share.on=on;share.mx=share.my=0;share.sh=false;share.hold=cur?cur.slice():[];}
+function shareZero(on,cur){share.on=on;share.mx=share.my=0;share.sh=false;share.med=false;share.hold=cur?cur.slice():[];}
 function setCoop(on){coop=!!on;try{localStorage.setItem('sl_copilot',coop?'on':'off');}catch(e){}}
 function setShare(on){shareOne=!!on;try{localStorage.setItem('sl_share2',shareOne?'on':'off');}catch(e){}}
 function pad2Read(){   // any controller that isn't player 1's
@@ -216,14 +217,14 @@ function pad2Read(){   // any controller that isn't player 1's
   let list=[];try{list=[...navigator.getGamepads()].filter(q=>q&&q.connected&&q.buttons&&q.buttons.length&&q.index!==padIdx&&pad2Seen.has(q.index));}catch(e){return null;}   // only a controller that has really been used as a second one (not a mirror copy of pad 1)
   return padByPos(list.find(q=>q.buttons.some(b=>b.pressed)||(q.axes||[]).some(a=>Math.abs(a)>0.5))||list[0]||null);
 }
-const p2pad={mx:0,my:0,sh:false};
+const p2pad={mx:0,my:0,sh:false,med:false};
 function pad2Tick(){
-  p2pad.mx=p2pad.my=0;p2pad.sh=false;
+  p2pad.mx=p2pad.my=0;p2pad.sh=false;p2pad.med=false;
   const g=copilot&&state==='play'?pad2Read():null;if(!g){pad2Prev=[];return;}
   const prev=pad2Prev,cur=g.buttons.map(b=>!!b&&(b.pressed||b.value>0.3)),edge=i=>cur[i]&&!prev[i];pad2Prev=cur;
   if(paused||hand){if(edge(9)&&paused&&!hand)setPause(false);return;}
   const a=g.axes||[],L2=padDead(a[0]||0,a[1]||0);
-  p2pad.mx=L2[0]+(cur[15]?1:0)-(cur[14]?1:0);p2pad.my=L2[1]+(cur[13]?1:0)-(cur[12]?1:0);p2pad.sh=!!(cur[2]||cur[6]);
+  p2pad.mx=L2[0]+(cur[15]?1:0)-(cur[14]?1:0);p2pad.my=L2[1]+(cur[13]?1:0)-(cur[12]?1:0);p2pad.sh=!!(cur[2]||cur[6]);p2pad.med=!!cur[1];   // B (right face button): hold for the MEDIC beam
   if(edge(0)||edge(5)||edge(7))p2Missiles();
   else if(edge(9))setPause(true);
 }
@@ -255,7 +256,7 @@ function padNav(items,dir){
   items.forEach((it,i)=>{if(i===padFocusI)return;const dx=it.r.x+it.r.w/2-cx,dy=it.r.y+it.r.h/2-cy,along=(H?dx:dy)*s,cross=Math.abs(H?dy:dx);if(along<=4)return;const sc=along+cross*2.2;if(sc<bs){bs=sc;best=i;}});
   if(best>=0){padFocusI=best;if(AC)SFX.deflect();}
 }
-function padDrop(){share.mx=share.my=0;share.sh=false;padActive=false;pad.on=false;pad.mx=pad.my=0;pad.shield=pad.rear=false;}
+function padDrop(){share.mx=share.my=0;share.sh=false;share.med=false;padActive=false;pad.on=false;pad.mx=pad.my=0;pad.shield=pad.rear=false;}
 function padTick(dt){
   const g=padRead();padGot=g;
   if(!g){padDrop();return;}
@@ -280,7 +281,7 @@ function padTick(dt){
     for(let i=0;i<cur.length;i++)if(!cur[i])share.hold[i]=false;
     const Bs=i=>B(i)&&!share.hold[i];   // a button already held when sharing started counts once it is let go
     pad.mx=L[0];pad.my=L[1];pad.shield=Bs(6);pad.rear=Bs(4);
-    share.mx=Rs[0];share.my=Rs[1];share.sh=Bs(2);
+    share.mx=Rs[0];share.my=Rs[1];share.sh=Bs(2);share.med=Bs(1);   // B: P2's MEDIC beam (hold)
     if(edge(0)||edge(5)||edge(7))p2Missiles();
     if(edge(14))fireLaser();   // D-pad left: P1's laser, since A is P2's now
     else if(edge(12)){manualFacing=-manualFacing;vib(15);if(player)pops.push({x:player.x,y:player.y-34,t:0.7,txt:manualFacing<0?'<< FACING REAR':'FACING FORWARD >>',col:'#fc8'});}
@@ -333,7 +334,7 @@ function toLogical(e){return {x:(e.clientX-offX)/scale,y:(e.clientY-offY)/scale}
 window.addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(e.code))e.preventDefault();
-  if(copilot&&(e.code==='Slash'||e.code==='Period'))e.preventDefault();   // P2's shield and missiles (Slash would open quick find in some browsers)
+  if(copilot&&(e.code==='Slash'||e.code==='Period'||e.code==='Comma'))e.preventDefault();   // P2's shield, missiles and medic beam (Slash would open quick find in some browsers)
   initAudio();
   if(!e.repeat){
     if(state==='title'&&!showHelp&&e.code==='Digit2')setCoop(!coop);   // 2 = co-pilot on/off
@@ -361,7 +362,7 @@ const BTN_REAR={x:W/2+12,y:ROW_Y,w:W/4-18,h:H-ROW_Y-34};
 const BTN_SHLD={x:W*3/4+6,y:ROW_Y,w:W/4-18,h:H-ROW_Y-34};
 const BTN_LASER={x:W*3/4+6,y:ROW_Y-92,w:W/4-18,h:78};
 // co-pilot on a touch screen: your buttons move to the bottom left, P2's sit on the right edge
-function coopBtns(){const y=H-150;return {shld:{x:14,y,w:118,h:116},rear:{x:142,y,w:104,h:116},laser:{x:14,y:y-82,w:118,h:70},p2sh:{x:W-144,y:174,w:130,h:96},p2miss:{x:W-144,y:282,w:130,h:96}};}
+function coopBtns(){const y=H-150;return {shld:{x:14,y,w:118,h:116},rear:{x:142,y,w:104,h:116},laser:{x:14,y:y-82,w:118,h:70},p2sh:{x:W-144,y:174,w:130,h:96},p2miss:{x:W-144,y:282,w:130,h:96},p2med:{x:W-144,y:390,w:130,h:96}};}
 // the title's two switches: Co-pilot, and (with the co-pilot on and a controller around) Share one controller
 function titleToggles(){const sh=coop&&(shareOne||padCount>0||padActive);
   return sh?{coop:{x:W/2-255,y:398,w:250,h:40},share:{x:W/2+5,y:398,w:250,h:40}}:{coop:{x:W/2-125,y:398,w:250,h:40},share:null};}
@@ -437,6 +438,7 @@ function touchCoop(e,p){
   }else{
     if(inRect(B.p2sh,p))touches[e.pointerId]={role:'p2shield',sx:p.x,sy:p.y,x:p.x,y:p.y};
     else if(inRect(B.p2miss,p)){touches[e.pointerId]={role:'p2miss',sx:p.x,sy:p.y,x:p.x,y:p.y};p2Missiles();}
+    else if(inRect(B.p2med,p))touches[e.pointerId]={role:'p2med',sx:p.x,sy:p.y,x:p.x,y:p.y};   // hold: P2's MEDIC beam
     else if(!Object.values(touches).some(t=>t.role==='p2move'))touches[e.pointerId]={role:'p2move',sx:p.x,sy:p.y,x:p.x,y:p.y};   // one thumb flies P2; a second finger there does nothing
   }
 }
@@ -456,6 +458,10 @@ let player,bullets,ebullets,enemies,parts,pops,pows,stars,queue,wave,score,combo
 let best=0,bestWave=0;
 let rbest=0,rbestWave=0;
 try{best=+localStorage.getItem('mm_best')||0;bestWave=+localStorage.getItem('mm_wave')||0;rbest=+localStorage.getItem('sl_rogue_best')||0;rbestWave=+localStorage.getItem('sl_rogue_wave')||0;}catch(e){}
+// 13 Dec round 2: co-op runs keep their OWN bests, so a team score never replaces a solo one (the solo keys above are never written by a co-op run)
+let cbest=0,cbestWave=0,crbest=0,crbestWave=0;
+try{cbest=+localStorage.getItem('mm_best_coop')||0;cbestWave=+localStorage.getItem('mm_wave_coop')||0;crbest=+localStorage.getItem('sl_rogue_best_coop')||0;crbestWave=+localStorage.getItem('sl_rogue_wave_coop')||0;}catch(e){}
+function shownBests(co){return co?(rogue?['CO-OP ROGUE BEST',crbest,crbestWave]:['CO-OP BEST',cbest,cbestWave]):(rogue?['ROGUE BEST',rbest,rbestWave]:['BEST',best,bestWave]);}
 stars=[];for(let i=0;i<90;i++)stars.push({x:Math.random()*W,y:Math.random()*H,z:0.2+Math.random()*0.8});
 
 /* ---------- Rogue (Cards): pick 1 of 3. Everything lasts until the ship goes down. All of these are neutral in Classic. ---------- */
@@ -586,9 +592,16 @@ function fireLaser(){
 }
 /* ---------- co-pilot (P2) ---------- */
 const P2C='#b6ff3a',P2_SPD=340,P2_EN=100,P2_SR=38,P2_PARRY=0.32,P2_DOWN=5,P2_BARRAGE=8;   // P2 gets a kinder parry window than P1
+/* P2's MEDIC beam (13 Dec round 2, after Frontier's repair beam): P2 holds the beam button within P2_MED_R of you and a green
+   beam repairs your hull, P2_MED_HEAL hull a second, paid from P2's own beam charge (P2_MED_DRAIN a second while it repairs).
+   The charge only refills when the beam is not repairing (P2_MED_FILL a second); run it dry and it is locked until it is full
+   again. So one full charge = 4 s of beam = 1 hull, then 20 s to refill: at most about 1 hull every 24 s, 2.5 a minute,
+   however it is used. Your ship can lose a hull every 1.4 s, so the beam helps but can't keep you alive by itself.
+   While the beam repairs, P2 stops shooting. Hull is still whole numbers: the beam fills a repair meter, +1 hull when it is full. */
+const P2_MED_R=110,P2_MED_HEAL=0.25,P2_MED_DRAIN=25,P2_MED_FILL=5,P2_MED_MAX=100;
 function p2Max(){return Math.min(8,4+Math.floor(wave/5));}   // P2's hearts: 4, one more every 5 waves, up to 8
 function p2Home(){const p=player;return {x:Math.max(30,p.x-10),y:p.y+(p.y<H/2?70:-70)};}   // P2's place beside you
-function copilotMake(){const m=p2Max(),o=p2Home();return {x:o.x,y:o.y,ang:0,sh:m,max:m,inv:1.5,down:0,fire:0.3,idle:0,en:P2_EN,shOn:false,shT:0,shCd:0,shBroken:0,shPar:false,mb:100,kills:0,parries:0,downs:0};}
+function copilotMake(){const m=p2Max(),o=p2Home();return {x:o.x,y:o.y,ang:0,sh:m,max:m,inv:1.5,down:0,fire:0.3,idle:0,en:P2_EN,shOn:false,shT:0,shCd:0,shBroken:0,shPar:false,mb:100,kills:0,parries:0,downs:0,med:P2_MED_MAX,medLock:false,medWant:false,beam:false,fix:0,fixed:0,plusT:0,plusN:0,farT:0};}
 function p2Missiles(){   // P2's special: a fan of homing missiles, once the charge is full
   const c=copilot;if(!c||c.down||c.mb<100||state!=='play'||paused||hand)return false;
   c.mb=0;SFX.missile();shake=Math.max(shake,5);
@@ -636,7 +649,9 @@ function copilotTick(c,dt){
       pops.push({x:c.x,y:c.y-30,t:1.4,txt:'P2 IS BACK!',col:P2C});SFX.drone();}
     return;
   }
-  let mx=0,my=0,wantSh=!!keys.Slash;
+  let mx=0,my=0,wantSh=!!keys.Slash,wantMed=!!keys.Comma||p2pad.med||(share.on&&share.med);
+  for(const id in touches)if(touches[id].role==='p2med')wantMed=true;
+  c.medWant=wantMed;if(wantMed)c.idle=0;   // holding the beam counts as flying P2: it doesn't drift back to its place
   if(keys.ArrowLeft)mx-=1;if(keys.ArrowRight)mx+=1;if(keys.ArrowUp)my-=1;if(keys.ArrowDown)my+=1;
   mx+=p2pad.mx;my+=p2pad.my;if(p2pad.sh)wantSh=true;   // a second controller
   if(share.on){mx+=share.mx;my+=share.my;if(share.sh)wantSh=true;}   // one shared controller: its right stick and X are P2's
@@ -655,13 +670,28 @@ function copilotTick(c,dt){
     if(!wantSh||c.en<=0){c.shOn=false;c.shCd=c.shPar?0.08:0.45;
       if(c.en<=0){c.en=0;c.shBroken=1.8;pops.push({x:c.x,y:c.y-34,t:0.9,txt:'P2 SHIELD DOWN',col:'#f88'});}}}
   else c.en=Math.min(P2_EN,c.en+(c.shBroken>0?9:20)*dt);
+  copilotMedic(c,dt,wantMed);
   const was=c.mb;c.mb=Math.min(100,c.mb+3*dt);   // a slow trickle, so the youngest player still gets one; reflects add more
   if(was<100&&c.mb>=100){SFX.ultReady();pops.push({x:c.x,y:c.y-44,t:1.4,txt:'P2 MISSILES READY!',col:P2C});}
   // P2 aims and fires by itself at the nearest enemy
   let bt=null,bb=520;for(const e of enemies){if(e.dead)continue;const d=Math.hypot(e.x-c.x,e.y-c.y);if(d<bb){bb=d;bt=e;}}
   const want=bt?Math.atan2(bt.y-c.y,bt.x-c.x):0;
   let da=want-c.ang;while(da>Math.PI)da-=6.283;while(da<-Math.PI)da+=6.283;c.ang+=da*Math.min(1,14*dt);
-  if(bt&&c.fire<=0&&!c.shOn){c.fire=0.2;const a=c.ang;bullets.push({x:c.x+Math.cos(a)*18,y:c.y+Math.sin(a)*18,vx:Math.cos(a)*900,vy:Math.sin(a)*900,dmg:1,r:4,ref:false,p2:true});}
+  if(bt&&c.fire<=0&&!c.shOn&&!c.beam){c.fire=0.2;const a=c.ang;bullets.push({x:c.x+Math.cos(a)*18,y:c.y+Math.sin(a)*18,vx:Math.cos(a)*900,vy:Math.sin(a)*900,dmg:1,r:4,ref:false,p2:true});}
+}
+function copilotMedic(c,dt,want){   // P2's MEDIC beam: hold it near P1 to repair P1's hull (numbers above P2_MED_R)
+  const p=player,d=Math.hypot(p.x-c.x,p.y-c.y);c.beam=false;
+  if(c.medLock&&c.med>=P2_MED_MAX)c.medLock=false;
+  if(want&&!c.medLock&&c.med>0&&p.hp>0&&p.hp<p.maxhp&&d<=P2_MED_R){
+    c.beam=true;c.med=Math.max(0,c.med-P2_MED_DRAIN*dt);c.fix+=P2_MED_HEAL*dt;
+    if(c.fix>=1){c.fix-=1;p.hp=Math.min(p.maxhp,p.hp+1);c.fixed++;SFX.power();boom(p.x,p.y,P2C,10,160);
+      pops.push({x:p.x,y:p.y-54,t:1.3,txt:'+1 HULL  P2 MEDIC!',col:P2C});}
+    c.plusT-=dt;if(c.plusT<=0){c.plusT=0.25;c.plusN++;pops.push({x:p.x+((c.plusN%3)-1)*16,y:p.y-14,t:0.7,txt:'+',col:P2C});}   // the green "+" pops
+    if(c.med<=0){c.medLock=true;pops.push({x:c.x,y:c.y-46,t:1.2,txt:'P2 BEAM EMPTY',col:'#f88'});}
+  }
+  if(!c.beam)c.med=Math.min(P2_MED_MAX,c.med+P2_MED_FILL*dt);
+  if(p.hp>=p.maxhp)c.fix=0;
+  c.farT=want&&!c.beam&&!c.medLock&&p.hp<p.maxhp&&d>P2_MED_R?c.farT+dt:0;   // held too far away: the draw shows how close to fly
 }
 function parryWin(){return (touchMode?PARRY_WIN_TOUCH:PARRY_WIN)+(player?player.m.parry:0);} // touch gets a slightly kinder window (screen latency)
 // slots 0-1: side wingmates (fire forward); slots 2-3: tail gunners (fire backwards)
@@ -1156,7 +1186,12 @@ function gameOver(){
   state='over';overT=0;SFX.over();
   boom(player.x,player.y,'#fff',60,400);
   let newBest=false;
-  if(rogue){
+  if(copilot){   // a co-op run: only the co-op keys
+    if(rogue){if(score>crbest){crbest=score;newBest=true;}if(wave>crbestWave)crbestWave=wave;
+      try{localStorage.setItem('sl_rogue_best_coop',crbest);localStorage.setItem('sl_rogue_wave_coop',crbestWave);}catch(e){}}
+    else{if(score>cbest){cbest=score;newBest=true;}if(wave>cbestWave)cbestWave=wave;
+      try{localStorage.setItem('mm_best_coop',cbest);localStorage.setItem('mm_wave_coop',cbestWave);}catch(e){}}
+  }else if(rogue){
     if(score>rbest){rbest=score;newBest=true;}
     if(wave>rbestWave)rbestWave=wave;
     try{localStorage.setItem('sl_rogue_best',rbest);localStorage.setItem('sl_rogue_wave',rbestWave);}catch(e){}
@@ -1225,6 +1260,16 @@ function drawCopilot(c){   // P2: a big green ship that turns to aim, with "P2" 
   const p=player;
   if(state==='play'||p.hp>0){ctx.fillStyle='#4df';ctx.font='bold 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('P1',p.x,p.y-30);}
   if(c.down)return;
+  if(c.beam){   // the MEDIC beam: a thick glowing green line from P2 to your ship, with a big "+" on you
+    const pu=0.75+0.25*Math.sin(time*16);ctx.save();glow(P2C,18);ctx.strokeStyle='rgba(182,255,58,'+(0.35*pu)+')';ctx.lineWidth=12;
+    ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(p.x,p.y);ctx.stroke();
+    ctx.strokeStyle='#e9ffc8';ctx.lineWidth=3;ctx.setLineDash([10,6]);ctx.lineDashOffset=-time*80;ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(p.x,p.y);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle=P2C;ctx.lineWidth=3;ctx.globalAlpha=pu;ctx.beginPath();ctx.arc(p.x,p.y,30,0,6.283);ctx.stroke();ctx.globalAlpha=1;
+    ctx.fillStyle=P2C;ctx.fillRect(p.x-3,p.y-48,6,18);ctx.fillRect(p.x-9,p.y-42,18,6);ctx.restore();noGlow();}
+  else if(c.farT>0){   // holding the beam too far away: a dashed ring shows how close P2 must fly
+    ctx.save();ctx.strokeStyle='rgba(182,255,58,'+(0.35+0.25*Math.sin(time*10))+')';ctx.lineWidth=2;ctx.setLineDash([8,8]);
+    ctx.beginPath();ctx.arc(p.x,p.y,P2_MED_R,0,6.283);ctx.stroke();ctx.restore();
+    ctx.fillStyle=P2C;ctx.font='bold 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('FLY CLOSER',c.x,c.y+40);}
   ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.ang);ctx.scale(1.5,1.5);
   if(c.inv>0&&Math.floor(time*30)%2===0)ctx.globalAlpha=0.5;
   glow(P2C,12);ctx.fillStyle='#1f3a0c';ctx.strokeStyle=P2C;ctx.lineWidth=2;
@@ -1243,8 +1288,9 @@ function drawP2Card(){   // big and clear for a TV: P2's hearts, shield and miss
   const pw=Math.min(18,Math.floor(150/c.max)-3);
   for(let i=0;i<c.max;i++){ctx.fillStyle=i<c.sh?P2C:'#243a12';ctx.fillRect(x+56+i*(pw+3),y+13,pw,14);}
   if(c.down){ctx.fillStyle=Math.floor(time*4)%2?'#fff':'#f88';ctx.font='bold 18px monospace';ctx.fillText('DOWN - BACK IN '+Math.ceil(c.down),x+10,y+50);}
-  else{bar(x+10,y+42,96,14,c.en/P2_EN,c.shBroken>0?'#a55':'#8c4','SHIELD');
-    bar(x+112,y+42,98,14,c.mb/100,c.mb>=100?(Math.floor(time*6)%2?'#6fa81c':P2C):'#5a8a1e',c.mb>=100?'MISSILES!':'MISSILES');}
+  else{bar(x+10,y+42,62,14,c.en/P2_EN,c.shBroken>0?'#a55':'#8c4','SHIELD');
+    bar(x+76,y+42,62,14,c.med/P2_MED_MAX,c.medLock?'#6a5a2a':c.beam?(Math.floor(time*8)%2?'#6fa81c':'#8fd13a'):'#3fae6a',c.medLock?'EMPTY':'MEDIC');   // the MEDIC beam's own charge
+    bar(x+142,y+42,68,14,c.mb/100,c.mb>=100?(Math.floor(time*6)%2?'#6fa81c':P2C):'#5a8a1e',c.mb>=100?'MISSILES!':'MISSILES');}
   ctx.restore();
 }
 function padBtnC(r,fill,stroke,big,small,on){
@@ -1264,6 +1310,7 @@ function drawTouchCoop(){   // one touch screen, two players: the left half is y
    if(ready||firing)padBtnC(B.laser,'rgba(140,255,255,'+(0.18+0.12*Math.sin(time*8))+')','rgba(170,255,255,.95)',firing?'FIRING':'LASER',firing?'':'tap!',firing);}
   const low=c.down>0||c.en<9||c.shBroken>0;
   padBtnC(B.p2sh,c.shOn?'rgba(182,255,58,.3)':'rgba(182,255,58,.08)',low?'rgba(182,255,58,.4)':'rgba(182,255,58,.95)','SHIELD',c.down?'P2 is down':'P2 hold',held.p2shield);
+  padBtnC(B.p2med,c.beam?'rgba(182,255,58,.32)':'rgba(182,255,58,.08)',c.down||c.medLock?'rgba(182,255,58,.4)':'rgba(182,255,58,.95)','MEDIC',c.down?'P2 is down':c.medLock?'P2 empty':c.beam?'repairing!':'P2 hold',held.p2med);
   padBtnC(B.p2miss,c.mb>=100?'rgba(182,255,58,'+(0.18+0.12*Math.sin(time*8))+')':'rgba(182,255,58,.06)',c.mb>=100&&!c.down?'rgba(220,255,160,.95)':'rgba(182,255,58,.45)','MISSILES',c.mb>=100?'P2 tap!':'P2 '+Math.floor(c.mb)+'%',held.p2miss);
   ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.textBaseline='bottom';
   ctx.fillStyle='#4df';ctx.fillText('< YOU: drag here to fly BLUE',W/4+60,H-8);
@@ -1470,7 +1517,9 @@ function drawHUD(){
   const p=player;
   ctx.textBaseline='top';ctx.textAlign='left';ctx.fillStyle='#fff';ctx.font='bold 20px monospace';
   ctx.fillText('SCORE '+score,16,12);
-  ctx.font='13px monospace';ctx.fillStyle='#9ab';ctx.fillText('BEST '+(rogue?rbest:best)+'   BEST WAVE '+(rogue?rbestWave:bestWave),16,38);
+  ctx.font='13px monospace';ctx.fillStyle='#9ab';
+  if(copilot){const b=shownBests(true);ctx.fillText(b[0]+' '+b[1]+'   BEST WAVE '+b[2],16,38);}   // a co-op run shows the co-op best
+  else ctx.fillText('BEST '+(rogue?rbest:best)+'   BEST WAVE '+(rogue?rbestWave:bestWave),16,38);
   ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 18px monospace';ctx.fillText('WAVE '+wave,W/2,12);
   ctx.textAlign='right';ctx.fillStyle=mult()>1?'#8ff':'#9ab';ctx.font='bold 20px monospace';
   ctx.fillText('x'+mult()+' COMBO '+combo,W-16,12);
@@ -1483,7 +1532,8 @@ function drawHUD(){
     else{ctx.beginPath();ctx.moveTo(mx0+17,my0-6);ctx.lineTo(mx0+27,my0+6);ctx.moveTo(mx0+27,my0-6);ctx.lineTo(mx0+17,my0+6);ctx.stroke();}
   }
   // hull pips
-  {const sh=p.hp===1&&state==='play'?rnd(-1.5,1.5):0;for(let i=0;i<p.maxhp;i++){ctx.fillStyle=i<p.hp?(p.hp===1?(Math.floor(time*6)%2?'#f22':'#f88'):'#f66'):'#400';ctx.fillRect(16+i*24+sh,62+sh,20,10);}}
+  {const sh=p.hp===1&&state==='play'?rnd(-1.5,1.5):0;for(let i=0;i<p.maxhp;i++){ctx.fillStyle=i<p.hp?(p.hp===1?(Math.floor(time*6)%2?'#f22':'#f88'):'#f66'):'#400';ctx.fillRect(16+i*24+sh,62+sh,20,10);}
+   if(copilot&&copilot.fix>0&&p.hp<p.maxhp){ctx.fillStyle=P2C;ctx.fillRect(16+p.hp*24+sh,62+sh,20*Math.min(1,copilot.fix),10);}}   // P2's MEDIC beam filling the next hull pip
   bar(16,78,150,12,p.energy/100,p.sh.broken>0?'#a55':'#58f','SHIELD');
   let y=96;
   if(p.rapid>0){bar(16,y,150,10,p.rapid/9,'#fd4','RAPID');y+=14;}
@@ -1506,7 +1556,7 @@ function drawHUD(){
    if(p.laser>0){ctx.fillStyle='#fff';ctx.fillRect(bx,by,bw*Math.min(1,p.laser/LASER_TIME),9);}
    ctx.strokeStyle='#fff5';ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,9);
    ctx.textAlign='center';ctx.textBaseline='top';ctx.font=ready?'bold 12px monospace':'11px monospace';ctx.fillStyle=ready?'#aff':'#6aa';
-   ctx.fillText(ready?(padActive?(share.on?'LASER READY - D-pad LEFT':'LASER READY - press X'):touchMode?'LASER READY - tap LASER':'LASER READY - press E'):'LASER CHARGE',W/2,70);}
+   ctx.fillText(ready?(padActive?(share.on?'LASER READY - D-pad LEFT':'LASER READY - press A'):touchMode?'LASER READY - tap LASER':'LASER READY - press E'):'LASER CHARGE',W/2,70);}
   if(p.dir<0){ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#fc8';ctx.font='bold 13px monospace';ctx.fillText('<< REAR FIRE',W/2,36);}
   if(rogue&&state==='play')drawDeck(W/2,98,20);
   if(bannerT>0){
@@ -1546,13 +1596,13 @@ function drawHUD(){
   }else if(copilot&&state!=='play'){   // co-pilot hints are two lines: the game-over screen keeps its own line instead
   }else if(padActive&&share.on){
     ctx.fillStyle='#4df';ctx.fillText('YOU: L-STICK fly | LT shield | LB hold rear | D-pad LEFT laser | D-pad UP flip',W/2,H-24);
-    ctx.fillStyle=P2C;ctx.fillText('P2: R-STICK fly | X shield | A, RB or RT missiles',W/2,H-6);
+    ctx.fillStyle=P2C;ctx.fillText('P2: R-STICK fly | X shield | A, RB or RT missiles | hold B medic beam',W/2,H-6);
   }else if(padActive&&copilot){
     ctx.fillText('L-STICK fly | X or LT shield | Y flip | LB hold rear | A laser | START pause',W/2,H-24);
-    ctx.fillStyle=P2C;ctx.fillText('P2 on controller 2: stick fly | X or LT shield | A missiles   (or keys: ARROWS, / shield, . missiles)',W/2,H-6);
+    ctx.fillStyle=P2C;ctx.fillText('P2 on controller 2: stick fly | X or LT shield | A missiles | hold B medic   (keys: ARROWS / . ,)',W/2,H-6);
   }else if(copilot){
     ctx.fillText('WASD move | SPACE fire | hold C rear | SHIFT shield | E laser | mouse L/M/R = fire/rear/shield',W/2,H-24);
-    ctx.fillStyle=P2C;ctx.fillText('P2: ARROWS fly (fires by itself) | / shield: tap = reflect, hold = absorb | . missiles',W/2,H-6);
+    ctx.fillStyle=P2C;ctx.fillText('P2: ARROWS fly (fires by itself) | / shield: tap = reflect, hold = absorb | . missiles | hold , medic beam',W/2,H-6);
   }else if(padActive){
     ctx.fillText('L-STICK fly | auto-fire | X or LT shield: tap = reflect, hold = absorb | Y flip | LB hold rear | A laser | START pause',W/2,H-6);
   }else{
@@ -1761,7 +1811,8 @@ function drawTitle(){
     ctx.fillText('AMIGO',790,318+Math.sin(TD.t*1.6)*6+72);}
   ctx.fillStyle='#9ab';ctx.font='14px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   if(touchy&&window.innerHeight>window.innerWidth){ctx.fillStyle='#ff6';ctx.fillText('Turn your tablet sideways for a bigger view',W/2,H-46);ctx.fillStyle='#9ab';}
-  ctx.fillText('BEST '+best+' | WAVE '+bestWave+'     ROGUE BEST '+rbest+' | WAVE '+rbestWave,W/2,H-14);
+  if(coop)ctx.fillText('CO-OP BEST '+cbest+' | WAVE '+cbestWave+'     CO-OP ROGUE BEST '+crbest+' | WAVE '+crbestWave,W/2,H-14);   // the co-pilot is on: its own bests
+  else ctx.fillText('BEST '+best+' | WAVE '+bestWave+'     ROGUE BEST '+rbest+' | WAVE '+rbestWave,W/2,H-14);
 }
 function drawHelp(touchy){
   ctx.fillStyle='rgba(8,12,30,.92)';ctx.strokeStyle='#8cf5';ctx.lineWidth=2;
@@ -1791,20 +1842,22 @@ function drawHelp(touchy){
   ];
   const co=coop,rowH=co?24:26,paraH=co?20:22;   // with the co-pilot on, P2's rows are added and the page packs a little tighter
   if(co){
-    if(padActive){C.push(['P2','Controller 2: stick flies GREEN, X or LT shield, A missiles']);
-      C.push(['1 PAD','Shared: P2 R-stick, X, A. P1 L-stick, LT, LB, D-pad left laser']);}
+    if(padActive){C.push(['P2','Controller 2: stick flies GREEN, X or LT shield, A missiles, hold B medic']);
+      C.push(['1 PAD','Shared: P2 R-stick, X, A, hold B medic. P1 L-stick, LT, LB, D-pad left laser']);
+      if(shareOne)C[3]=['LASER','A when the top bar is full (D-pad LEFT while sharing one pad)'];}
     else if(touchy){C[0]=['MOVE','Drag on the left half (you fire automatically)'];
       C[1]=['SHIELD','Bottom-left button. Tap right before a shot hits = REFLECT. Hold = absorb'];
       C[2]=['REAR','Button next to SHIELD (bottom left). Tap to flip facing'];
-      C.push(['P2','Right half: drag to fly GREEN. P2 SHIELD and MISSILES on the right edge']);}
+      C.push(['P2','Right half: drag to fly GREEN. SHIELD, MISSILES, MEDIC on the right edge']);}
     else{C[0]=['MOVE','WASD (with the co-pilot on, the arrow keys fly P2)'];
-      C.push(['P2','Arrows fly GREEN, / shield, . missiles. P2 aims and fires by itself']);}
+      C.push(['P2','Arrows fly GREEN, / shield, . missiles, hold , (comma) medic beam']);}
   }
   let y=100;
   for(const [k,v] of C){ctx.fillStyle=k==='P2'||k==='1 PAD'?P2C:'#8cf';ctx.fillText(k,80,y);ctx.fillStyle='#fff';ctx.fillText(v,180,y);y+=rowH;}
   y+=8;ctx.font='14px monospace';ctx.fillStyle='#9ab';
   ctx.fillText('The shield covers front and rear. Holding it drains energy; every absorbed shot costs more.',80,y);y+=paraH;
-  if(co){ctx.fillStyle=P2C;ctx.fillText('CO-PILOT: P2 has its own hearts. Knocked out, P2 is back in 5 seconds. One team score.',80,y);y+=paraH;ctx.fillStyle='#9ab';}
+  if(co){ctx.fillStyle=P2C;ctx.fillText('CO-PILOT: P2 fires by itself, has its own hearts, is back 5 s after a knock-out.',80,y);y+=paraH;
+    ctx.fillText('MEDIC: P2 close to you + hold medic = a green beam slowly repairs your hull.',80,y);y+=paraH;ctx.fillStyle='#9ab';}
   else{ctx.fillText('Reflections and kills build your COMBO. Getting hit resets it. Every 5th wave: boss.',80,y);y+=paraH;}
   ctx.fillText('ROGUE (CARDS): pick 1 of 3 cards. They last until your ship goes down.',80,y);y+=paraH;
   // power-up legend with real icons
@@ -1832,10 +1885,12 @@ function drawOver(){
   ctx.font='24px monospace';ctx.fillStyle='#fff';
   ctx.fillText('Score  '+score,W/2,200);
   ctx.fillText('Wave reached  '+wave+'     Best combo  '+bestCombo,W/2,238);
-  ctx.fillStyle='#9ab';ctx.font='18px monospace';ctx.fillText((rogue?'Rogue high score ':'High score ')+(rogue?rbest:best)+'   |   Best wave '+(rogue?rbestWave:bestWave),W/2,276);
+  ctx.fillStyle='#9ab';ctx.font='18px monospace';
+  if(copilot)ctx.fillText((rogue?'Co-op Rogue best ':'Co-op best ')+(rogue?crbest:cbest)+'   |   Best wave '+(rogue?crbestWave:cbestWave),W/2,276);
+  else ctx.fillText((rogue?'Rogue high score ':'High score ')+(rogue?rbest:best)+'   |   Best wave '+(rogue?rbestWave:bestWave),W/2,276);
   ctx.fillStyle='#5cf';ctx.font='16px monospace';
   ctx.fillText('Wingmen recruited '+stats.recruited+'   |   lost '+stats.lost+(stats.topName?'   |   top pilot: '+RANKS[stats.topRank]+' '+stats.topName:''),W/2,306);
-  if(overNew){ctx.fillStyle='#ff6';ctx.font='bold 26px monospace';ctx.fillText('NEW HIGH SCORE!',W/2,336);}
+  if(overNew){ctx.fillStyle='#ff6';ctx.font='bold 26px monospace';ctx.fillText(copilot?'NEW CO-OP BEST!':'NEW HIGH SCORE!',W/2,336);}
   if(rogue)drawDeck(W/2,446,28);
   if(overT>1.2){btn(OVERBTN,'PLAY AGAIN');btn(MENUBTN,'MENU');
     if(!touchMode&&!padActive){ctx.fillStyle='#789';ctx.font='14px monospace';ctx.textAlign='center';ctx.fillText('Enter = play again   |   Esc / M = menu',W/2,H-24);}}
@@ -1845,7 +1900,9 @@ function drawOver(){
 if(location.hash==='#test')window.__sl={pad,get padActive(){return padActive;},get padFocusI(){return padFocusI;},get showHelp(){return showHelp;},get manualFacing(){return manualFacing;},padItems,update,startGame,pickCard,dealHand,cardRect,wrapText,hurt,setPause,addDrone,CARDS,keys,PLAYBTN,ROGUEBTN,OVERBTN,MENUBTN,PAUSEBTN,CARD_COOL,ctx,
   get state(){return state;},get paused(){return paused;},get player(){return player;},get hand(){return hand;},get rogue(){return rogue;},get wave(){return wave;},get score(){return score;},get time(){return time;},get enemies(){return enemies;},get bullets(){return bullets;},get ebullets(){return ebullets;},get pows(){return pows;},get novas(){return novas;},get countdown(){return countdown;},get scale(){return scale;},get offX(){return offX;},get offY(){return offY;},get best(){return best;},get rbest(){return rbest;},get overT(){return overT;},get waveClear(){return waveClear;},
   killAll(){for(const e of enemies)e.dead=true;enemies=[];queue=[];},setScore(n){score=n;},setPows(a){pows=a;},setEnemies(a){enemies=a;},setHandT(v){if(hand)hand.t=v;},setClearT(v){clearT=v;},setWave(v){wave=v;},setUlt(v){ult=v;},spawn,
-  get copilot(){return copilot;},get coop(){return coop;},get shareOne(){return shareOne;},get share(){return share;},get combo(){return combo;},touches,setCoop,setShare,p2Missiles,titleToggles,coopBtns};
+  get copilot(){return copilot;},get coop(){return coop;},get shareOne(){return shareOne;},get share(){return share;},get combo(){return combo;},touches,setCoop,setShare,p2Missiles,titleToggles,coopBtns,
+  get cbest(){return cbest;},get cbestWave(){return cbestWave;},get crbest(){return crbest;},get crbestWave(){return crbestWave;},get bestWave(){return bestWave;},get rbestWave(){return rbestWave;},
+  MED:{R:P2_MED_R,HEAL:P2_MED_HEAL,DRAIN:P2_MED_DRAIN,FILL:P2_MED_FILL,MAX:P2_MED_MAX},gameOver,get overNew(){return overNew;}};
 let last=performance.now();
 function frame(now){
   let dt=(now-last)/1000;last=now;
