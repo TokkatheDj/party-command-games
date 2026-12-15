@@ -1,4 +1,5 @@
 <!-- CONCEPT: Whack-a-mole style game where kids boop cute critters popping out of a 3x3 grid of holes with a foam mitt, boop golden stars for bonus, and let the sleepy owl rest. -->
+<!-- 15 Dec 2026: Big Kid mode - "Boop ONLY the 🐸!": the wanted critter (shown in the HUD) changes every 6 s; booping a different critter costs a point. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -60,6 +61,7 @@
   <div class="pill"><small>SCORE</small><span id="score">0</span></div>
   <div class="pill"><small>TIME</small><span id="time">30</span></div>
   <div class="pill"><small>COMBO</small><span id="combo">0</span></div>
+  <div class="pill" id="wantPill" style="display:none;border-color:#a56bff;box-shadow:0 4px 0 #6b5bd1"><small>BOOP ONLY</small><span id="want">🐸</span></div>
 </div>
 <div id="board" role="group" aria-label="Critter holes"></div>
 <div id="mitt">🧤</div>
@@ -72,6 +74,7 @@
     <div class="legend"><div>🐹<span>+1</span></div><div>🐰<span>+1</span></div><div>🐸<span>+1</span></div><div>⭐<span>+5!</span></div><div>🦉<span>Shhh…</span></div></div>
     <p>Arrow keys + Space work too!</p>
     <button class="big" id="startBtn">Play!</button>
+    <button class="big" id="bigKidBtn" style="margin-top:10px">🧠 Big Kid: boop ONLY the one I call!</button>
   </div>
 </div>
 <div class="overlay hidden" id="endScreen">
@@ -124,7 +127,13 @@
   }
 
   var score=0, count=0, combo=0, timeLeft=30, running=false, sel=4, spawnTimer=null, clockTimer=null, elapsed=0;
-  var best = 0;
+  var best = 0, bigKid = false, want = '🐸', wantTimer = null;
+  function newWant(){
+    var others = CRITTERS.filter(function(c){ return c !== want; });
+    want = others[Math.floor(Math.random()*others.length)];
+    $('want').textContent = want; $('wantPill').classList.remove('flash'); void $('wantPill').offsetWidth;
+    floatText('Boop only ' + want + '!', innerWidth/2, innerHeight*0.35, '#6b5bd1');
+  }
   try{ best = parseInt(localStorage.getItem('boopBest')||'0',10)||0; }catch(e){}
 
   var $ = function(id){return document.getElementById(id);};
@@ -153,7 +162,7 @@
       var r = Math.random(), kind, emoji;
       if(r < 0.10){ kind='star'; emoji='⭐'; }
       else if(r < 0.22){ kind='owl'; emoji='🦉'; }
-      else { kind='crit'; emoji=CRITTERS[Math.floor(Math.random()*CRITTERS.length)]; }
+      else { kind='crit'; emoji = (bigKid && Math.random()<0.4) ? want : CRITTERS[Math.floor(Math.random()*CRITTERS.length)]; }
       var h=holes[idx];
       h.kind=kind; h.up=true; h.crit.textContent=emoji;
       h.el.classList.remove('booped'); void h.el.offsetWidth; h.el.classList.add('up');
@@ -175,7 +184,10 @@
     var kind = h.kind;
     h.up=false; clearTimeout(h.timer); h.kind=null;
     h.el.classList.remove('up'); h.el.classList.add('booped');
-    if(kind==='crit'){
+    if(kind==='crit' && bigKid && h.crit.textContent !== want){
+      combo=0; score=Math.max(0,score-1); sfx.miss();
+      floatText('Not that one! ' + want, x, y, '#6b5bd1');
+    } else if(kind==='crit'){
       combo++; count++;
       var pts = 1 + (combo>=5?1:0) + (combo>=10?1:0);
       score += pts; sfx.boop(combo);
@@ -218,6 +230,8 @@
   function start(){
     initAudio();
     score=0; count=0; combo=0; timeLeft=30; elapsed=0; running=true;
+    $('wantPill').style.display = bigKid ? '' : 'none'; clearInterval(wantTimer);
+    if(bigKid){ newWant(); wantTimer = setInterval(function(){ if(timeLeft>1) newWant(); }, 6000); }
     holes.forEach(function(_,i){hideHole(i); holes[i].el.classList.remove('booped');});
     setHUD(); showSel();
     $('startScreen').classList.add('hidden'); $('endScreen').classList.add('hidden');
@@ -231,11 +245,14 @@
   }
 
   function finish(){
-    running=false; clearInterval(clockTimer); clearTimeout(spawnTimer);
+    running=false; clearInterval(clockTimer); clearTimeout(spawnTimer); clearInterval(wantTimer);
     holes.forEach(function(_,i){hideHole(i);}); showSel();
+    var key = bigKid ? 'boopBestBig' : 'boopBest';
+    if(bigKid){ try{ best = parseInt(localStorage.getItem(key)||'0',10)||0; }catch(e){ best = 0; } }
+    else { try{ best = parseInt(localStorage.getItem(key)||'0',10)||0; }catch(e){} }
     var isBest = score>best;
-    if(isBest){ best=score; try{localStorage.setItem('boopBest',String(best));}catch(e){} }
-    var n = score>=40?3:score>=22?2:1;
+    if(isBest){ best=score; try{localStorage.setItem(key,String(best));}catch(e){} }
+    var n = bigKid ? (score>=20?3:score>=10?2:1) : (score>=40?3:score>=22?2:1);
     var titles=['Nice booping!','Super booping!','Amazing! You\'re a critter champion!'];
     $('endTitle').textContent = isBest && score>0 ? 'New best! 🎉' : titles[n-1];
     $('endStars').innerHTML = [1,2,3].map(function(i){return '<span class="'+(i<=n?'':'off')+'">⭐</span>';}).join('');
@@ -243,7 +260,8 @@
     setTimeout(function(){ $('endScreen').classList.remove('hidden'); sfx.win(); rain(); }, 350);
   }
 
-  $('startBtn').addEventListener('click', start);
+  $('startBtn').addEventListener('click', function(){ bigKid=false; start(); });
+  $('bigKidBtn').addEventListener('click', function(){ bigKid=true; start(); });
   $('againBtn').addEventListener('click', start);
   $('mute').addEventListener('click', function(){ muted=!muted; this.textContent=muted?'🔇':'🔊'; initAudio(); });
 
