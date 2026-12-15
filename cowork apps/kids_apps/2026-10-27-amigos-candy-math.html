@@ -1,5 +1,6 @@
-<!-- 14 Dec 2026: portrait tablets (iPad mini 744 wide) now get the stacked layout too - it used to switch only below 700px, so the board was squeezed beside the side panel. -->
 <!-- CONCEPT: kids math puzzle - chain matching candies that add up and double, with Amigo the coqui cheering you on | Players: 1 | ~10 min -->
+<!-- 14 Dec 2026: portrait tablets (iPad mini 744 wide) now get the stacked layout too - it used to switch only below 700px, so the board was squeezed beside the side panel. -->
+<!-- 15 Dec 2026: controller play - the D-pad moves a yellow box, A starts a chain, A again merges, B lets go; in a question A lights an answer and A again picks it. The question is much bigger: big sum, big answer buttons far apart, and a tap in the first half second after it pops up is ignored. -->
 <!doctype html>
 <!-- Game idea by a young game designer (made in the Amigo App Builder as "Spooky Candy Connect"); Amigo, themes and Math Coach added 27 Oct 2026; own-world themes, counting questions and Amigo's real voice 28 Oct. -->
 <html lang="en">
@@ -145,6 +146,15 @@ canvas#cv{touch-action:none;background:rgba(0,0,0,.35);border:4px solid var(--ac
 .choices button{flex:1;font-size:22px;padding:6px 4px;min-height:64px;color:#1b1030;background:#ffe066;box-shadow:0 4px 0 #a07800}
 .choices button.right{background:#7dff6a}.choices button.wrong{background:#ffb3b3}
 #bubble .skip{display:block;margin:8px auto 0;font-size:14px;min-height:40px;padding:4px 14px;color:#fff;background:#4a3a6b;box-shadow:0 3px 0 #000}
+/* 15 Dec 2026: a Math Coach question is a big card - big sum, big answers with room between them */
+#bubble.ask{width:min(540px,calc(100vw - 120px));max-width:none;padding:14px 18px}
+#bubble.ask>p:first-child{font-size:clamp(34px,6.5vw,56px);line-height:1.1;text-align:center;letter-spacing:1px}
+#bubble.ask .pics{font-size:clamp(24px,4vw,34px);text-align:center}
+#bubble.ask .choices{gap:clamp(16px,4vw,32px);margin-top:12px}
+#bubble.ask .choices button{font-size:clamp(32px,6vw,50px);min-height:clamp(76px,13vw,104px);border-radius:18px}
+#bubble.ask .qhint{text-align:center;font-size:18px}
+#bubble.ask .skip{margin-top:20px;font-size:16px;min-height:44px}
+#bubble .choices button.pick,#bubble .skip.pick{outline:6px solid #ffcc33;outline-offset:3px;transform:translateY(-3px) scale(1.06)}
 /* Overlay: title / help / game over */
 #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,3,25,.8);
   transition:opacity .4s ease,visibility .4s;z-index:5;padding:12px}
@@ -512,6 +522,7 @@ let bubbleTimer = null, lastCheer = 0;
 const lastLine = {};
 function showBubble(html, ms) {
   const b = $('bubble'); b.innerHTML = html; b.classList.add('show');
+  b.classList.toggle('ask', html.indexOf('class="choices"') >= 0);   // a question gets the big card
   clearTimeout(bubbleTimer);
   if (ms) bubbleTimer = setTimeout(() => b.classList.remove('show'), ms);
 }
@@ -534,7 +545,7 @@ function cheer(kind, vars = {}) {
 // Little adding and taking-away sums with pictures to count (made for ages 3 to 5).
 // Numbers go up to 5, then up to 10 from level 3. The board waits while Amigo asks.
 const QUIZ_EVERY = 5;          // a question every 5 moves, and at every level-up
-let coachTimer = null;
+let coachTimer = null, coachAt = 0;   // coachAt: when the question popped up
 const rnd = n => Math.floor(Math.random() * n);
 function askCoach() {
   if (state !== 'play' || coachOpen || helpOpen || !mathOn()) return;
@@ -550,12 +561,13 @@ function askCoach() {
   const opts = new Set([ans]);
   for (const w of [ans + 1, ans - 1, ans + 2, ans - 2].sort(() => Math.random() - 0.5)) if (w >= 0 && opts.size < 3) opts.add(w);
   const list = [...opts].sort((x, y) => x - y);
-  coachOpen = true; $('wrap').classList.add('quiz'); amigoShow();
+  coachOpen = true; coachAt = performance.now(); $('wrap').classList.add('quiz'); amigoShow();
   showBubble('<p>' + a + (kind === 'quizAdd' ? ' + ' : ' − ') + b + ' = ?</p><div class="pics" aria-hidden="true">' + pics + '</div><div class="choices">' +
     list.map(o => '<button data-v="' + o + '" aria-label="' + o + '">' + o + '</button>').join('') +
     '</div><p class="qhint"></p><button class="skip">Skip</button>');
   $('bubble').querySelectorAll('.choices button').forEach(btn => btn.onclick = () => answerCoach(btn, +btn.dataset.v, ans));
   $('bubble').querySelector('.skip').onclick = () => { closeCoach(); cheer('skip'); };
+  const fa = document.activeElement; if (fa && fa.blur && !$('bubble').contains(fa)) fa.blur();   // a controller's A can't press a panel button now
   hop(); sfx.chirp(); setTimeout(() => say(fill(LINES[kind][0], { a, b })), 250);
   clearTimeout(coachTimer); coachTimer = setTimeout(() => { if (coachOpen) { closeCoach(); $('bubble').classList.remove('show'); } }, 60000);
 }
@@ -567,6 +579,7 @@ function amigoAway(ms) { clearTimeout(awayTimer);
   awayTimer = setTimeout(() => { if (!coachOpen) { $('amigoBox').classList.remove('out'); $('bubble').classList.remove('show'); } }, ms); }
 function answerCoach(btn, v, ans) {
   if (!coachOpen) return;
+  if (performance.now() - coachAt < 500) return;   // a tap meant for the board, landing as the question pops up
   if (v === ans) {
     $('bubble').querySelectorAll('.choices button').forEach(b => b.disabled = true);
     btn.classList.add('right'); closeCoach();
@@ -926,7 +939,8 @@ const HELP_HTML = '<ul><li>Press and <b>drag</b> through 2+ touching candies (di
   '<li>Stuck with no pairs? Amigo uses one of your shuffles for you.</li>' +
   '<li>🎨 <b>Theme</b> changes the world: Candy Shop, Spooky, Ocean, Volcano, Rainforest or Space. Every number keeps its colour in every world: 2 is yellow, 4 is blue, 8 is pink…</li>' +
   '<li><b>Modes:</b> 🍬 Classic plays until no pairs are left. 🌈 Relax never ends: stuck boards mix themselves, and its 🙈 Math off switch turns off the sums and questions for just matching. ⏱️ Race gives you two minutes.</li>' +
-  '<li>Keys: <b>S</b> shuffle, <b>A</b> Amigo voice, <b>T</b> theme, <b>M</b> mute, <b>V</b> rumble, <b>H</b> help, <b>R</b> restart.</li></ul>';
+  '<li>🎮 Controller: the D-pad moves the yellow box. <b>A</b> picks a candy, the D-pad links its neighbours, <b>A</b> again adds them up, <b>B</b> lets go. In a question, <b>A</b> lights an answer and <b>A</b> again picks it.</li>' +
+  '<li>Keys: arrows and <b>Space</b> work like the controller, <b>Esc</b> lets go. <b>S</b> shuffle, <b>A</b> Amigo voice, <b>T</b> theme, <b>M</b> mute, <b>V</b> rumble, <b>H</b> help, <b>R</b> restart.</li></ul>';
 const AMIGO_SVG = '<svg class="hero" viewBox="0 0 512 512" aria-hidden="true"><use href="#amigo"/></svg>';
 function showOverlay(mode) {
   const card = $('card');
@@ -1042,6 +1056,94 @@ addEventListener('keydown', e => {
   else if (k === ' ' && state === 'title') { e.preventDefault(); startGame(); }
   else if (k === 's') doShuffle();
 });
+
+/* ================= CONTROLLER (15 Dec 2026) =================
+   The arcades' pad.js turns a game controller into keys: D-pad = arrows, A = Space, B = Escape, Start = Enter.
+   (A keyboard works the same way.) On the board the arrows move a yellow box; the first press only shows it.
+   A starts a chain on the candy in the box, the arrows add matching neighbours (two arrows together go
+   diagonally, going back undoes a step), and A again merges. B lets go without merging.
+   In a Math Coach question the first A (or an arrow) lights an answer, the arrows move the light, the next
+   A presses the lit answer (pad.js clicks a focused button), and B turns the light off.
+   A finger or the mouse on the board hides the box. */
+let padCur = null, padOpen = false, padT = 0;
+const padBuf = new Set();
+function padLight(btn) {
+  $('bubble').querySelectorAll('.pick').forEach(b => b.classList.remove('pick'));
+  if (!btn) { const a = document.activeElement; if (a && a.blur && $('bubble').contains(a)) a.blur(); return; }
+  btn.classList.add('pick'); try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); }
+}
+function padCoach(k) {
+  const ch = [...$('bubble').querySelectorAll('.choices button')].filter(b => !b.disabled);
+  const sk = $('bubble').querySelector('.skip'), a = document.activeElement, i = ch.indexOf(a);
+  if (!ch.length) return;
+  if (k === 'escape') padLight(null);
+  else if (i < 0 && a !== sk) padLight(ch[ch.length >> 1]);   // nothing lit yet: light the middle answer
+  else if (a === sk) { if (k === 'arrowup') padLight(ch[ch.length >> 1]); }
+  else if (k === 'arrowleft') padLight(ch[Math.max(0, i - 1)]);
+  else if (k === 'arrowright') padLight(ch[Math.min(ch.length - 1, i + 1)]);
+  else if (k === 'arrowdown') padLight(sk);
+}
+function padStep() {
+  padT = 0;
+  let dr = 0, dc = 0;
+  padBuf.forEach(k => { if (k === 'arrowup') dr--; else if (k === 'arrowdown') dr++; else if (k === 'arrowleft') dc--; else if (k === 'arrowright') dc++; });
+  padBuf.clear();
+  if (state !== 'play' || coachOpen || helpOpen || (!dr && !dc)) return;
+  if (!padCur) { padCur = { r: ROWS >> 1, c: COLS >> 1 }; return; }   // the first press only shows the box
+  const r = padCur.r + dr, c = padCur.c + dc;
+  if (r < 0 || c < 0 || r >= ROWS || c >= COLS) return;
+  if (!(padOpen && chain.length)) { padCur = { r, c }; return; }
+  if (chain.length >= 2) { const prev = chain[chain.length - 2];   // going back undoes the last step
+    if (prev.r === r && prev.c === c) { chain.pop(); padCur = { r, c }; sfx.back(); updatePreview(); return; } }
+  const last = chain[chain.length - 1];
+  if (chain.some(q => q.r === r && q.c === c)) return;
+  if (!grid[r][c] || !canStep(grid[last.r][last.c].v, grid[r][c].v, chain.length)) return;   // not a match: the box stays put
+  chain.push({ r, c }); padCur = { r, c }; sfx.pick(chain.length - 1); tick(); updatePreview();
+}
+function padBegin() {
+  if (settling || dragging) return;
+  initAudio();
+  if (!padCur) { padCur = { r: ROWS >> 1, c: COLS >> 1 }; return; }   // first A with no box: show it
+  if (!grid[padCur.r] || !grid[padCur.r][padCur.c]) return;
+  chain = [{ r: padCur.r, c: padCur.c }]; padOpen = true; sfx.pick(0); updatePreview();
+}
+function padCancel() { padOpen = false; chain = []; sfx.back(); updatePreview(); }
+addEventListener('keydown', e => {
+  if (state !== 'play' || helpOpen) return;   // title, help and game over: the menus work as before
+  const k = e.key.toLowerCase(), arrow = /^arrow(up|down|left|right)$/.test(k);
+  const onBtn = e.target && e.target.tagName === 'BUTTON';
+  if (coachOpen) {
+    if (arrow || k === 'escape' || (k === ' ' && !onBtn)) { e.preventDefault(); e.stopImmediatePropagation(); padCoach(k); }
+    return;
+  }
+  if (arrow) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (onBtn && e.target.blur) e.target.blur();
+    padBuf.add(k); if (!padT) padT = setTimeout(padStep, 70);   // wait a moment so two arrows together make a diagonal
+    return;
+  }
+  if ((k === ' ' || k === 'enter') && !(onBtn && e.isTrusted)) {   // a keyboard press on a panel button stays that button's
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (padOpen && chain.length) { padOpen = false; resolveChain(); }   // A again: merge (one candy alone just lets go)
+    else if (k === ' ') padBegin();
+    return;
+  }
+  if (k === 'escape' && padOpen) { e.preventDefault(); e.stopImmediatePropagation(); padCancel(); }
+}, true);
+cv.addEventListener('pointerdown', () => { padCur = null; padOpen = false; }, true);
+function padDraw() {
+  if (padOpen && (dragging || !chain.length || coachOpen || state !== 'play')) {
+    if (!dragging && chain.length) { chain = []; updatePreview(); }
+    padOpen = false;
+  }
+  if (!padCur || state !== 'play' || coachOpen || helpOpen) return;
+  const x = padCur.c * cell + 2, y = padCur.r * cell + 2, s = cell - 4;
+  ctx.save();
+  rrect(x, y, s, s, cell * .18); ctx.lineWidth = Math.max(6, cell * .11); ctx.strokeStyle = '#141a33'; ctx.stroke();
+  rrect(x, y, s, s, cell * .18); ctx.lineWidth = Math.max(3, cell * .06); ctx.strokeStyle = '#ffe14d'; ctx.stroke();
+  ctx.restore();
+}
 
 /* ================= DRAWING ================= */
 function rrect(x, y, w, h, r) {
@@ -1315,6 +1417,7 @@ function frame(ts) {
     ctx.beginPath(); chain.forEach((p, i) => { const x = (p.c + .5) * cell, y = (p.r + .5) * cell; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.stroke();
   }
+  padDraw();   // the controller's yellow box
   // particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i]; p.life -= dt * (p.text || p.emoji ? 0.9 : 1.6);
