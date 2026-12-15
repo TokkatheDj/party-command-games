@@ -1,4 +1,5 @@
 <!-- CONCEPT: PUZZLES / BRAIN + BUILDING (gear meshing) - Tilly's Whirly Gears: Tilly the mouse runs in a wheel that turns a gear, and kids drag small, medium and big gears onto pegs so the teeth touch and pass the spin along to a toy (pinwheel, music box, popcorn pot, bubble wand, carousel, rainbow top, sprinkler); a gear that's too big bumps and hops back, one that's too small just sits there, and later workshops ask kids to make toys spin a certain way (each extra gear flips the direction) or power two toys at once. Includes a free Tinker Table with magnetic snapping. No timer, no losing. Ages 4-11. -->
+<!-- 15 Dec 2026 (controller check): in a level the D-pad walks the gear box and buttons and A picks a gear (the right stick already placed them). -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -577,6 +578,31 @@ trayBtns.forEach(b => {
   });
 });
 function setSel(s){ sel = s; trayBtns.forEach(b => b.classList.toggle('sel', b.dataset.s === s)); }
+// 15 Dec 2026 (controller check): the gear box only answered a finger press, so a controller's A (a click with no
+// pointer press before it) did nothing. The right-stick pointer sends a press too, so it is not counted twice.
+let padPressAt = 0; document.addEventListener('pointerdown', () => { padPressAt = performance.now(); }, true);
+trayBtns.forEach(b => b.addEventListener('click', e => {
+  if (e.detail !== 0 || performance.now() - padPressAt < 600) return;
+  ac(); setSel(sel === b.dataset.s ? null : b.dataset.s);
+  if (sel) setMsg('Now tap a peg for the ' + U[sel].name.toLowerCase() + ' gear!');
+}));
+// The board fills the middle of the screen, so a controller's D-pad had nothing to move to: in a level the arrow keys
+// now walk the buttons (gear box first), and A presses the highlighted one.
+document.addEventListener('keydown', e => {
+  if (!/^Arrow/.test(e.key) || e.defaultPrevented || !menu.hidden || !win.hidden) return;
+  const all = [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return !b.disabled && r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[hidden]') && r.bottom > 0 && r.top < innerHeight; });
+  if (!all.length) return;
+  e.preventDefault();
+  const now = all.includes(document.activeElement) ? document.activeElement : null;
+  if (!now) { (all.find(b => b.classList.contains('tg')) || all[0]).focus({ preventScroll: true }); return; }
+  const a = now.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bd = Infinity;
+  for (const b of all) { if (b === now) continue;
+    const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+    const along = { ArrowRight: dx, ArrowLeft: -dx, ArrowDown: dy, ArrowUp: -dy }[e.key], across = /Left|Right/.test(e.key) ? Math.abs(dy) : Math.abs(dx);
+    if (along <= 2) continue; const d = along + across * 2; if (d < bd) { bd = d; best = b; } }
+  if (best) best.focus({ preventScroll: true });
+});
 
 function toBoard(cx, cy){ const r = cv.getBoundingClientRect(); return {x:(cx - r.left - OX)/SC, y:(cy - r.top - OY)/SC, inside:cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom}; }
 function gearAt(b){
