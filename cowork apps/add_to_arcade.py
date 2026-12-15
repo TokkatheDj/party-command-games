@@ -107,10 +107,12 @@ def unsent(repo):
 def tile_name(rel):
     m = re.search(r"<title>([^<]*)</title>", open(os.path.join(HERE, rel), encoding="utf-8").read(), re.I)
     t = (m.group(1) if m else os.path.basename(rel)).strip()
-    t = re.split(r"\s+[–—|-]\s+", t)[0].rstrip("!").strip()
+    t = re.split(r"\s+[–—|•·-]\s+", t)[0].rstrip("!").strip()   # 14 Dec 2026: • and · part a subtitle too
     if len(t) > 20 and ":" in t:
         t = t.split(":")[0].strip()
-    return t[:24]
+    if len(t) > 24:   # 14 Dec 2026: never cut mid-word ("3D Pinbal")
+        t = t[:25].rsplit(" ", 1)[0].rstrip(" -–—:•·,&") if " " in t[:25] else t[:24]
+    return t
 
 
 def emoji_for(rel, name):

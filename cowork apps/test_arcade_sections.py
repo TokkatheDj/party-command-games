@@ -171,5 +171,30 @@ class NightlyStep(unittest.TestCase):
         self.assertTrue(any("VR Room" in line for line in self.logged))
 
 
+
+class TileNames(unittest.TestCase):
+    """14 Dec 2026: 'Nova Circuit • 3D Pinball' went live as 'Nova Circuit • 3D Pinbal'."""
+    def name(self, title):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "g.html"), "w", encoding="utf-8") as f:
+                f.write("<title>%s</title>" % title)
+            with mock.patch.object(add_to_arcade, "HERE", d):
+                return add_to_arcade.tile_name("g.html")
+
+    def test_bullet_parts_a_subtitle(self):
+        self.assertEqual(self.name("Nova Circuit • 3D Pinball"), "Nova Circuit")
+        self.assertEqual(self.name("Plant Count · 30 a week"), "Plant Count")
+
+    def test_never_cut_mid_word(self):
+        n = self.name("Extraordinarily Wonderful Bubble Garden Party")
+        self.assertLessEqual(len(n), 24)
+        self.assertTrue("Extraordinarily Wonderful Bubble Garden Party".startswith(n))
+        self.assertTrue(n == "Extraordinarily Wonderful Bubble Garden Party"[:len(n)] and
+                        "Extraordinarily Wonderful Bubble Garden Party"[len(n)] == " ")
+
+    def test_short_and_dash_names_unchanged(self):
+        self.assertEqual(self.name("Rewind Tales"), "Rewind Tales")
+        self.assertEqual(self.name("Mixed Freight – a trivia party"), "Mixed Freight")
+
 if __name__ == "__main__":
     unittest.main()
