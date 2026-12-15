@@ -232,7 +232,8 @@ def look_summary(known):
     """Do the apps made since the IDENTITY block still all look and sound alike?
     Warns when one style, sound kit or font is on 3+ apps AND at least half of them, or
     when new apps carry no tag at all (the generator ignored the block)."""
-    new = {k: v for k, v in known.items() if os.path.basename(k)[:10] >= IDENTITY_FROM}
+    new = {k: v for k, v in known.items()     # 15 Dec 2026: a dated name only - "card-match-play" sorted after "2026-..."
+           if re.match(r"\d{4}-\d{2}-\d{2}-", os.path.basename(k)) and os.path.basename(k)[:10] >= IDENTITY_FROM}
     count = lambda field: dict(sorted(
         ((x, sum(1 for v in new.values() if v.get(field) == x)) for x in {v.get(field) for v in new.values()} if x),
         key=lambda kv: -kv[1]))

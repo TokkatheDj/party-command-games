@@ -64,6 +64,11 @@ class Summary(unittest.TestCase):
         s = nac.look_summary(known(("28", None, None, "Segoe UI"), ("29", None, None, "Segoe UI"), ("27", None, None, "Segoe UI")))
         self.assertEqual((s["apps"], s["warnings"]), (0, []))
 
+    def test_an_undated_file_name_is_not_a_new_app(self):    # 15 Dec 2026: letters sort after "2026-"
+        s = nac.look_summary({"kids_apps/card-match-play.html": {"title": "Card Match", "style": None, "font": "Segoe UI"},
+                              "a/2026-12-01-x.html": {"title": "X", "style": "Clay", "sound": "Marimba", "font": "Nunito"}})
+        self.assertEqual((s["apps"], s["untagged"]), (1, 0))
+
     def test_a_shared_font_warns_even_with_varied_tags(self):
         s = nac.look_summary(known(("30", "Clay", "Marimba", "Segoe UI"), ("30", "Chalkboard", "Chiptune", "Segoe UI"),
                                    ("31", "Neon Arcade", "Music Box", "Segoe UI"), ("31", "Storybook", "Toy Piano", "Merriweather")))
