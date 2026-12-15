@@ -1,4 +1,5 @@
 <!-- CONCEPT: Whack-a-mole style reflex game — tap the garden critters as they pop out of their holes before they duck back down, but let the sleepy bear nap! -->
+<!-- 15 Dec 2026 (controller check): controller play like Boop-a-Critter: the D-pad moves a ring between the holes and A (or Space / Enter) taps. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -280,6 +281,8 @@
     color: rgba(60,40,20,0.35);
     z-index: 5;
   }
+  /* 15 Dec 2026: the hole the controller / keyboard is on */
+  .hole-slot.kbsel::after{content:"";position:absolute;inset:-6px;border:5px solid #ffcc33;border-radius:22px;pointer-events:none;box-shadow:0 0 0 4px rgba(20,26,51,.55)}
 </style>
 </head>
 <body>
@@ -474,6 +477,23 @@
     setTimeout(() => poof.remove(), 600);
   }
 
+  // 15 Dec 2026: controller / keyboard play. Arrows move a ring over the 3 x 2 holes; A, Space or Enter taps that hole.
+  let kbSel = 4, endAt = 0;
+  function showSel() { holes.forEach((h, i) => h.slot.classList.toggle('kbsel', running && i === kbSel)); }
+  document.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (!running) { if (Date.now() - endAt < 1000 && /^(Arrow| |Enter)/.test(k)) e.preventDefault(); return; }   // a beat after the end, so a mashed A doesn't press Play Again
+    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
+      e.preventDefault();
+      const c = kbSel % 3, r = Math.floor(kbSel / 3);
+      if (k === 'ArrowLeft' && c > 0) kbSel--; else if (k === 'ArrowRight' && c < 2) kbSel++;
+      else if (k === 'ArrowUp' && r > 0) kbSel -= 3; else if (k === 'ArrowDown' && r < 1) kbSel += 3;
+      showSel();
+    } else if (k === ' ' || k === 'Enter') {
+      if (e.target && e.target.tagName === 'BUTTON' && e.target.offsetParent) return;
+      e.preventDefault(); showSel(); if (holes[kbSel]) handleTap(holes[kbSel]);
+    }
+  });
   function handleTap(hole) {
     if (!running || !hole.occupied) return;
     ensureAudio();
@@ -538,7 +558,7 @@
   }
 
   function endGame() {
-    running = false;
+    running = false; endAt = Date.now(); showSel();
     clearInterval(countdownInterval);
     clearTimeout(spawnTimer);
     holes.forEach(h => hideHole(h));

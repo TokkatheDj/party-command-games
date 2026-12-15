@@ -215,7 +215,7 @@
 
     edge("A", btn(p, 0), () => {
       if (curShown) { held = true; showCursor(true); pointerAt("pointerdown", cx, cy); return; }
-      const a = document.activeElement;
+      const a = pressableFocus();
       if (MODE !== "relay" && a && /^(BUTTON|A|SUMMARY)$/.test(a.tagName)) { a.click(); return; }
       if (pressStart()) { was.Aclick = true; return; }
       const ev = keyEvent("keydown", " ");
@@ -231,11 +231,31 @@
     edge("B", btn(p, 1), () => keyEvent("keydown", "Escape"), () => keyEvent("keyup", "Escape"));
     edge("Start", btn(p, 9), () => {
       // 13 Dec 2026: Start on a highlighted button presses it, as A does (a first Start may have scrolled to Start)
-      const a = document.activeElement;
+      const a = pressableFocus();
       if (MODE !== "relay" && a && a.classList && a.classList.contains("amigo-pad-focus") && /^(BUTTON|A|SUMMARY)$/.test(a.tagName)) { a.click(); was.Sclick = true; return; }
       if (pressStart()) was.Sclick = true; else keyEvent("keydown", "Enter");
     },
       () => { if (was.Sclick) was.Sclick = false; else keyEvent("keyup", "Enter"); });
+  }
+
+  // 15 Dec 2026 (controller check): a game's Start button keeps focus when its title screen FADES out (see-through,
+  // untouchable) instead of switching off, or when a card opens over it; A then pressed that unseen button again on every
+  // press and restarted the game. A focused button counts only if a child could see and tap it: it has a size and is the
+  // thing under at least one of five spots on it. Otherwise it is let go, and A goes on as if nothing were focused.
+  function tappable(a) {
+    const r = a.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    const spots = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]], inView = [];
+    for (const [fx, fy] of spots) { const x = r.left + r.width * fx, y = r.top + r.height * fy; if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) inView.push([x, y]); }
+    if (!inView.length) return true;              // off the screen: leave it to the game
+    return inView.some(([x, y]) => { const h = document.elementFromPoint(x, y); return h && (h === a || a.contains(h)); });
+  }
+  function pressableFocus() {
+    const a = document.activeElement;
+    if (MODE === "relay" || !a || a === document.body || a === document.documentElement || !a.getBoundingClientRect) return a;
+    if (tappable(a)) return a;
+    try { a.blur(); } catch (e) {}
+    return document.activeElement;
   }
 
   // A title screen with only a START button and nothing focused (Click Click): A or Start presses it
@@ -250,7 +270,7 @@
     if (a && a !== document.body && a !== document.documentElement) return false;
     const shown = [...document.querySelectorAll("button,[role=button],input[type=button],input[type=submit]")].filter(e => {
       const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
-      return r.width && r.height && cs.visibility !== "hidden" && !e.disabled && r.bottom > 0 && r.top < innerHeight;
+      return r.width && r.height && cs.visibility !== "hidden" && !e.disabled && r.bottom > 0 && r.top < innerHeight && tappable(e);   // 15 Dec 2026: not a faded or covered one
     });
     const label = e => (e.innerText || e.value || e.getAttribute("aria-label") || "").trim();
     let b = null;
@@ -286,6 +306,17 @@
       (doc.head || doc.documentElement).appendChild(st);
     }
     var SEL = "button,a[href],[role=button],input[type=button],input[type=submit],select";
+    // 15 Dec 2026: only a control a child can see and tap: the thing under one of five spots on it (not a faded-out
+    // title screen's Start, not a button under an open card)
+    var seen = function (e, r) {
+      var pts = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+      for (var i = 0; i < pts.length; i++) {
+        var x = Math.min(W.innerWidth - 1, Math.max(0, r.left + r.width * pts[i][0])), y = Math.min(W.innerHeight - 1, Math.max(0, r.top + r.height * pts[i][1]));
+        var h = doc.elementFromPoint(x, y);
+        if (h && (h === e || e.contains(h))) return true;
+      }
+      return false;
+    };
     var lbl = function (e) { return (e.innerText || e.value || e.getAttribute("aria-label") || "").trim(); };
     var START1 = /^\W*(start(?!\s*(over|again))|play\b(?!\s*again)|begin|let'?s (go|play|start)|tap to (start|play)|1 player|one player|single player|solo)/i;
     // 13 Dec 2026 sweep: a first highlight never lands on a control that removes, resets, mutes or nudges something
@@ -294,7 +325,7 @@
     var all = [].slice.call(doc.querySelectorAll(SEL)).filter(function (e) {
       var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
       return r.width > 4 && r.height > 4 && !e.disabled && cs.visibility !== "hidden" && cs.display !== "none" && r.bottom > 0 && r.top < W.innerHeight && r.right > 0 && r.left < W.innerWidth
-        && doc.elementFromPoint(Math.min(W.innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(W.innerHeight - 1, Math.max(0, r.top + r.height / 2))) !== null;
+        && seen(e, r);
     });
     var now = all.indexOf(doc.activeElement) >= 0 ? doc.activeElement : null, best = null;
     // 2 Dec 2026: the next button that way is below or above the screen (Clue Ladder's Start): scroll to it.
@@ -316,6 +347,7 @@
         if (e === now || e.disabled || (ok && !ok(e))) return;
         var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
         if (r.width <= 4 || r.height <= 4 || cs.visibility === "hidden" || cs.display === "none" || r.right <= 0 || r.left >= W.innerWidth) return;
+        if (r.bottom > 0 && r.top < W.innerHeight) return;   // 15 Dec 2026: already on screen but not seeable (a faded-out card's button): not this way either
         var along = (r.top + r.height / 2 - fy) * (down ? 1 : -1);
         var d = along + Math.abs(r.left + r.width / 2 - fx) * 2;
         if (along <= 2 || d >= far) return;
@@ -326,7 +358,7 @@
       var br = pick.getBoundingClientRect(), was = sc.scrollTop;
       sc.scrollTo({ top: was + br.top + br.height / 2 - W.innerHeight / 2, behavior: "instant" });
       br = pick.getBoundingClientRect();
-      if (br.bottom <= 0 || br.top >= W.innerHeight) { sc.scrollTo({ top: was, behavior: "instant" }); return null; }
+      if (br.bottom <= 0 || br.top >= W.innerHeight || !seen(pick, br)) { sc.scrollTo({ top: was, behavior: "instant" }); return null; }
       return pick;
     };
     var below = function (ok) {   // nothing usable on screen: the nearest one below the middle, else above

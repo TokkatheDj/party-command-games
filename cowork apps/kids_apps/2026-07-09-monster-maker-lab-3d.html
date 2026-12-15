@@ -1,4 +1,5 @@
 <!-- CONCEPT: Monster Maker Lab 3D — build a silly monster in real 3D by swapping body/color/pattern/eyes/mouth/head extras/arms/hat, spin it around, then watch it idle, walk, wave, jump or dance. Creative builder for ages 4-11. -->
+<!-- 15 Dec 2026 (controller check): the buttons now answer a controller's A (they only took a finger press before), and the D-pad walks them. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -164,6 +165,10 @@
 </div>
 <div id="confetti"></div>
 
+<script>/* 15 Dec 2026 (controller check): a click with no pointer press just before it is a controller's A or the keyboard.
+   A finger, a mouse or the controller's right-stick pointer also send a pointer press, which the buttons already answer. */
+var padPressAt = 0; document.addEventListener('pointerdown', function () { padPressAt = performance.now(); }, true);
+function padClick(e) { return e.detail === 0 && performance.now() - padPressAt > 600; }</script>
 <script>
 /**
  * @license
@@ -806,7 +811,9 @@
       const ic = document.createElement('div'); ic.className = 'partIcon'; ic.textContent = icon;
       const right = document.createElement('button'); right.className = 'arrow'; right.textContent = '›';
       left.addEventListener('pointerdown', e => { e.preventDefault(); cycle(key, -1); });
+      left.addEventListener('click', e => { if (padClick(e)) cycle(key, -1); });   // 15 Dec 2026: a controller's A / keyboard
       right.addEventListener('pointerdown', e => { e.preventDefault(); cycle(key, 1); });
+      right.addEventListener('click', e => { if (padClick(e)) cycle(key, 1); });   // 15 Dec 2026: a controller's A / keyboard
       row.appendChild(left); row.appendChild(ic); row.appendChild(right);
       div.appendChild(lab); div.appendChild(row); wrap.appendChild(div);
     });
@@ -942,6 +949,7 @@
     buttons.forEach(b => b.classList.toggle('active', b.dataset.anim === name));
   }
   buttons.forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setAnim(b.dataset.anim); }));
+  buttons.forEach(b => b.addEventListener('click', e => { if (padClick(e)) setAnim(b.dataset.anim); }));   // 15 Dec 2026: a controller's A / keyboard
   setAnim('idle');
 
   function poseIdle(at){
@@ -1037,14 +1045,36 @@
 
   buildControlsUI();
   document.getElementById('surpriseBtn').addEventListener('pointerdown', e => { e.preventDefault(); surprise(); });
+  document.getElementById('surpriseBtn').addEventListener('click', e => { if (padClick(e)) surprise(); });   // 15 Dec 2026: a controller's A / keyboard
   document.getElementById('aliveBtn').addEventListener('pointerdown', e => { e.preventDefault(); bringToLife(); });
+  document.getElementById('aliveBtn').addEventListener('click', e => { if (padClick(e)) bringToLife(); });   // 15 Dec 2026: a controller's A / keyboard
   document.querySelectorAll('.presetBtn').forEach(btn => {
     btn.addEventListener('pointerdown', e => { e.preventDefault(); applyPreset(btn.dataset.preset); });
+    btn.addEventListener('click', e => { if (padClick(e)) applyPreset(btn.dataset.preset); });   // 15 Dec 2026: a controller's A / keyboard
   });
 
   resize();
   tick();
 })();
+</script>
+<script>
+/* 15 Dec 2026 (controller check): the 3D monster fills the middle of the screen, so a controller's D-pad had nothing to move to.
+   The arrow keys move a highlight to the nearest button that way; A (or Enter / Space) presses it. */
+document.addEventListener('keydown', e => {
+  if (!/^Arrow/.test(e.key) || e.defaultPrevented) return;
+  const all = [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return !b.disabled && r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && r.bottom > 0 && r.top < innerHeight; });
+  if (!all.length) return;
+  e.preventDefault();
+  const now = all.includes(document.activeElement) ? document.activeElement : null;
+  if (!now) { all[0].focus({ preventScroll: true }); return; }
+  const a = now.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bd = Infinity;
+  for (const b of all) { if (b === now) continue;
+    const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+    const along = { ArrowRight: dx, ArrowLeft: -dx, ArrowDown: dy, ArrowUp: -dy }[e.key], across = /Left|Right/.test(e.key) ? Math.abs(dy) : Math.abs(dx);
+    if (along <= 2) continue; const d = along + across * 2; if (d < bd) { bd = d; best = b; } }
+  if (best) best.focus({ preventScroll: true });
+});
 </script>
 </body>
 </html>

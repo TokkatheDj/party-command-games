@@ -1,4 +1,5 @@
 <!-- CONCEPT: CREATIVE / SANDBOX - Carl's Sandcastle Beach: tap a bucket mold (tower, block, wall, dome, cone) and it thumps down onto the sand and stacks on whatever is already there, then decorate with shells, starfish, flags, windows, doors, seaweed and pebbles; Carl the crab gives 8 picture orders (two towers, three high with a flag...) that tick off as you build, a Big Wave button gleefully washes the beach clean (saving a photo first), and a saved Album keeps every castle. No timer, no losing. Ages 4-11. -->
+<!-- 15 Dec 2026 (controller check): the D-pad walks the tools while building, and the win card takes the highlight so A goes to Next order (the right stick already built every order). -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -610,6 +611,9 @@ function orderDone(){
   $('winText').textContent = last ? 'You built every one of Carl\'s castles! The photo is in your Album.' : 'Snip snap! What a great castle. I put a photo in your Album!';
   $('nextBtn').textContent = last ? 'Back to the menu' : 'Next order ▶';
   setTimeout(() => $('win').hidden = false, 900);
+  // 15 Dec 2026 (controller check): the D-pad went to the tools under the card, so A built more instead of moving on.
+  // A second after the card opens it takes the highlight (not at once, so a mashed A can't skip it).
+  setTimeout(() => { if (!$('win').hidden && (!document.activeElement || document.activeElement === document.body || document.activeElement.closest('#tools'))) $('nextBtn').focus({ preventScroll: true }); }, 1900);
 }
 function startOrder(i){
   S.mode = 'orders'; S.order = i; S.celebrated = false;
@@ -677,6 +681,23 @@ $('goFree').addEventListener('click', () => { audio(); S.mode = 'free'; hideAll(
 $('goAlbum').addEventListener('click', () => { audio(); showAlbum(); });
 $('albumClose').addEventListener('click', hideAll);
 $('photoClose').addEventListener('click', () => { $('photo').hidden = true; showAlbum(); });
+// 15 Dec 2026 (controller check): the beach fills the middle of the screen, so a controller's D-pad had nothing to move to:
+// while building, the arrow keys walk the tools and buttons, and A presses the highlighted one.
+document.addEventListener('keydown', e => {
+  if (!/^Arrow/.test(e.key) || e.defaultPrevented || ['menu', 'win', 'album', 'photo'].some(id => $(id) && !$(id).hidden)) return;
+  const all = [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return !b.disabled && r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[hidden]') && r.bottom > 0 && r.top < innerHeight; });
+  if (!all.length) return;
+  e.preventDefault();
+  const now = all.includes(document.activeElement) ? document.activeElement : null;
+  if (!now) { (all.find(b => b.classList.contains('tool')) || all[0]).focus({ preventScroll: true }); return; }
+  const a = now.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bd = Infinity;
+  for (const b of all) { if (b === now) continue;
+    const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+    const along = { ArrowRight: dx, ArrowLeft: -dx, ArrowDown: dy, ArrowUp: -dy }[e.key], across = /Left|Right/.test(e.key) ? Math.abs(dy) : Math.abs(dx);
+    if (along <= 2) continue; const d = along + across * 2; if (d < bd) { bd = d; best = b; } }
+  if (best) best.focus({ preventScroll: true });
+});
 $('nextBtn').addEventListener('click', () => { $('win').hidden = true; if (S.order >= ORDERS.length - 1) showMenu(); else startOrder(S.order + 1); });
 $('keepBtn').addEventListener('click', () => { $('win').hidden = true; S.mode = 'free'; $('order').hidden = true; layout(); pulseHint(); toast('🏖️ Keep building!'); });
 

@@ -1,4 +1,5 @@
 <!-- CONCEPT: ARCADE / ACTION (herding) - Woolly Round-Up: drag Pip the puppy around a sunny field and the fluffy sheep scoot away from him, so kids steer the whole flock through the gate into the pen; six fields add bushes, a duck pond, sleepy sheep that only a big WOOF! wakes, and bouncy lambs that hop off in silly directions. Sheep that reach the pen baa, bounce and stay home. No timer, no losing. Ages 4-11. -->
+<!-- 15 Dec 2026 (controller check): controller play: the D-pad or arrow keys run the puppy, A or Space woofs, and off the field the keys are left to the menu and win buttons. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -181,7 +182,8 @@ function boing(){
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let W=300, H=300, S=1, DPR=1, bg=null;
 let level = 0, sheep = [], obs = [], pen = null, fence = [], puppy = null;
-let target = null, dragging = false, hasDragged = false;
+let target = null, dragging = false, hasDragged = false, keySteer = false;
+const held = {};   // 15 Dec 2026: arrow keys / D-pad being held
 let barkT = 0, barkCD = 0, rings = [], pops = [], confetti = [];
 let state = 'menu', winTimer = 0, lastBaa = 0, time = 0;
 
@@ -358,7 +360,14 @@ function wake(s){
   setTimeout(()=>baa(s.pitch*1.1),180);
 }
 document.getElementById('woof').addEventListener('click', doWoof);
-window.addEventListener('keydown', e=>{ if (e.code==='Space'){ e.preventDefault(); doWoof(); } });
+// 15 Dec 2026: keys only on the field, so a controller can reach the menu and win buttons
+window.addEventListener('keydown', e=>{
+  if (state!=='play') return;
+  if (e.code==='Space' || e.key===' '){ e.preventDefault(); doWoof(); }
+  else if (/^Arrow/.test(e.key)){ e.preventDefault(); held[e.key] = true; }
+});
+window.addEventListener('keyup', e=>{ if (/^Arrow/.test(e.key)) held[e.key] = false; });
+window.addEventListener('blur', ()=>{ for (const k in held) held[k] = false; });
 document.getElementById('againBtn').addEventListener('click', ()=>{ ac(); startLevel(level); });
 document.getElementById('mapBtn').addEventListener('click', ()=>showMenu());
 document.getElementById('winMap').addEventListener('click', ()=>showMenu());
@@ -411,6 +420,10 @@ function update(dt){
   barkT = Math.max(0,barkT-dt); barkCD = Math.max(0,barkCD-dt);
   // puppy
   const P = puppy;
+  // 15 Dec 2026: held arrows run the puppy that way (a point just ahead of it), letting go stops it
+  const kx = (held.ArrowRight?1:0)-(held.ArrowLeft?1:0), ky = (held.ArrowDown?1:0)-(held.ArrowUp?1:0);
+  if (state==='play' && (kx||ky)){ const m = Math.hypot(kx,ky); target = {x:P.x+kx/m*90*S, y:P.y+ky/m*90*S}; keySteer = true; hasDragged = true; }
+  else if (keySteer){ target = null; keySteer = false; }
   if (target){
     const dx=target.x-P.x, dy=target.y-P.y, d=Math.hypot(dx,dy);
     const sp = Math.min(270*S, d*6);

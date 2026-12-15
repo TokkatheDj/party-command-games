@@ -1,4 +1,5 @@
 <!-- CONCEPT: PUZZLES / BRAIN (pattern completion) - Wiggle's Pattern Garden: Wiggle the caterpillar's body is a repeating pattern of coloured bumps (AB, AAB, ABB, ABC, AABB, ABAC, ABCD by colour, shape and size); kids tap the bump that comes next to finish the tail, fill gaps in the middle, or spot the one bump that doesn't fit, then the whole body plays its pattern as a little tune, munches a leaf, curls into a cocoon and pops out as a butterfly whose wings carry the pattern into a saved Butterfly Garden; five gardens of four caterpillars plus a My Pattern mode where kids invent a core and watch Wiggle repeat it. No timer, no losing - a wrong bump just boings off, then the repeats light up and the right choice glows. Ages 4-11. -->
+<!-- 15 Dec 2026 (controller check): controller play: the caterpillar fills the middle, so the D-pad walks the bump buttons (A presses); in a find-the-odd-bump round it walks the caterpillar and A picks. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1064,6 +1065,33 @@ fcv.addEventListener('pointerdown', ev => {
   flies[best.i].t.forEach((t, k) => note(t, k * 0.18));
 });
 
+/* 15 Dec 2026 (controller check): the caterpillar picture fills the middle of the screen, so a controller's D-pad had nothing
+   to move to. Arrows walk the bump buttons under it (A presses one). In a "find the bump that doesn't fit" round they walk
+   the caterpillar instead: a yellow ring shows the bump, and A / Enter / Space picks it. */
+let kbSeg = -1;
+function kbRing(now) {
+  if (kbSeg < 0 || S.mode !== 'play' || S.phase !== 'find' || !LAY || kbSeg >= S.n) return;
+  const p = segPos(kbSeg, now); cg.save(); cg.lineWidth = 6; cg.strokeStyle = '#ffcc33';
+  cg.beginPath(); cg.arc(p.x, p.y, LAY.r * 1.25, 0, Math.PI * 2); cg.stroke(); cg.restore();
+}
+document.addEventListener('keydown', e => {
+  if (S.screen !== 'play' || document.querySelector('.screen.on') || !LAY) return;
+  const k = e.key, now = performance.now();
+  if (S.mode === 'play' && S.phase === 'find') {
+    if (/^Arrow/.test(k)) { e.preventDefault(); const d = (k === 'ArrowRight' || k === 'ArrowDown') ? 1 : -1; kbSeg = kbSeg < 0 ? 0 : (kbSeg + d + S.n) % S.n; const sl = S.slots[kbSeg]; sl.bounce = now; if (sl.tok) note(sl.tok); return; }
+    if ((k === ' ' || k === 'Enter') && kbSeg >= 0 && !(e.target && e.target.tagName === 'BUTTON' && e.target.offsetParent)) { e.preventDefault(); onFindTap(kbSeg, now); }
+    return;
+  }
+  kbSeg = -1;
+  if (!/^Arrow/.test(k)) return;
+  const bs = [...paletteEl.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent);
+  if (!bs.length) return;
+  e.preventDefault();
+  let i = bs.indexOf(document.activeElement); const fwd = k === 'ArrowRight' || k === 'ArrowDown';
+  i = i < 0 ? 0 : (i + (fwd ? 1 : -1) + bs.length) % bs.length;
+  bs[i].focus({ preventScroll: true });
+});
+
 /* ---------------- input on stage ---------------- */
 cv.addEventListener('pointerdown', ev => {
   if (S.screen !== 'play') return;
@@ -1102,7 +1130,7 @@ window.addEventListener('resize', () => { LAY = null; paletteEl.querySelectorAll
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (S.screen === 'play') { tick(now); stepFx(dt); drawPlay(now); }
+  if (S.screen === 'play') { tick(now); stepFx(dt); drawPlay(now); kbRing(now); }
   else if (S.screen === 'flutter') drawFlutter(now);
   requestAnimationFrame(frame);
 }
