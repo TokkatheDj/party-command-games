@@ -1,4 +1,5 @@
 <!-- CONCEPT: Green Light Go! - hold the GO button to drive a school bus, stop at red lights (ducks cross!) and bus stops to pick up 5 animal friends - a traffic-light reaction/timing game. -->
+<!-- 15 Dec 2026: Big Kid mode - friends board in ticket order ("Next: 🐸" in the HUD); the wrong friend says "Not yet!", so plan a route and use Back. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -40,6 +41,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
   <h1>Green Light Go!</h1>
   <p>Hold the green button to drive the bus. Wait at red lights while the ducks cross, then stop at bus stops to pick up your 5 animal friends!</p>
   <button class="big" id="startBtn">▶ Let's Go!</button>
+  <button class="big" id="bigKidBtn" style="margin-top:10px">🧠 Big Kid: pick up in ticket order</button>
 </div>
 <div class="overlay hidden" id="win">
   <h1>Hooray! 🎉</h1>
@@ -89,17 +91,20 @@ const SCHOOL_X=7200;
 const lightDefs=[1500,2900,4300,5600];
 const stopDefs=[[800,'🐰'],[2200,'🐻'],[3600,'🐸'],[4950,'🐼'],[6300,'🦊']];
 let bus,lights,stops,passengers,bonks,time,parts,shake,toastT,done,started,msgCool;
+let bigKid=false,order=[],notYetT=0;
 
 function reset(){
   bus={x:60,v:0,wheel:0};
   lights=lightDefs.map((x,i)=>({x,off:Math.random()*9,prev:'g'}));
   stops=stopDefs.map(([x,a])=>({x,a,boarded:false,prog:0,hop:0}));
-  passengers=[];bonks=0;time=0;parts=[];shake=0;toastT=0;done=false;msgCool=0;
+  passengers=[];bonks=0;time=0;parts=[];shake=0;toastT=0;done=false;msgCool=0;notYetT=0;
+  order=stopDefs.map(s=>s[1]);
+  if(bigKid){do{for(let i=order.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[order[i],order[j]]=[order[j],order[i]]}}while(order.join()===stopDefs.map(s=>s[1]).join())}
   updHud();
 }
 const CYC=9,GREEN=4,YEL=5.2;
 function lstate(l){const t=(time+l.off)%CYC;return t<GREEN?'g':t<YEL?'y':'r'}
-function updHud(){document.getElementById('pass').textContent='🚌 '+passengers.length+' / 5'}
+function updHud(){document.getElementById('pass').textContent='🚌 '+passengers.length+' / 5'+(bigKid&&passengers.length<5?'  ·  Next: '+order[passengers.length]:'')}
 const toastEl=document.getElementById('toast');
 function toast(t,ms=1800){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),ms)}
 
@@ -126,7 +131,8 @@ addEventListener('keyup',e=>{
   if(e.code==='ArrowRight'||e.code==='Space'||e.code==='ArrowUp'){keys.go=false;document.getElementById('go').classList.remove('down')}
   if(e.code==='ArrowLeft'||e.code==='ArrowDown'){keys.back=false;document.getElementById('back').classList.remove('down')}
 });
-document.getElementById('startBtn').onclick=()=>{initAudio();document.getElementById('start').classList.add('hidden');started=true;reset();toast('Hold GO to drive! 🚌',2500)};
+document.getElementById('bigKidBtn').onclick=()=>{initAudio();bigKid=true;document.getElementById('start').classList.add('hidden');started=true;reset();toast('Ticket order! First: '+order[0]+' 🎫',3000)};
+document.getElementById('startBtn').onclick=()=>{initAudio();bigKid=false;document.getElementById('start').classList.add('hidden');started=true;reset();toast('Hold GO to drive! 🚌',2500)};
 document.getElementById('again').onclick=()=>{initAudio();document.getElementById('win').classList.add('hidden');reset();started=true;toast('Hold GO to drive! 🚌',2000)};
 
 /* ---------- update ---------- */
@@ -159,7 +165,10 @@ function update(dt){
   stops.forEach(s=>{
     if(s.boarded)return;
     const door=bus.x+85;
-    if(Math.abs(door-s.x)<75&&Math.abs(bus.v)<35){
+    if(Math.abs(door-s.x)<75&&Math.abs(bus.v)<35&&bigKid&&s.a!==order[passengers.length]){
+      s.prog=0;
+      if(time>notYetT){notYetT=time+2.5;toast(s.a+' says: Not yet! Find '+order[passengers.length]+' first 🎫',2200)}
+    }else if(Math.abs(door-s.x)<75&&Math.abs(bus.v)<35){
       s.prog+=dt/0.9;
       if(s.prog>=1){s.boarded=true;passengers.push(s.a);sfx.ding();sfx.honk();updHud();confetti(s.x-camX()+0,GROUND-60,35);toast(s.a+' hopped on! '+passengers.length+' / 5');}
     }else s.prog=Math.max(0,s.prog-dt*1.5);

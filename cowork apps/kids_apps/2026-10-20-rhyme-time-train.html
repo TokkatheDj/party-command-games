@@ -1,4 +1,5 @@
 <!-- CONCEPT: Rhyme Time Train - pick the picture that rhymes with the engine's word to build a choo-choo train of rhyming pals (early phonics, ages 4-8) -->
+<!-- 15 Dec 2026: Big Kid mode - tap BOTH pictures that rhyme; trick cards start with the same sound (cat: car, coat) so you have to listen to the END of the word. -->
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
@@ -54,7 +55,7 @@ canvas#fx{position:absolute;inset:0;pointer-events:none;z-index:9}
  <div id="choices"></div>
  <div class="hint">Tip: arrow keys ◀ ▶ + Enter work too!</div>
 </div>
-<div id="overlay"><div id="big">🚂🎶</div><div id="otitle" style="font-size:clamp(22px,5vw,34px);font-weight:bold">Help the train collect rhyming pals!</div><button class="btn g" id="go">▶ Let's Go!</button></div>
+<div id="overlay"><div id="big">🚂🎶</div><div id="otitle" style="font-size:clamp(22px,5vw,34px);font-weight:bold">Help the train collect rhyming pals!</div><button class="btn g" id="go">▶ Let's Go!</button><button class="btn g" id="bigkid" style="margin-top:10px">🧠 Big Kid: find BOTH rhymes</button></div>
 <canvas id="fx"></canvas>
 </div>
 <script>
@@ -73,53 +74,66 @@ const SETS=[
  [["🐭","mouse"],["🏠","house"],["🦉","owl"],["🥣","bowl"]]
 ].map(s=>s.filter(x=>x[1]!=="bake"&&x[1]!=="gel"&&x[1]!=="owl"&&x[1]!=="bowl"));
 const $=id=>document.getElementById(id);
-let ac,muted=false,score=0,round=0,cur,sel=0,locked=true,order=[];
+let ac,muted=false,score=0,round=0,cur,sel=0,locked=true,order=[],bigKid=false;
 function A(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==="suspended")ac.resume();return ac}
 function tone(f,t,d,type="sine",v=.2){if(muted)return;const c=A();if(!c)return;const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,c.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+t+d);o.connect(g);g.connect(c.destination);o.start(c.currentTime+t);o.stop(c.currentTime+t+d+.05)}
 const sfx={good(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.1,.25,"triangle"))},bad(){tone(300,0,.2,"sine",.15);tone(240,.15,.25,"sine",.15)},choo(){for(let i=0;i<4;i++){tone(120,i*.18,.1,"sawtooth",.08)}tone(660,.8,.3,"square",.07);tone(880,.8,.3,"square",.05)},win(){[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,i*.13,.3,"triangle"))},tap(){tone(700,0,.06,"square",.07)}};
 function say(t){if(muted||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=.85;u.pitch=1.2;speechSynthesis.speak(u)}catch(e){}}
 function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
-function start(){score=0;round=0;$("score").textContent=0;$("train").style.transition="none";$("train").style.transform="";$("train").innerHTML='<div class="car engine">🚂</div>';
- order=shuf(SETS.map((_,i)=>i));$("overlay").classList.add("hidden");A();sfx.choo();next()}
+function start(big){bigKid=big===true;score=0;round=0;$("score").textContent=0;$("train").style.transition="none";$("train").style.transform="";$("train").innerHTML='<div class="car engine">🚂</div>';
+ order=shuf(SETS.map((_,i)=>i).filter(i=>!bigKid||SETS[i].length>=3));$("overlay").classList.add("hidden");A();sfx.choo();next()}
 function next(){
  if(round>=10)return finish();
  const si=order[round%order.length],set=shuf(SETS[si]);
  const tgt=set[0],right=set[1];
- const others=shuf(SETS.filter((_,i)=>i!==si)).slice(0,2).map(s=>s[Math.random()*s.length|0]);
- cur={tgt,right};sel=0;locked=false;
+ let others=shuf(SETS.filter((_,i)=>i!==si)).slice(0,2).map(s=>s[Math.random()*s.length|0]);
+ let rights=[right];
+ if(bigKid){ // two rhymes to find + three trick cards, same first sound first (cat -> car, coat)
+  rights=[set[1],set[2]];
+  const pool=shuf(SETS.filter((_,i)=>i!==si).flat());
+  pool.sort((a,b)=>(b[1][0]===tgt[1][0])-(a[1][0]===tgt[1][0]));
+  others=pool.slice(0,3);
+ }
+ cur={tgt,right,rights,got:[]};sel=0;locked=false;
  $("tem").textContent=tgt[0];$("tw").textContent=tgt[1];
- const ch=shuf([right,...others]);
+ const ch=shuf([...rights,...others]);
  const box=$("choices");box.innerHTML="";
  ch.forEach((c,i)=>{const b=document.createElement("button");b.className="card";b.innerHTML='<span class="em">'+c[0]+'</span><span class="w">'+c[1]+'</span>';
   b.onclick=()=>pick(c,b,i);box.appendChild(b)});
- hl();$("prompt").textContent="What rhymes with "+tgt[1]+"? 👇";
+ hl();$("prompt").textContent=bigKid?"Find BOTH that rhyme with "+tgt[1]+"! 👇":"What rhymes with "+tgt[1]+"? 👇";
  setTimeout(()=>say(tgt[1]),250);
 }
 function hl(){[...$("choices").children].forEach((b,i)=>b.classList.toggle("sel",i===sel))}
 function pick(c,b,i){
  if(locked)return;sel=i;hl();
- if(c===cur.right){
+ if(bigKid&&cur.rights.includes(c)&&!cur.got.includes(c)&&cur.got.length===0){
+  cur.got.push(c);sfx.good();b.classList.add("right");b.disabled=true;boom(b);
+  say(cur.tgt[1]+" and "+c[1]+"! One more!");$("prompt").textContent="🎉 "+c[1]+"! Now find one more 👇";return;
+ }
+ if(bigKid&&cur.got.includes(c))return;
+ if(bigKid?cur.rights.includes(c):c===cur.right){
   locked=true;sfx.good();b.classList.add("right");
-  say(cur.tgt[1]+" and "+c[1]+" rhyme!");
-  $("prompt").textContent="🎉 "+cur.tgt[1]+" & "+c[1]+" rhyme!";
+  const pals=bigKid?cur.got[0][1]+", "+c[1]:c[1];
+  say(cur.tgt[1]+" and "+pals+" rhyme!");
+  $("prompt").textContent="🎉 "+cur.tgt[1]+" & "+pals+" rhyme!";
   const car=document.createElement("div");car.className="car";car.textContent=c[0];$("train").appendChild(car);
   score++;round++;$("score").textContent=score;boom(b);
   setTimeout(next,1900);
  }else{
   sfx.bad();b.classList.add("wrong");$("prompt").textContent="Hmm, try another one! 💛";say(c[1]+"... listen to the end sound!");
-  setTimeout(()=>{$("prompt").textContent="What rhymes with "+cur.tgt[1]+"? 👇"},1600);
+  setTimeout(()=>{$("prompt").textContent=bigKid?(cur.got.length?"Find one more that rhymes with ":"Find BOTH that rhyme with ")+cur.tgt[1]+"! 👇":"What rhymes with "+cur.tgt[1]+"? 👇"},1600);
  }
 }
 function finish(){
  locked=true;sfx.choo();const t=$("train");t.style.transition="transform 2.2s ease-in";t.style.transform="translateX(110vw)";
- setTimeout(()=>{sfx.win();$("big").textContent="🏆🚂🌟";$("otitle").innerHTML="Choo-choo! You're a Rhyme Star!<br>You built a train of "+score+" rhyming pals!";$("go").textContent="🔁 Ride Again!";$("overlay").classList.remove("hidden");say("Great job! You are a rhyme star!");
+ setTimeout(()=>{sfx.win();$("big").textContent="🏆🚂🌟";$("otitle").innerHTML="Choo-choo! You're a Rhyme Star!<br>You built a train of "+score+" rhyming pals!";$("go").textContent="🔁 Ride Again!";$("bigkid").textContent=bigKid?"🧠 Big Kid again!":"🧠 Big Kid: find BOTH rhymes";$("overlay").classList.remove("hidden");say("Great job! You are a rhyme star!");
   for(let i=0;i<5;i++)setTimeout(()=>boom(null),i*300)},2300);
 }
 $("target").onclick=()=>{if(cur){sfx.tap();say(cur.tgt[1])}};
-$("go").onclick=start;
+$("go").onclick=()=>start(false);$("bigkid").onclick=()=>start(true);
 $("mute").onclick=()=>{muted=!muted;$("mute").textContent=muted?"🔇":"🔊";if(muted&&window.speechSynthesis)speechSynthesis.cancel()};
 document.addEventListener("keydown",e=>{
- if(!$("overlay").classList.contains("hidden")){if(e.key==="Enter"||e.key===" "){e.preventDefault();start()}return}
+ if(!$("overlay").classList.contains("hidden")){if(e.key==="Enter"||e.key===" "){e.preventDefault();start(bigKid)}return}
  const n=$("choices").children.length;if(locked||!n)return;
  if(e.key==="ArrowRight"){sel=(sel+1)%n;hl();sfx.tap()}
  else if(e.key==="ArrowLeft"){sel=(sel+n-1)%n;hl();sfx.tap()}
