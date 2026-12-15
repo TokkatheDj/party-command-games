@@ -1,4 +1,5 @@
 <!-- CONCEPT: Feed the Munch Monster — a cozy feed-the-creature game where kids tap foods that match the monster's craving (a color, or a number to count out) to fill its belly; sneaky color-recognition + counting, no timer, no fail-shaming. -->
+<!-- 14 Dec 2026: Big Kid button - two-part cravings ("exactly 4 RED foods", "no RED food - anything else!"). -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -127,6 +128,7 @@
     <p>Tap the right foods to fill its tummy. 😋</p>
   </div>
   <button class="bigbtn" id="startBtn">▶ Let's Play!</button>
+  <button class="bigbtn" id="bigKidBtn" style="margin-top:10px">🧠 Big Kid</button>
 </div>
 
 <!-- Milestone overlay -->
@@ -177,6 +179,7 @@
   /* ---------- State ---------- */
   var score=0, fed=0, bellyTarget=4, bellyNow=0;
   var mode="color", targetColor="red", countNeeded=3, countDone=0;
+  var bigKid=false;   // Big Kid cravings: "colorcount" (exactly N of a colour) and "notcolor" (anything but a colour)
 
   var $ = function(id){ return document.getElementById(id); };
   var field=$("field"), cravingEl=$("craving"), bellyEl=$("belly"), monster=$("monster"), blob=$("blob");
@@ -211,8 +214,15 @@
     blob.style.background = pick(MONSTER_COLORS);
     bellyNow=0; countDone=0;
     bellyTarget = 4 + rint(2); // 4 or 5
-    mode = Math.random()<0.5 ? "color" : "count";
-    if(mode==="color"){
+    mode = bigKid ? (Math.random()<0.5 ? "colorcount" : "notcolor") : (Math.random()<0.5 ? "color" : "count");
+    if(mode==="colorcount"){
+      var ck2 = pick(Object.keys(COLORS)); targetColor = ck2;
+      countNeeded = 3 + rint(3); bellyTarget = countNeeded;
+      cravingEl.innerHTML = 'Feed me exactly <b>'+countNeeded+' '+COLORS[ck2].name+'</b> foods! <span class="swatch" style="background:'+COLORS[ck2].hex+'"></span>';
+    } else if(mode==="notcolor"){
+      var ck3 = pick(Object.keys(COLORS)); targetColor = ck3;
+      cravingEl.innerHTML = 'No <b>'+COLORS[ck3].name+'</b> food! Anything else! <span class="swatch" style="background:'+COLORS[ck3].hex+';outline:3px solid #e33;outline-offset:2px"></span> 🚫';
+    } else if(mode==="color"){
       var ck = pick(Object.keys(COLORS));
       targetColor = ck;
       cravingEl.innerHTML = 'I want <b>'+COLORS[ck].name+'</b> food! <span class="swatch" style="background:'+COLORS[ck].hex+'"></span>';
@@ -229,7 +239,10 @@
   function layoutFood(){
     field.innerHTML="";
     var items=[];
-    if(mode==="color"){
+    if(mode==="notcolor"){   // 4 of the colour it does NOT want, 5 it does
+      for(var n1=0;n1<4;n1++) items.push({emoji:pick(COLORS[targetColor].foods),color:targetColor,ok:false});
+      while(items.length<9){ var g=pick(ALLFOODS); if(g.color!==targetColor) items.push({emoji:g.emoji,color:g.color,ok:true}); }
+    } else if(mode==="color" || mode==="colorcount"){
       var matches = COLORS[targetColor].foods;
       var need = bellyTarget + 1; // ensure enough correct ones available
       for(var i=0;i<need;i++){ items.push({emoji:pick(matches),color:targetColor,ok:true}); }
@@ -252,9 +265,12 @@
   function refillSlot(btn){
     // replace an eaten food with a fresh one so field stays full
     var it;
-    if(mode==="color" && Math.random()<0.6){
+    if(mode==="notcolor"){
+      var g2; var bad=Math.random()<0.45; do{ g2=pick(ALLFOODS); }while(bad ? g2.color!==targetColor : g2.color===targetColor);
+      it={emoji:g2.emoji,color:g2.color,ok:!bad};
+    } else if((mode==="color"||mode==="colorcount") && Math.random()<0.6){
       it={emoji:pick(COLORS[targetColor].foods),color:targetColor,ok:true};
-    } else if(mode==="color"){
+    } else if(mode==="color"||mode==="colorcount"){
       var f; do{ f=pick(ALLFOODS); }while(f.color===targetColor);
       it={emoji:f.emoji,color:f.color,ok:false};
     } else {
@@ -273,11 +289,11 @@
     if(it.ok){
       btn.classList.add("gone");
       chomp(); chompFace(); pupilsTo();
-      bellyNow++; if(mode==="count") countDone++;
+      bellyNow++; if(mode==="count"||mode==="colorcount") countDone++;
       score++; $("score").textContent=score;
       praise(btn);
       drawBelly();
-      var done = (mode==="count") ? (countDone>=countNeeded) : (bellyNow>=bellyTarget);
+      var done = (mode==="count"||mode==="colorcount") ? (countDone>=countNeeded) : (bellyNow>=bellyTarget);
       if(done){ feedComplete(); }
       else { setTimeout(function(){ refillSlot(btn); }, 360); }
     } else {
@@ -356,7 +372,10 @@
 
   /* ---------- Buttons ---------- */
   $("startBtn").addEventListener("click", function(){
-    audio(); $("startOv").classList.add("hidden"); busy=false; newMonster();
+    audio(); bigKid=false; $("startOv").classList.add("hidden"); busy=false; newMonster();
+  });
+  $("bigKidBtn").addEventListener("click", function(){
+    audio(); bigKid=true; $("startOv").classList.add("hidden"); busy=false; newMonster();
   });
   $("nextBtn").addEventListener("click", function(){
     $("winOv").classList.add("hidden"); busy=false; newMonster();

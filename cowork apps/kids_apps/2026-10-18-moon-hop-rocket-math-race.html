@@ -1,4 +1,5 @@
 <!-- CONCEPT: Rocket math race - answer easy add/subtract questions to blast your rocket up to the moon ahead of a friendly alien rocket. -->
+<!-- 14 Dec 2026: Big Kid level - missing-number puzzles to 20 (7 + ? = 15, ? - 4 = 9); the hint turns it into the matching fact. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -73,6 +74,7 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
     <button class="btn green" data-lv="1">⭐ Easy<small>add up to 5</small></button>
     <button class="btn blue" data-lv="2">⭐⭐ Medium<small>add up to 10</small></button>
     <button class="btn purple" data-lv="3">⭐⭐⭐ Big<small>add &amp; take away</small></button>
+    <button class="btn green" data-lv="4">🧠 Big Kid<small>find the missing number</small></button>
   </div>
   <div class="desc" style="font-size:16px;margin-top:4px">Tap an answer, or use ← → arrows and Enter.</div>
 </div>
@@ -160,21 +162,35 @@ function makeQ(){
   var a,b,op="+",ans,max;
   if(level===1){ max=5; a=rnd(0,max); b=rnd(1,max-a||1); if(a+b>max){b=max-a; if(b<1){a=rnd(0,3);b=rnd(1,2);}} ans=a+b; }
   else if(level===2){ max=10; a=rnd(1,9); b=rnd(1,max-a); ans=a+b; }
+  else if(level===4){   // Big Kid: one number is hidden, answers 1-20
+    var kind=rnd(0,3), x, y, z;
+    if(kind<2){ x=rnd(2,12); y=rnd(2,Math.min(9,20-x)); z=x+y;        // x + y = z
+      if(kind===0) return finishQ(x+" + ? = "+z, y, z+" − "+x+" = ?");
+      return finishQ("? + "+y+" = "+z, x, z+" − "+y+" = ?"); }
+    x=rnd(6,20); y=rnd(1,Math.min(9,x-1)); z=x-y;                      // x - y = z
+    if(kind===2) return finishQ(x+" − ? = "+z, y, x+" − "+z+" = ?");
+    return finishQ("? − "+y+" = "+z, x, z+" + "+y+" = ?");
+  }
   else {
     if(Math.random()<0.5){ a=rnd(3,15); b=rnd(1,20-a>0?Math.min(20-a,9):1); ans=a+b; }
     else { op="-"; a=rnd(4,15); b=rnd(1,Math.min(a,9)); ans=a-b; }
   }
   if(cur&&cur.text===a+" "+op+" "+b) return makeQ();
+  return finishQ(a+" "+op+" "+b, ans, null, a, b, op);
+}
+function finishQ(text, ans, hint, a, b, op){
+  if(cur&&cur.text===text) return makeQ();
   var opts=[ans], tries=0;
   while(opts.length<3&&tries<60){ tries++; var d=ans+rnd(-3,3); if(d<0||opts.indexOf(d)>=0)continue; opts.push(d); }
   while(opts.length<3){ var e=ans+opts.length+1; if(opts.indexOf(e)<0)opts.push(e); }
   opts.sort(function(){return Math.random()-.5});
-  return {a:a,b:b,op:op,ans:ans,opts:opts,text:a+" "+op+" "+b};
+  return {a:a,b:b,op:op,ans:ans,opts:opts,text:text,hint:hint,missing:!!hint};
 }
 var ITEMS=["⭐","🍎","🐟","🎈","🍪","🐞","🍓","🐥"];
 function groupHTML(n,cls,item){ var h='<span class="grp">'; for(var i=0;i<n;i++) h+='<span class="'+(cls&&i>=cls?'gone':'')+'">'+item+'</span>'; return h+'</span>'; }
 function showVisual(q){
   var v=$("visual"); v.classList.remove("hint");
+  if(q.missing){ v.innerHTML=""; return; }   // Big Kid: no counting pictures, just think
   var item=ITEMS[rnd(0,ITEMS.length-1)];
   if(q.op==="+"){
     if(q.a+q.b<=12) v.innerHTML=groupHTML(q.a,0,item)+'<span class="op">+</span>'+groupHTML(q.b,0,item);
@@ -189,7 +205,7 @@ function show(id){ ["title","game","end"].forEach(function(s){ $(s).classList.to
 function startGame(lv){
   level=lv; myStep=0; rivalStep=0; qCount=0; streak=0; firstTry=0; playing=true; cur=null;
   buildTrack(); show("game"); clearInterval(rivalTimer);
-  var speed = level===1?10500:level===2?9000:8000;
+  var speed = level===1?10500:level===2?9000:level===3?8000:9500;   // Big Kid puzzles take more thinking
   rivalTimer=setInterval(function(){ if(playing&&rivalStep<RIVAL_CAP&&rivalStep<myStep+3){ rivalStep++; place(); sRival(); } },speed);
   nextQ();
 }
@@ -197,7 +213,7 @@ function nextQ(){
   locked=false; gotWrongThisQ=false; wrongs=0; qCount++;
   cur=makeQ();
   $("hud").textContent="Step "+Math.min(myStep+1,STEPS)+" of "+STEPS+(streak>=3?"   🔥 "+streak+" in a row!":"");
-  $("question").textContent=cur.text+" = ?";
+  $("question").textContent=cur.missing?cur.text:cur.text+" = ?";
   showVisual(cur);
   var box=$("answers"); box.innerHTML="";
   cur.opts.forEach(function(n,i){
@@ -227,6 +243,7 @@ function pick(btn,n){
     $("hud").textContent="Step "+(myStep+1)+" of "+STEPS;
     if(wrongs>=2){
       $("visual").classList.add("hint");
+      if(cur.missing) $("visual").textContent="Hint: "+cur.hint;
       var bs=document.querySelectorAll(".ans"); for(var i=0;i<bs.length;i++) if(+bs[i].dataset.n===cur.ans) bs[i].classList.add("glow");
     }
   }
