@@ -1,0 +1,670 @@
+<!-- CONCEPT: PUZZLE NIGHT - PUZZLES / BRAIN (flip-gate routing: plan drops through toggling flippers) - Marlo's Berry Chutes: Marlo the mouse drops berries into holes at the top of a wooden chute tree; at every fork a flipper sends the berry the way it points and then FLIPS to the other side, so each drop changes where the next one goes; kids plan which hole to use so every coloured basket fills exactly (a berry that lands in a full basket bounces out as a slip - 0 slips = 3 stars, 1-2 = 2, more = 1 - a free Back undoes a drop, a drop that makes the baskets impossible to finish costs a star when you undo it). Every puzzle is generated fresh by playing a random hidden solution, then checked by an exhaustive solver; five levels grow from 1 flipper with "lands here" tags to 5 flippers and 3 holes, then two Big kids levels (ages 9-11) with 7-8 flippers, no dead-end warnings and puzzles rejected if simple greedy play or one-hole play could win. Hint names the next useful hole (or says Back) and caps stars at 2; stars saved when earned; arrow keys; read-aloud. No timer, no losing. Ages 4-11. [style: Paper Cutout / sound: Plucked String] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Marlo's Berry Chutes</title>
+<style>
+:root{
+  --bg:#fdf6e3; --panel:#ffffff; --ink:#1b1030; --muted:#5a4e6e; --btn:#f4a259;
+  --wood:#f1d3a1; --wood2:#e2b877; --nut:#a0612b; --cap:#6b3e1a; --leaf:#7cb518;
+  --dark:#1b1030; --glow:#ffd23f;
+  --r:14px; --sh:4px 4px 0 var(--ink);
+  --font:"Fredoka","Trebuchet MS","Comic Sans MS",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:var(--font);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font-family:inherit;color:var(--ink);cursor:pointer}
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:12px 12px 24px}
+.wrap{max-width:620px;margin:0 auto}
+.btn{background:var(--btn);border:3px solid var(--ink);border-radius:12px;box-shadow:var(--sh);
+  min-height:48px;min-width:48px;padding:8px 14px;font-size:clamp(16px,4.4vw,20px);font-weight:700;
+  transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+.btn.plain{background:var(--panel)}
+.btn[aria-pressed="true"]{background:var(--dark);color:#fff}
+.btn:disabled{background:#eee3cf;cursor:default}
+.btn.glow{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:var(--sh),0 0 0 0 var(--glow)}50%{box-shadow:var(--sh),0 0 0 7px var(--glow)}}
+h1{font-size:clamp(30px,9vw,48px);margin:6px 0 2px;line-height:1.05;text-shadow:3px 3px 0 var(--btn)}
+.lead{font-size:clamp(16px,4.3vw,20px);color:var(--muted);margin:4px 0 12px;line-height:1.35}
+.card{background:var(--panel);border:3px solid var(--ink);border-radius:var(--r);box-shadow:var(--sh)}
+.tilt1{transform:rotate(-1.2deg)} .tilt2{transform:rotate(1deg)}
+.hero{display:flex;gap:12px;align-items:center;padding:12px 14px;margin:10px 0 16px}
+.hero .face{font-size:54px;line-height:1}
+.hero p{margin:0;font-size:clamp(15px,4vw,18px);line-height:1.35}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.lvl{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px 12px;min-height:96px;
+  background:var(--panel);border:3px solid var(--ink);border-radius:var(--r);box-shadow:var(--sh);font-size:17px;font-weight:700}
+.lvl:nth-child(odd){transform:rotate(-1deg)} .lvl:nth-child(even){transform:rotate(1deg)}
+.lvl:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+.lvl .num{font-size:14px;color:var(--muted)}
+.lvl .st{font-size:20px;letter-spacing:2px}
+.badge{display:inline-block;background:var(--dark);color:#fff;border-radius:8px;padding:2px 8px;font-size:13px}
+.lvl.big{background:#fff1dc}
+.ribbons{margin:16px 0 4px;font-size:17px;min-height:24px}
+.toprow{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.toprow .left,.toprow .right{display:flex;gap:8px;align-items:center}
+.lvTitle{font-size:clamp(17px,4.6vw,22px);font-weight:700;min-width:0;overflow-wrap:anywhere}
+.stars{font-size:24px;letter-spacing:1px;white-space:nowrap}
+.stars .off{color:#c9bfae}
+.msg{display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px 12px;min-height:62px;font-size:clamp(15px,4.2vw,19px);line-height:1.3}
+.msg .face{font-size:34px;flex:none}
+.msg span{min-width:0}
+.boardArea{display:flex;flex-direction:column;align-items:center}
+.holes{display:grid;gap:0;margin:0 auto}
+.holes>div{display:flex;justify-content:center;align-items:flex-end;min-width:0}
+.hole{width:min(92%,64px);min-height:56px;padding:2px;border:3px solid var(--ink);border-radius:14px 14px 6px 6px;
+  background:var(--btn);box-shadow:3px 3px 0 var(--ink);font-size:26px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.hole:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.hole:disabled{cursor:default}
+.hole .tag{display:block;width:22px;height:12px;border:2px solid var(--ink);border-radius:4px}
+.hole.glow{animation:pulse 1.2s ease-in-out infinite}
+svg.board{display:block;margin:0 auto}
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.flip{transform-box:view-box;transition:transform .2s ease-out}
+.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.pop{animation:popin .3s ease-out}
+@keyframes popin{0%{transform:scale(.2)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+.overlay{position:fixed;inset:0;background:rgba(27,16,48,.45);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
+.winbox{padding:18px 18px 20px;max-width:360px;width:100%;text-align:center}
+.winbox h2{margin:4px 0;font-size:clamp(26px,7vw,34px)}
+.winbox .bigstars{font-size:44px;margin:6px 0}
+.winbox p{margin:6px 0 14px;font-size:18px}
+.winbox .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.leafbit{position:absolute;top:-30px;font-size:26px;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+.how{padding:12px 14px;margin-top:16px;font-size:16px;line-height:1.4}
+.how h2{margin:0 0 6px;font-size:20px}
+.how ul{margin:0;padding-left:20px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){ .btn.glow,.hole.glow{animation:none;outline:4px solid var(--glow);outline-offset:2px} .leafbit{display:none} .flip{transition:none} }
+</style>
+</head>
+<body>
+
+<section id="home" class="screen" aria-labelledby="t1">
+ <div class="wrap">
+  <div class="toprow">
+   <h1 id="t1">Marlo's Berry Chutes</h1>
+   <button id="muteH" class="btn plain" aria-pressed="false" aria-label="Sound off">🔊</button>
+  </div>
+  <p class="lead">Drop berries down the wooden chutes. Every flipper flips after a berry goes by - plan your drops so each basket fills up just right!</p>
+  <div class="card hero tilt1"><div class="face" aria-hidden="true">🐭</div>
+   <p>Hi, I'm Marlo! Tap a hole to drop a berry. Watch the orange flippers - they send the berry the way they point, then swing the other way.</p></div>
+  <div class="levels" id="levels"></div>
+  <div class="ribbons" id="ribbons"></div>
+  <div class="card how tilt2">
+   <h2>How to play</h2>
+   <ul>
+    <li>Tap a hole at the top (or use the arrow keys and Enter) to drop a berry.</li>
+    <li>A flipper sends the berry the way it points, then flips to the other side.</li>
+    <li>Fill every basket exactly. A full basket bounces the berry back out (the flippers swing back too) - bounces cost stars.</li>
+    <li>Stars: no slips = 3, one or two slips = 2, more = 1.</li>
+    <li>Back undoes your last drop for free - unless that drop made the baskets impossible to finish.</li>
+    <li>Hint shows a good next hole, but then the best you can get is 2 stars.</li>
+    <li>Big kids levels give no warnings and need real planning.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+
+<section id="game" class="screen" hidden aria-labelledby="lvTitle">
+ <div class="wrap">
+  <div class="toprow">
+   <div class="left"><button id="homeB" class="btn plain" aria-label="Home">🏠</button>
+    <div class="lvTitle" id="lvTitle">Level</div></div>
+   <div class="right"><div class="stars" id="stars" aria-live="polite"></div>
+    <button id="muteG" class="btn plain" aria-pressed="false" aria-label="Sound off">🔊</button></div>
+  </div>
+  <div class="card msg" id="msgBox"><div class="face" aria-hidden="true">🐭</div><span id="msg" aria-live="polite"></span>
+   <button id="readB" class="btn plain" aria-label="Read aloud" style="margin-left:auto;flex:none">🗣️</button></div>
+  <div class="boardArea" id="boardArea">
+   <div class="holes" id="holes"></div>
+   <div id="svgHost"></div>
+  </div>
+  <div class="controls">
+   <button id="backB" class="btn">↩ Back</button>
+   <button id="hintB" class="btn">💡 Hint</button>
+   <button id="resetB" class="btn plain">Start over</button>
+  </div>
+ </div>
+ <div class="overlay" id="win" hidden>
+  <div class="card winbox tilt1" role="dialog" aria-modal="true" aria-labelledby="winT">
+   <h2 id="winT">All full!</h2>
+   <div class="bigstars" id="winStars"></div>
+   <p id="winMsg"></p>
+   <div class="row">
+    <button id="nextB" class="btn">Next level ➜</button>
+    <button id="againB" class="btn plain">New puzzle</button>
+    <button id="home2B" class="btn plain">Home</button>
+   </div>
+  </div>
+ </div>
+</section>
+
+<script>
+'use strict';
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KEY = 'cowork-marlochutes-';
+const $ = id => document.getElementById(id);
+const REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+const LEVELS = [
+  { name: 'First Drops',  L: 3, R: 1, G: 1, H: 2, N: 3, tags: true,
+    intro: 'Tap a hole to drop a berry! The little colour tag under each hole shows which basket it lands in.' },
+  { name: 'Two Flippers', L: 3, R: 2, G: 2, H: 2, N: 4, tags: true,
+    intro: 'Two flippers now. Each one flips to the other side after a berry goes by!' },
+  { name: 'Four Baskets', L: 4, R: 2, G: 3, H: 2, N: 5, noSingle: true,
+    intro: 'No more tags! Follow the flippers with your finger before you drop.' },
+  { name: 'Three Holes',  L: 4, R: 3, G: 4, H: 3, N: 6, noSingle: true, pMax: 0.4,
+    intro: 'Three holes! Which one helps a basket that still needs berries?' },
+  { name: 'Busy Tree',    L: 5, R: 3, G: 5, H: 3, N: 7, noSingle: true, pMax: 0.25,
+    intro: 'Five flippers. Plan ahead - every drop changes where the next one goes.' },
+  { name: 'Twisty Trunk', L: 5, R: 4, G: 7, H: 3, N: 9, big: true, noSingle: true, noGreedy: true, pMax: 0.06,
+    intro: 'Big kids: no warnings if you get stuck. Plan the whole way down!' },
+  { name: 'Grand Oak',    L: 6, R: 4, G: 8, H: 3, N: 10, big: true, noSingle: true, noGreedy: true, pMax: 0.03,
+    intro: 'Big kids: six baskets and eight flippers. Think several drops ahead!' },
+];
+const HOLE_ICON = ['🍂', '🌼', '🍄'], HOLE_NAME = ['leaf', 'flower', 'mushroom'];
+const BASKETS = [['red', '#e4572e'], ['blue', '#3a86ff'], ['yellow', '#ffd23f'], ['green', '#2ec27e'], ['purple', '#9b5de5'], ['pink', '#ff8fab']];
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+
+let bestStars = load(KEY + 'stars', []); if (!Array.isArray(bestStars)) bestStars = [];
+let muted = !!load(KEY + 'muted', false);
+
+/* ---------------- puzzle model ---------------- */
+const rnd = n => Math.floor(Math.random() * n);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function buildLayout(cfg) {
+  const { L, R, G, H } = cfg, cap = Math.floor(L / 2);
+  if (G < R || G > R * cap) return null;
+  const per = new Array(R).fill(1); let left = G - R, guard = 0;
+  while (left > 0 && guard++ < 200) { const r = rnd(R); if (per[r] < cap) { per[r]++; left--; } }
+  if (left > 0) return null;
+  const gates = [], gateAt = [];
+  for (let r = 0; r < R; r++) {
+    const row = new Array(L).fill(null); let placed = 0, tries = 0;
+    while (placed < per[r] && tries++ < 80) {
+      const i = rnd(L - 1); if (row[i] || row[i + 1]) continue;
+      const g = { id: gates.length, row: r, i }; gates.push(g); row[i] = row[i + 1] = g; placed++;
+    }
+    if (placed < per[r]) return null;
+    gateAt.push(row);
+  }
+  const holes = shuffle([...Array(L).keys()]).slice(0, H).sort((a, b) => a - b);
+  return { L, R, gates, gateAt, holes, flips0: gates.map(() => rnd(2)) };
+}
+// One berry through the tree. A flipper sends it to lane i (0) or i+1 (1), then flips.
+function drop(p, flips, h) {
+  let lane = p.holes[h]; const f = flips.slice(), used = [];
+  for (let r = 0; r < p.R; r++) { const g = p.gateAt[r][lane]; if (g) { lane = g.i + f[g.id]; f[g.id] ^= 1; used.push(g.id); } }
+  return { lane, flips: f, used };
+}
+const isFull = (p, c) => c.every((v, i) => v === p.need[i]);
+// Exhaustive solver: number of drop orders that finish from this state (0 = dead end).
+function makeSolver(p) {
+  const memo = new Map();
+  const ways = (flips, counts) => {
+    if (isFull(p, counts)) return 1;
+    const k = flips.join('') + '|' + counts.join('');
+    const m = memo.get(k); if (m !== undefined) return m;
+    let w = 0;
+    for (let h = 0; h < p.holes.length; h++) {
+      const d = drop(p, flips, h); if (counts[d.lane] >= p.need[d.lane]) continue;
+      const c = counts.slice(); c[d.lane]++; w += ways(d.flips, c);
+    }
+    memo.set(k, w); return w;
+  };
+  return ways;
+}
+function playsOut(p, choose) {
+  let f = p.flips0.slice(); const c = new Array(p.L).fill(0);
+  for (let s = 0; s < p.N; s++) {
+    const h = choose(f, c); if (h < 0) return false;
+    const d = drop(p, f, h); if (c[d.lane] >= p.need[d.lane]) return false;
+    c[d.lane]++; f = d.flips;
+  }
+  return isFull(p, c);
+}
+const fitsAt = (p, f, c, h) => { const d = drop(p, f, h); return c[d.lane] < p.need[d.lane]; };
+function genPuzzle(cfg) {
+  const t0 = performance.now(); let best = null, bestP = 2;
+  for (let a = 0; a < 40000; a++) {
+    if (best && performance.now() - t0 > (cfg.big ? 900 : 300)) break;
+    const p = buildLayout(cfg); if (!p) continue;
+    p.N = cfg.N;
+    // play a random hidden solution - its result becomes the basket sizes
+    let f = p.flips0.slice(); const c = new Array(p.L).fill(0), used = new Set();
+    for (let s = 0; s < cfg.N; s++) { const d = drop(p, f, rnd(cfg.H)); c[d.lane]++; f = d.flips; d.used.forEach(u => used.add(u)); }
+    if (c.some(v => v < 1 || v > 4)) continue;
+    if (used.size < p.gates.length) continue;        // every flipper matters
+    p.need = c;
+    if (cfg.noSingle) { let bad = false; for (let h = 0; h < cfg.H; h++) if (playsOut(p, () => h)) { bad = true; break; } if (bad) continue; }
+    if (cfg.noGreedy) {
+      const first = (f, c) => { for (let h = 0; h < cfg.H; h++) if (fitsAt(p, f, c, h)) return h; return -1; };
+      const last = (f, c) => { for (let h = cfg.H - 1; h >= 0; h--) if (fitsAt(p, f, c, h)) return h; return -1; };
+      const neediest = (f, c) => { let bh = -1, bv = 0; for (let h = 0; h < cfg.H; h++) { const d = drop(p, f, h), room = p.need[d.lane] - c[d.lane]; if (room > bv) { bv = room; bh = h; } } return bh; };
+      if (playsOut(p, first) || playsOut(p, last) || playsOut(p, neediest)) continue;
+    }
+    const ways = makeSolver(p)(p.flips0, new Array(p.L).fill(0));
+    if (ways < 1) continue;                            // solver check before showing
+    const prob = ways / Math.pow(cfg.H, cfg.N);        // chance that random dropping wins
+    if (prob >= 1) continue;
+    p.prob = prob; p.ways = ways;
+    if (!cfg.pMax || prob <= cfg.pMax) return p;
+    if (prob < bestP) { bestP = prob; best = p; }
+  }
+  return best;
+}
+
+/* ---------------- sound: Plucked String (Karplus-Strong) ---------------- */
+let AC = null, master = null; const bufs = new Map();
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor();
+    master = AC.createGain(); master.gain.value = muted ? 0 : 0.7;
+    master.connect(comp); comp.connect(AC.destination);
+  } catch (e) { AC = null; }
+}
+function ksBuf(freq, damp, dur, bright) {
+  const key = freq.toFixed(1) + '_' + damp + '_' + dur + '_' + bright;
+  if (bufs.has(key)) return bufs.get(key);
+  const sr = AC.sampleRate, len = Math.floor(sr * dur), b = AC.createBuffer(1, len, sr), out = b.getChannelData(0);
+  const N = Math.max(2, Math.round(sr / freq)), d = new Float32Array(N);
+  let prev = 0; for (let i = 0; i < N; i++) { prev += ((Math.random() * 2 - 1) - prev) * bright; d[i] = prev; } // short noise burst
+  let idx = 0;
+  for (let i = 0; i < len; i++) { const a = d[idx], nb = d[(idx + 1) % N]; out[i] = a * 0.6; d[idx] = damp * 0.5 * (a + nb); idx = (idx + 1) % N; } // delay 1/f + lowpass in loop
+  bufs.set(key, b); return b;
+}
+function pluck(freq, o = {}) {
+  if (!AC || muted) return;
+  const { vol = 0.5, damp = 0.996, dur = 1, bright = 0.6, when = 0 } = o;
+  const t = AC.currentTime + when, s = AC.createBufferSource(), g = AC.createGain();
+  s.buffer = ksBuf(freq, damp, dur, bright);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.setValueAtTime(vol, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
+}
+const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+const sTap = () => pluck(1174.7, { vol: 0.28, damp: 0.985, dur: 0.3, bright: 0.8 });
+const sClack = () => pluck(196, { vol: 0.5, damp: 0.86, dur: 0.14, bright: 0.9 });
+const sLand = k => { pluck(PENTA[k % 6] / 2, { vol: 0.45, dur: 0.9 }); pluck(PENTA[k % 6], { vol: 0.3, dur: 0.9, when: 0.06 }); };
+const sOops = () => { pluck(233, { vol: 0.5, damp: 0.95, dur: 0.4, bright: 0.3 }); pluck(175, { vol: 0.5, damp: 0.95, dur: 0.5, bright: 0.3, when: 0.18 }); };
+const sBack = () => pluck(392, { vol: 0.3, damp: 0.98, dur: 0.35, bright: 0.4 });
+const sMotif = () => [392, 523.25, 659.25].forEach((f, i) => pluck(f, { vol: 0.4, dur: 1.1, when: i * 0.12 }));
+const sWin = () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => pluck(f, { vol: 0.42, dur: 1.4, when: i * 0.09 }));
+
+function speak(t) {
+  if (!('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, ' ')); u.rate = 0.95; speechSynthesis.speak(u); } catch (e) {}
+}
+
+/* ---------------- drawing ---------------- */
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const LW = 100, RH = 100, TOP = 34, BASK = 128;
+const laneX = i => i * LW + LW / 2, rowY = r => TOP + r * RH;
+const INK = '#1b1030';
+function berryShape(parent, x, y, s) {
+  const g = el('g', {}, parent);
+  el('circle', { cx: x, cy: y + 2 * s, r: 12 * s, fill: '#4b3aa8', stroke: INK, 'stroke-width': 2.5 }, g);
+  el('circle', { cx: x - 4 * s, cy: y - 2 * s, r: 3 * s, fill: '#b8b0f0' }, g);
+  el('path', { d: `M${x} ${y - 10 * s} Q${x + 10 * s} ${y - 20 * s} ${x + 14 * s} ${y - 10 * s} Q${x + 6 * s} ${y - 8 * s} ${x} ${y - 10 * s} Z`, fill: '#3f8f2a', stroke: INK, 'stroke-width': 2, 'stroke-linejoin': 'round' }, g);
+  return g;
+}
+
+let S = { round: 0, view: {} };
+
+function buildBoard() {
+  const p = S.p, W = p.L * LW, H = TOP + p.R * RH + BASK;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'board', role: 'img', 'aria-label': `Chute tree with ${plural(p.gates.length, 'flipper', 'flippers')} and ${plural(p.L, 'basket', 'baskets')}` });
+  el('rect', { x: 3, y: 3, width: W - 6, height: H - 6, rx: 16, fill: '#fff8ea', stroke: INK, 'stroke-width': 3 }, svg);
+  const segs = [], bottom = TOP + p.R * RH + 20;
+  for (let lane = 0; lane < p.L; lane++) {
+    const x = laneX(lane); let y = TOP - 16;
+    for (let r = 0; r < p.R; r++) {
+      const g = p.gateAt[r][lane]; if (!g) continue;
+      const y0 = rowY(r), px = (g.i + 1) * LW;
+      segs.push([x, y, x, y0 + 4], [x, y0 + 4, px, y0 + 45], [px, y0 + 45, x, y0 + 84]);
+      y = y0 + 84;
+    }
+    segs.push([x, y, x, bottom]);
+  }
+  const ch = el('g', {}, svg);
+  for (const [a, b, c, d] of segs) el('line', { x1: a, y1: b, x2: c, y2: d, stroke: INK, 'stroke-width': 30, 'stroke-linecap': 'round' }, ch);
+  for (const [a, b, c, d] of segs) el('line', { x1: a, y1: b, x2: c, y2: d, stroke: '#f1d3a1', 'stroke-width': 22, 'stroke-linecap': 'round' }, ch);
+  // tops: open funnel under a hole, a wooden cap otherwise
+  for (let lane = 0; lane < p.L; lane++) {
+    const x = laneX(lane);
+    if (p.holes.includes(lane)) el('path', { d: `M${x - 32} ${TOP - 30} L${x + 32} ${TOP - 30} L${x + 13} ${TOP - 8} L${x - 13} ${TOP - 8} Z`, fill: '#f4a259', stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, svg);
+    else el('circle', { cx: x, cy: TOP - 16, r: 14, fill: '#6b3e1a', stroke: INK, 'stroke-width': 3 }, svg);
+  }
+  // flippers
+  S.view.flips = p.gates.map(g => {
+    const px = (g.i + 1) * LW, py = rowY(g.row) + 45;
+    const grp = el('g', { class: 'flip' }, svg); grp.style.transformOrigin = `${px}px ${py}px`;
+    el('path', { d: `M${px - 9} ${py} L${px + 9} ${py} L${px + 6} ${py + 44} L${px} ${py + 56} L${px - 6} ${py + 44} Z`, fill: '#f4a259', stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, grp);
+    el('circle', { cx: px, cy: py, r: 9, fill: INK }, svg);
+    return grp;
+  });
+  // baskets
+  const by = bottom - 2; S.view.baskets = []; S.view.slots = [];
+  for (let lane = 0; lane < p.L; lane++) {
+    const x = laneX(lane), g = el('g', {}, svg), n = p.need[lane];
+    el('path', { d: `M${x - 44} ${by} L${x + 44} ${by} L${x + 35} ${by + 96} L${x - 35} ${by + 96} Z`, fill: BASKETS[lane][1], stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, g);
+    el('rect', { x: x - 34, y: by + 12, width: 68, height: 76, rx: 10, fill: '#fff8ea', stroke: INK, 'stroke-width': 2 }, g);
+    const slots = [];
+    for (let k = 0; k < n; k++) {
+      let sx, sy;
+      if (n <= 2) { sx = x + (k - (n - 1) / 2) * 32; sy = by + 50; }
+      else { const row = Math.floor(k / 2), inRow = (row === 1 && n === 3) ? 1 : 2; sx = x + (inRow === 1 ? 0 : (k % 2 - 0.5) * 32); sy = by + 32 + row * 36; }
+      const empty = el('circle', { cx: sx, cy: sy + 2, r: 12, fill: 'none', stroke: INK, 'stroke-width': 2, 'stroke-dasharray': '4 3' }, g);
+      const full = berryShape(g, sx, sy, 0.95); full.setAttribute('visibility', 'hidden');
+      slots.push({ empty, full });
+    }
+    S.view.baskets.push(g); S.view.slots.push(slots);
+  }
+  const ac = el('g', { visibility: 'hidden' }, svg); berryShape(ac, 0, 0, 1.25); S.view.berry = ac;
+  $('svgHost').innerHTML = ''; $('svgHost').appendChild(svg); S.view.svg = svg;
+}
+function buildHoles() {
+  const p = S.p, box = $('holes'); box.innerHTML = ''; box.style.gridTemplateColumns = `repeat(${p.L},1fr)`;
+  S.view.holeBtns = [];
+  for (let lane = 0; lane < p.L; lane++) {
+    const cell = document.createElement('div'); box.appendChild(cell);
+    const h = p.holes.indexOf(lane); if (h < 0) continue;
+    const b = document.createElement('button'); b.className = 'hole'; b.dataset.h = h;
+    b.innerHTML = `<span aria-hidden="true">${HOLE_ICON[h]}</span>` + (S.cfg.tags ? '<span class="tag" aria-hidden="true"></span>' : '');
+    b.addEventListener('click', () => tryDrop(h));
+    cell.appendChild(b); S.view.holeBtns[h] = b;
+  }
+}
+function setFlip(id, dir) { const g = S.view.flips[id]; if (g) g.style.transform = `rotate(${dir ? -48 : 48}deg)`; }
+function starsNow() { let n = S.mistakes === 0 ? 3 : S.mistakes <= 2 ? 2 : 1; if (S.hint) n = Math.min(n, 2); return n; }
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+function renderStars() {
+  const n = starsNow();
+  $('stars').innerHTML = `<span class="sr">${n} of 3 stars</span><span aria-hidden="true">${'★'.repeat(n)}<span class="off">${'★'.repeat(3 - n)}</span></span>`;
+}
+function render() {
+  const p = S.p;
+  p.gates.forEach(g => setFlip(g.id, S.flips[g.id]));
+  for (let lane = 0; lane < p.L; lane++) S.view.slots[lane].forEach((s, k) => {
+    const on = k < S.counts[lane];
+    s.full.setAttribute('visibility', on ? 'visible' : 'hidden'); s.empty.setAttribute('visibility', on ? 'hidden' : 'visible');
+  });
+  S.view.holeBtns.forEach((b, h) => {
+    if (!b) return;
+    let lbl = `Drop at the ${HOLE_NAME[h]} hole`;
+    if (S.cfg.tags) { const lane = drop(p, S.flips, h).lane; b.querySelector('.tag').style.background = BASKETS[lane][1]; lbl += `, lands in the ${BASKETS[lane][0]} basket`; }
+    b.setAttribute('aria-label', lbl);
+  });
+  $('backB').disabled = !S.hist.length;
+  renderStars();
+}
+function setMsg(t) { $('msg').textContent = t; S.msg = t; }
+function clearGlow() { document.querySelectorAll('.glow').forEach(e => e.classList.remove('glow')); }
+const left = () => S.p.N - S.counts.reduce((a, b) => a + b, 0);
+
+function fit() {
+  if ($('game').hidden || !S.p || !S.view.svg) return;
+  const p = S.p, W = p.L * LW, H = TOP + p.R * RH + BASK;
+  const wrapW = $('boardArea').clientWidth;
+  const used = document.querySelector('#game .toprow').offsetHeight + $('msgBox').offsetHeight + $('holes').offsetHeight + document.querySelector('#game .controls').offsetHeight + 72;
+  const availH = $('game').clientHeight - used;
+  let w = Math.min(wrapW, availH * W / H, p.L * 108);
+  w = Math.max(w, Math.min(wrapW, Math.max(250, p.L * 50)));   // keep hole buttons at least 44px
+  S.view.svg.style.width = w + 'px'; S.view.svg.style.height = (w * H / W) + 'px'; $('holes').style.width = w + 'px';
+}
+
+/* ---------------- play ---------------- */
+function startLevel(i) {
+  const cfg = LEVELS[i]; let p = null;
+  while (!p) p = genPuzzle(cfg);
+  S = { p, cfg, lvl: i, flips: p.flips0.slice(), counts: new Array(p.L).fill(0), hist: [], mistakes: 0, hint: false,
+        busy: false, round: S.round + 1, dead: false, won: false, view: {}, solver: makeSolver(p), msg: '' };
+  disarmReset(); clearGlow();
+  document.querySelectorAll('.leafbit').forEach(e => e.remove());
+  $('win').hidden = true;
+  $('lvTitle').textContent = `${i + 1}. ${cfg.name}` + (cfg.big ? ' (Big kids)' : '');
+  buildHoles(); buildBoard(); render();
+  setMsg(`${cfg.intro} ${plural(p.N, 'berry', 'berries')} to drop.`);
+  show('game'); fit();
+  ensureAudio(); sMotif();
+}
+function pathFor(h) {
+  const p = S.p; let lane = p.holes[h]; const f = S.flips.slice();
+  const pts = [[laneX(lane), TOP - 34]], ev = [];
+  for (let r = 0; r < p.R; r++) {
+    const g = p.gateAt[r][lane]; if (!g) continue;
+    const y0 = rowY(r), px = (g.i + 1) * LW;
+    pts.push([laneX(lane), y0 + 4], [px, y0 + 45]);
+    const out = g.i + f[g.id]; f[g.id] ^= 1; lane = out;
+    pts.push([laneX(lane), y0 + 84]);
+    ev.push({ at: pts.length - 1, id: g.id, dir: f[g.id] });   // flips once the berry has slid past
+  }
+  pts.push([laneX(lane), TOP + p.R * RH + 40]);
+  return { pts, ev, lane, flips: f };
+}
+function animate(pts, ev, mine, done) {
+  const ac = S.view.berry; ac.setAttribute('visibility', 'visible'); ac.removeAttribute('opacity');
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tot = cum[cum.length - 1], speed = REDUCE ? 1100 : 460; let t0 = null, fired = 0;
+  const fire = d => { while (fired < ev.length && cum[ev[fired].at] <= d) { const e = ev[fired++]; setFlip(e.id, e.dir); sClack(); } };
+  const step = t => {
+    if (S.round !== mine) return;
+    if (t0 === null) t0 = t;
+    const d = Math.max(0, (t - t0) / 1000 * speed);
+    if (d >= tot) { const e = pts[pts.length - 1]; ac.setAttribute('transform', `translate(${e[0]},${e[1]})`); fire(Infinity); done(); return; }
+    requestAnimationFrame(step);
+    let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const k = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), a = pts[i - 1], b = pts[i];
+    ac.setAttribute('transform', `translate(${a[0] + (b[0] - a[0]) * k},${a[1] + (b[1] - a[1]) * k})`);
+    fire(d);
+  };
+  requestAnimationFrame(step);
+}
+function tryDrop(h) {
+  if (S.busy || S.won || !S.p) return;
+  ensureAudio(); clearGlow(); disarmReset();
+  S.busy = true; const mine = S.round; sTap();
+  const path = pathFor(h);
+  const full = S.counts[path.lane] >= S.p.need[path.lane];
+  animate(path.pts, path.ev, mine, () => full ? overflow(path, mine) : land(path));
+}
+function land(path) {
+  const p = S.p, lane = path.lane;
+  S.hist.push({ flips: S.flips, counts: S.counts });
+  S.flips = path.flips; S.counts = S.counts.slice(); S.counts[lane]++;
+  S.view.berry.setAttribute('visibility', 'hidden');
+  const slot = S.view.slots[lane][S.counts[lane] - 1];
+  render();
+  slot.full.classList.remove('pop'); void slot.full.getBBox(); slot.full.style.transformBox = 'fill-box'; slot.full.style.transformOrigin = 'center'; slot.full.classList.add('pop');
+  sLand(lane + S.counts[lane]);
+  S.busy = false;
+  if (isFull(p, S.counts)) { win(); return; }
+  S.dead = S.solver(S.flips, S.counts) === 0;
+  const n = left(), name = BASKETS[lane][0];
+  if (S.dead && !S.cfg.big) { setMsg(`Plop, into the ${name} basket. Uh-oh! Now the baskets can't all fill up. Tap ↩ Back to undo that drop.`); $('backB').classList.add('glow'); }
+  else if (S.counts[lane] === p.need[lane]) setMsg(`Plop! The ${name} basket is full. ${plural(n, 'berry', 'berries')} left.`);
+  else setMsg(`Plop! Into the ${name} basket. ${plural(n, 'berry', 'berries')} left.`);
+}
+function overflow(path, mine) {
+  const before = starsNow(); S.mistakes++;
+  const lane = path.lane, ac = S.view.berry, bk = S.view.baskets[lane];
+  sOops(); bk.classList.remove('shake'); void bk.getBBox(); bk.style.transformBox = 'fill-box'; bk.classList.add('shake');
+  const start = path.pts[path.pts.length - 1], side = lane < S.p.L / 2 ? 1 : -1; let t0 = null;
+  const step = t => {
+    if (S.round !== mine) return;
+    if (t0 === null) t0 = t;
+    const k = Math.min(1, (t - t0) / 520);
+    ac.setAttribute('transform', `translate(${start[0] + side * 46 * k},${start[1] - 90 * Math.sin(k * Math.PI * 0.8)})`);
+    ac.setAttribute('opacity', String(1 - k));
+    if (k < 1) { requestAnimationFrame(step); return; }
+    ac.setAttribute('visibility', 'hidden'); ac.removeAttribute('opacity');
+    S.p.gates.forEach(g => setFlip(g.id, S.flips[g.id]));     // the bounce puts the flippers back
+    S.busy = false; render();
+    const lost = starsNow() < before ? ' That cost a star.' : '';
+    setMsg(`Boing! The ${BASKETS[lane][0]} basket was already full, so the berry bounced back out and the flippers swung back.${lost}`);
+  };
+  requestAnimationFrame(step);
+}
+function back() {
+  if (S.busy || S.won || !S.hist.length) return;
+  clearGlow(); disarmReset();
+  const wasDead = S.dead, before = starsNow();
+  const s = S.hist.pop(); S.flips = s.flips; S.counts = s.counts;
+  S.dead = S.solver(S.flips, S.counts) === 0;
+  let note = 'Back! The berry is out again.';
+  if (wasDead && !S.dead) { S.mistakes++; note = 'Back! That drop led to a dead end' + (starsNow() < before ? ', so it cost a star.' : '.'); }
+  render(); sBack();
+  if (S.dead && !S.cfg.big) { note = "Back! But the baskets still can't all fill from here. Tap ↩ Back again."; $('backB').classList.add('glow'); }
+  setMsg(note);
+}
+function doReset() {
+  if (S.busy || S.won) return;
+  clearGlow();
+  const before = starsNow();
+  if (S.dead) S.mistakes++;
+  S.flips = S.p.flips0.slice(); S.counts = new Array(S.p.L).fill(0); S.hist = []; S.dead = false;
+  render(); sBack();
+  setMsg('Fresh start! Same puzzle, all the berries back with Marlo.' + (starsNow() < before ? ' Getting stuck cost a star.' : ''));
+}
+function hint() {
+  if (S.busy || S.won || !S.p) return;
+  ensureAudio(); clearGlow(); S.hint = true;
+  if (S.dead) { setMsg("These baskets can't all fill from here. Tap ↩ Back!"); $('backB').classList.add('glow'); renderStars(); return; }
+  if (S.cfg.big) {   // Big kids: nudge the plan, never name the hole
+    let lane = 0, most = -1;
+    S.p.need.forEach((nd, i) => { const r = nd - S.counts[i]; if (r > most) { most = r; lane = i; } });
+    setMsg(`The ${BASKETS[lane][0]} basket needs ${most} more. Trace a berry from each hole: which one lands there now, and how will it leave the flippers?`);
+    renderStars(); pluck(880, { vol: 0.3, dur: 0.6 }); return;
+  }
+  let bh = -1, bw = 0;
+  for (let h = 0; h < S.p.holes.length; h++) {
+    const d = drop(S.p, S.flips, h); if (S.counts[d.lane] >= S.p.need[d.lane]) continue;
+    const c = S.counts.slice(); c[d.lane]++; const w = S.solver(d.flips, c);
+    if (w > bw) { bw = w; bh = h; }
+  }
+  if (bh >= 0) { S.view.holeBtns[bh].classList.add('glow'); setMsg(`Try the ${HOLE_ICON[bh]} ${HOLE_NAME[bh]} hole next.`); }
+  renderStars(); pluck(880, { vol: 0.3, dur: 0.6 });
+}
+function win() {
+  S.won = true; const n = starsNow(), i = S.lvl;
+  if ((bestStars[i] || 0) < n) { bestStars[i] = n; save(KEY + 'stars', bestStars); }   // saved the moment it is earned
+  sWin(); leaves();
+  setMsg(n === 3 ? 'Every basket is full - perfect planning!' : 'Every basket is full - well done!');
+  const mine = S.round;
+  setTimeout(() => { if (S.round !== mine) return; showWin(n); }, 1100);
+}
+function showWin(n) {
+  $('winStars').innerHTML = `<span class="sr">${n} of 3 stars</span><span aria-hidden="true">${starStr(n)}</span>`;
+  const msgs = ['You did it! Try again for more stars.', 'Great dropping! Fewer bounces gets 3 stars.', 'Perfect! No bounces and no hints.'];
+  $('winMsg').textContent = msgs[n - 1];
+  const last = S.lvl >= LEVELS.length - 1;
+  $('nextB').hidden = last;
+  if (!last) $('nextB').textContent = LEVELS[S.lvl + 1].big ? 'Big kids level ➜' : 'Next level ➜';
+  $('win').hidden = false;
+  (last ? $('againB') : $('nextB')).focus();
+}
+function leaves() {
+  if (REDUCE) return;
+  const host = $('game');
+  for (let k = 0; k < 14; k++) {
+    const s = document.createElement('div'); s.className = 'leafbit'; s.setAttribute('aria-hidden', 'true');
+    s.textContent = ['🍂', '🍁', '🫐'][k % 3]; s.style.left = (Math.random() * 94) + '%';
+    s.style.animationDuration = (1.8 + Math.random() * 1.4) + 's'; s.style.animationDelay = (Math.random() * 0.5) + 's';
+    host.appendChild(s); setTimeout(() => s.remove(), 4000);
+  }
+}
+
+/* ---------------- screens ---------------- */
+function show(id) { $('home').hidden = id !== 'home'; $('game').hidden = id !== 'game'; }
+function goHome() {
+  S.round++; S.busy = false; disarmReset(); $('win').hidden = true;
+  document.querySelectorAll('.leafbit').forEach(e => e.remove());
+  if ('speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
+  renderHome(); show('home');
+}
+function renderHome() {
+  const box = $('levels'); box.innerHTML = '';
+  LEVELS.forEach((c, i) => {
+    const b = document.createElement('button'); b.className = 'lvl' + (c.big ? ' big' : '');
+    const st = bestStars[i] || 0;
+    b.innerHTML = `<span class="num">Level ${i + 1}</span><span>${c.name}</span>` +
+      `<span class="st"><span class="sr">${st} of 3 stars</span><span aria-hidden="true">${starStr(st)}</span></span>` +
+      (c.big ? '<span class="badge">Big kids 9-11</span>' : '');
+    b.addEventListener('click', () => startLevel(i));
+    box.appendChild(b);
+  });
+  const champ = [0, 1, 2, 3, 4].every(i => bestStars[i] > 0), master = [5, 6].every(i => bestStars[i] > 0);
+  $('ribbons').textContent = (champ || master)
+    ? (champ ? '🎀 Berry Champ ribbon! ' : '') + (master ? '🏅 Chute Master medal!' : '')
+    : 'Finish levels 1-5 for the Berry Champ ribbon.';
+}
+function syncMute() {
+  ['muteH', 'muteG'].forEach(id => { const b = $(id); b.setAttribute('aria-pressed', String(muted)); b.textContent = muted ? '🔇' : '🔊'; });
+  if (master) master.gain.value = muted ? 0 : 0.7;
+}
+function toggleMute() { muted = !muted; save(KEY + 'muted', muted); ensureAudio(); syncMute(); }
+
+/* two-tap confirm for Start over: ignores a second tap within 700 ms, disarms on any other tap */
+let disarmReset = () => {};
+(function () {
+  const btn = $('resetB'), label = 'Start over', armedLabel = 'Tap again to start over';
+  let armedAt = 0;
+  btn.addEventListener('click', () => {
+    const now = performance.now();
+    if (!armedAt) { if (!S.hist.length && !S.dead) { setMsg('Nothing to undo yet - drop a berry!'); return; } armedAt = now; btn.textContent = armedLabel; return; }
+    if (now - armedAt < 700) return;
+    armedAt = 0; btn.textContent = label; doReset();
+  });
+  document.addEventListener('click', e => {
+    const o = e.target.closest && e.target.closest('button,input,select,a,label');
+    if (!o || o === btn || !armedAt) return; armedAt = 0; btn.textContent = label;
+  }, true);
+  disarmReset = () => { armedAt = 0; btn.textContent = label; };
+})();
+
+$('homeB').addEventListener('click', goHome);
+$('home2B').addEventListener('click', goHome);
+$('backB').addEventListener('click', back);
+$('hintB').addEventListener('click', hint);
+$('nextB').addEventListener('click', () => startLevel(Math.min(S.lvl + 1, LEVELS.length - 1)));
+$('againB').addEventListener('click', () => startLevel(S.lvl));
+$('muteH').addEventListener('click', toggleMute);
+$('muteG').addEventListener('click', toggleMute);
+$('readB').addEventListener('click', () => speak(S.msg || ''));
+document.addEventListener('keydown', e => {
+  if ($('game').hidden || !$('win').hidden || !S.view.holeBtns) return;
+  const hb = S.view.holeBtns.filter(Boolean);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    let i = hb.indexOf(document.activeElement);
+    i = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : hb.length - 1)) % hb.length;
+    hb[i].focus();
+  } else if (e.key === 'Backspace') { e.preventDefault(); back(); }
+});
+window.addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(() => fit()).observe($('game'));
+syncMute(); renderHome(); show('home');
+window.__marlo = { get S() { return S; }, LEVELS, genPuzzle, makeSolver, drop, startLevel };
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
