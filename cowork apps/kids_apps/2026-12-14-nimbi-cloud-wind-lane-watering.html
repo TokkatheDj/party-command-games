@@ -1,0 +1,808 @@
+<!-- CONCEPT: NATURE & WEATHER + ARCADE (winds that change with height) - Nimbi's Windy Rain: Nimbi the little rain cloud can't steer, she can only float UP or DOWN, and every height has its own wind (high wind blows right, low wind blows left, some heights are calm, some winds turn around after a while); kids pick the height whose wind carries Nimbi over a thirsty garden, then tap Rain to make its flowers bloom. Rain on grass or on a garden that already had a drink is a "Splash!" miss that costs a star (and a raindrop when Nimbi's water is limited). From Thirsty Day on Nimbi holds only a few drops and must float low over the lake to soak up more (water-cycle fact). Five skies grow from 2 winds and 2 gardens to 4 winds, turning winds, a lake and 4 gardens, then a Big kids 9-11 Sunset Race played in turns (each Up, Down or Stay is one puff of wind, rain is free): a freshly generated, solver-checked sky with 4 winds that turn on their own clocks, 4 numbered gardens to water in order, only 2 drops, and a sunset limit of the true fewest puffs + 20% (rejected if a simple "follow the wind" strategy would win). Hint names the next useful move (up / down / wait / rain) and caps stars at 2; tap above or below Nimbi to move her, tap Nimbi to rain; arrow keys + Space; read-aloud; stars saved when earned. No losing on skies 1-5. Ages 4-11. [style: Chalkboard / sound: Toy Piano] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nimbi's Windy Rain</title>
+<style>
+:root{
+  --bg:#1f3a2e; --panel:#2a4a3b; --text:#f4f1e8; --muted:#c8d5c9;
+  --btn:#ffd166; --btnText:#1b1030; --chalkBlue:#8fd3ff; --chalkPink:#ffb3c7;
+  --dark:#1b1030; --gap:clamp(6px,1.6vw,12px);
+  --font:"Patrick Hand","Comic Sans MS","Chalkboard SE","Marker Felt",cursive;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--font);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font-family:var(--font);cursor:pointer;min-height:48px;min-width:48px;border-radius:10px;
+  font-size:clamp(17px,4.4vw,22px);padding:6px 12px;border:2px dashed var(--dark);
+  background:var(--btn);color:var(--btnText)}
+button:focus-visible{outline:3px solid var(--chalkBlue);outline-offset:2px}
+button.ghost{background:var(--panel);color:var(--text);border-color:var(--muted)}
+button[aria-pressed="false"]{background:var(--panel);color:var(--text);border-color:var(--muted)}
+button[aria-pressed="true"].tog{background:var(--dark);color:#ffffff;border-color:var(--btn)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#app{height:100%;height:100dvh;display:flex;flex-direction:column}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column}
+/* ---------- home ---------- */
+#home{overflow-y:auto;padding:clamp(10px,3vw,24px);align-items:center;gap:var(--gap)}
+.hero{text-align:center;max-width:640px}
+h1{margin:4px 0 2px;font-size:clamp(32px,9vw,56px);color:var(--btn);font-weight:700;letter-spacing:1px;
+  display:inline-block;padding-bottom:4px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8'%3E%3Cpath d='M2 5 Q30 1 60 5 T118 4' stroke='%23f4f1e8' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:repeat-x;background-position:bottom;background-size:120px 8px}
+.desc{margin:6px 0;font-size:clamp(17px,4.2vw,22px);color:var(--text);line-height:1.3}
+.muted{color:var(--muted)}
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--gap);width:100%;max-width:760px}
+.lvBtn{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;min-height:64px;
+  background:var(--panel);color:var(--text);border:2px dashed var(--muted)}
+.lvBtn .num{flex:0 0 auto;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+  background:var(--btn);color:var(--btnText);font-weight:700;font-size:22px}
+.lvBtn .nm{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.15}
+.lvBtn .st{flex:0 0 auto;color:var(--btn);font-size:20px;letter-spacing:1px}
+.lvBtn .bk{display:inline-block;margin-top:3px;font-size:15px;background:var(--btn);color:var(--btnText);border-radius:6px;padding:0 6px}
+.row{display:flex;flex-wrap:wrap;gap:var(--gap);justify-content:center}
+.small{font-size:clamp(15px,3.6vw,18px);text-align:center;max-width:640px;margin:2px 0}
+/* ---------- play ---------- */
+#play{padding:6px clamp(6px,2vw,14px) 8px;gap:6px}
+.topbar{display:flex;align-items:center;gap:8px}
+.topbar .lvName{flex:1;min-width:0;text-align:center;font-size:clamp(19px,5vw,26px);color:var(--btn);overflow-wrap:anywhere;line-height:1.1}
+#msg{margin:0;height:calc(3.9em + 10px);overflow:hidden;font-size:clamp(16px,4.2vw,21px);line-height:1.3;
+  background:var(--panel);border:2px dashed var(--muted);border-radius:10px;padding:2px 10px}
+#stage{position:relative;flex:1;min-height:150px;border:2px dashed var(--muted);border-radius:12px;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#controls{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px}
+#controls .big{min-height:58px;font-size:clamp(17px,4.6vw,26px);font-weight:700;white-space:nowrap;padding:4px 6px}
+#controls .sub{grid-column:span 1}
+#controls .row2{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#rainBtn{background:#8fd3ff;color:var(--btnText)}
+.glow{box-shadow:0 0 0 4px var(--text),0 0 16px 6px var(--btn);animation:wob 1s ease-in-out infinite}
+@keyframes wob{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+#overlay{position:absolute;inset:0;display:flex;padding:10px;background:rgba(20,40,31,.82);overflow-y:auto}
+.card{margin:auto;background:var(--panel);border:3px dashed var(--text);border-radius:14px;padding:14px 16px;max-width:420px;width:100%;text-align:center}
+.card h2{margin:0 0 4px;font-size:clamp(26px,7vw,36px);color:var(--btn)}
+.card .stars{font-size:clamp(32px,9vw,44px);color:var(--btn);letter-spacing:4px;margin:2px 0}
+.card p{margin:6px 0;font-size:clamp(17px,4.4vw,21px)}
+.card .row{margin-top:8px}
+@media (prefers-reduced-motion: reduce){.glow{animation:none}}
+@media (max-height:520px) and (orientation:landscape){
+  #play{display:grid;grid-template-columns:1fr minmax(190px,30%);grid-template-rows:auto auto 1fr;column-gap:8px}
+  .topbar{grid-column:1 / -1}
+  #msg{grid-column:1 / -1;height:calc(2.6em + 10px);font-size:16px}
+  #stage{grid-column:1;grid-row:3;min-height:0}
+  #controls{grid-column:2;grid-row:3;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto}
+  #controls .big{min-height:48px;font-size:20px}
+  #rainBtn{grid-column:1 / -1}
+  button{min-height:44px;font-size:17px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="home" class="screen">
+    <div class="hero">
+      <h1>Nimbi's Windy Rain</h1>
+      <p class="desc">Nimbi the rain cloud can only float up or down. Each height has its own wind! Pick the wind that carries her over a thirsty garden, then tap Rain.</p>
+    </div>
+    <div id="levels" class="levels"></div>
+    <div class="row">
+      <button id="soundBtn" class="tog" aria-pressed="true">🔊 Sound on</button>
+      <button id="talkBtn" class="tog" aria-pressed="true">🗣️ Read aloud on</button>
+    </div>
+    <p class="small muted">Tap above Nimbi to go up, below her to go down, and tap Nimbi to rain. Keys: ↑ ↓ and Space.</p>
+  </section>
+
+  <section id="play" class="screen" hidden>
+    <div class="topbar">
+      <button id="homeBtn" class="ghost">🏠 Home</button>
+      <div id="lvName" class="lvName"></div>
+      <button id="sayBtn" class="ghost">🔊 Say it</button>
+    </div>
+    <p id="msg" aria-live="polite"></p>
+    <div id="stage">
+      <canvas id="cv" role="img" aria-label="The sky with Nimbi the cloud, the winds and the gardens"></canvas>
+      <div id="overlay" hidden>
+        <div class="card">
+          <h2 id="ovTitle"></h2>
+          <div id="ovStars" class="stars"></div>
+          <p id="ovText"></p>
+          <div class="row" id="ovBtns"></div>
+        </div>
+      </div>
+    </div>
+    <div id="controls" data-rapid>
+      <button id="upBtn" class="big">⬆️ Up</button>
+      <button id="downBtn" class="big">⬇️ Down</button>
+      <button id="rainBtn" class="big">🌧️ Rain</button>
+      <div class="row2">
+        <button id="hintBtn" class="ghost">💡 Hint</button>
+        <button id="pauseBtn" class="ghost">⏸️ Pause</button>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+'use strict';
+const COLS = 12;
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KEY_STARS = 'cowork-nimbi-stars', KEY_SOUND = 'cowork-nimbi-sound', KEY_TALK = 'cowork-nimbi-talk', KEY_FACT = 'cowork-nimbi-fact';
+let stars = load(KEY_STARS, {}); if (!stars || typeof stars !== 'object') stars = {};
+let soundOn = load(KEY_SOUND, true) !== false;
+let talkOn = load(KEY_TALK, true) !== false;
+
+/* ---------------- sound: Toy Piano kit ---------------- */
+let AC = null, master = null;
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor();
+      master = AC.createGain(); master.gain.value = soundOn ? 0.55 : 0;
+      master.connect(comp); comp.connect(AC.destination);
+    } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+  return AC;
+}
+// two detuned triangles + a short high "tine" partial, quick decay, slightly out of tune on purpose
+function toy(freq, at = 0, dur = 0.45, vol = 0.22, detune = 9) {
+  const a = ac(); if (!a || !soundOn) return;
+  const t = a.currentTime + at + 0.01;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.connect(master);
+  [-detune, detune + 4].forEach(dt => {
+    const o = a.createOscillator(); o.type = 'triangle'; o.frequency.value = freq; o.detune.value = dt;
+    o.connect(g); o.start(t); o.stop(t + dur + 0.05);
+  });
+  const o2 = a.createOscillator(), g2 = a.createGain();
+  o2.type = 'sine'; o2.frequency.value = freq * 4.07;
+  g2.gain.setValueAtTime(0.0001, t);
+  g2.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.005);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o2.connect(g2); g2.connect(master); o2.start(t); o2.stop(t + 0.18);
+}
+const N = n => 440 * Math.pow(2, (n - 69) / 12);
+const SFX = {
+  motif() { [76, 79, 84, 83].forEach((n, i) => toy(N(n), i * 0.16, 0.5, 0.2)); },          // E G C B - Nimbi's tune
+  up() { toy(N(79), 0, 0.22, 0.13); toy(N(84), 0.05, 0.2, 0.1); },
+  down() { toy(N(72), 0, 0.22, 0.13); toy(N(67), 0.05, 0.2, 0.1); },
+  drops() { [88, 91, 86].forEach((n, i) => toy(N(n), i * 0.07, 0.18, 0.08, 14)); },
+  bloom() { [74, 78, 81, 86].forEach((n, i) => toy(N(n), 0.15 + i * 0.08, 0.4, 0.17)); },
+  miss() { toy(N(48), 0, 0.35, 0.2, 40); toy(N(47), 0.16, 0.4, 0.18, 40); },
+  empty() { toy(N(55), 0, 0.3, 0.14, 30); },
+  slurp() { [60, 64, 67, 72, 76].forEach((n, i) => toy(N(n), i * 0.06, 0.25, 0.12)); },
+  win() { [76, 79, 84, 83, 84, 88].forEach((n, i) => toy(N(n), i * 0.14, i === 5 ? 0.9 : 0.4, 0.2)); },
+  sunset() { [72, 69, 65, 62].forEach((n, i) => toy(N(n), i * 0.24, 0.6, 0.16)); },
+  tick() { toy(N(96), 0, 0.06, 0.03, 3); }
+};
+function setSound(on) {
+  soundOn = on; save(KEY_SOUND, on);
+  if (master) master.gain.value = on ? 0.55 : 0;
+}
+
+/* ---------------- read aloud ---------------- */
+function say(text) {
+  if (!talkOn) return;
+  try {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).replace(/[^\p{L}\p{N}\s.,!?'’\-:;]/gu, ' '));
+    u.rate = 0.95; u.pitch = 1.1;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------------- levels ---------------- */
+// lane: d = direction (+1 right, -1 left, 0 calm), s = speed (columns per tick), per = ticks before it turns around, off = clock offset
+const LEVELS = [
+  { id: 'l1', name: 'Breezy Morning', help: 2, tick: 850,
+    lanes: [{ d: 1, s: 1 }, { d: -1, s: 1 }], gardens: [0, 8], lake: null, cap: 0, start: { col: 5, lane: 0 },
+    intro: 'The high wind blows right. The low wind blows left. Tap Rain when Nimbi is over a thirsty garden!' },
+  { id: 'l2', name: 'Calm in the Middle', help: 2, tick: 800,
+    lanes: [{ d: 1, s: 2 }, { d: 0, s: 0 }, { d: -1, s: 1 }], gardens: [1, 5, 8, 11], lake: null, cap: 0, start: { col: 6, lane: 1 },
+    intro: 'The middle sky is calm, so Nimbi can stop there. The top wind is extra fast!' },
+  { id: 'l3', name: 'Thirsty Day', help: 1, tick: 800,
+    lanes: [{ d: 0, s: 0 }, { d: 1, s: 1 }, { d: -1, s: 1 }], gardens: [3, 6, 9, 11], lake: [0, 1], cap: 2, start: { col: 7, lane: 0 },
+    intro: 'Nimbi only holds 2 raindrops today. Float LOW over the lake to fill her up again!' },
+  { id: 'l4', name: 'Turning Winds', help: 1, tick: 800,
+    lanes: [{ d: 1, s: 1, per: 6, off: 0 }, { d: 0, s: 0 }, { d: -1, s: 1, per: 8, off: 3 }], gardens: [1, 5, 10], lake: null, cap: 0, start: { col: 6, lane: 1 },
+    intro: 'Some winds turn around! When a wind clock runs out, that wind blows the other way.' },
+  { id: 'l5', name: 'Big Sky', help: 0, tick: 750,
+    lanes: [{ d: 1, s: 2 }, { d: -1, s: 1, per: 10, off: 0 }, { d: 0, s: 0 }, { d: -1, s: 1 }], gardens: [1, 4, 7, 9], lake: [10, 11], cap: 2, start: { col: 5, lane: 2 },
+    intro: 'Four winds and a lake on the right. Plan where to go and when to fill up!' },
+  { id: 'big', name: 'Sunset Race', big: true, help: 0, tick: 650,
+    intro: 'Big kids: each Up, Down or Stay is one puff of wind. Water gardens 1 to 4 in order before sunset!' }
+];
+
+/* ---------------- wind model + solver ---------------- */
+const clampCol = c => c < 0 ? 0 : c > COLS - 1 ? COLS - 1 : c;
+function windAt(lv, lane, t) {
+  const L = lv.lanes[lane]; if (!L.d) return 0;
+  let d = L.d;
+  if (L.per && Math.floor((t + (L.off || 0)) / L.per) % 2 === 1) d = -d;
+  return d * L.s;
+}
+function ticksToTurn(lv, lane, t) { const L = lv.lanes[lane]; if (!L.per || !L.d) return 0; return L.per - ((t + (L.off || 0)) % L.per); }
+const inLake = (lv, c) => !!lv.lake && c >= lv.lake[0] && c <= lv.lake[1];
+function nextIdxOf(lv, mask) { for (let i = 0; i < lv.gardens.length; i++) if (!(mask >> i & 1)) return i; return -1; }
+// which garden may be rained on here (-1 none)
+function rainTarget(lv, c, mask, w) {
+  if (lv.cap && w <= 0) return -1;
+  for (let i = 0; i < lv.gardens.length; i++) {
+    if (lv.gardens[i] === c && !(mask >> i & 1)) {
+      if (lv.ordered && i !== nextIdxOf(lv, mask)) return -1;
+      return i;
+    }
+  }
+  return -1;
+}
+// Breadth-first search over (column, lane, tick, gardens watered, water). Lanes move at most one step per tick
+// (a human can do more, so the answer is never stricter than real play). Returns fewest ticks + first move.
+function solve(lv, s0, horizon) {
+  const L = lv.lanes.length, NG = lv.gardens.length, full = (1 << NG) - 1, cap = lv.cap || 0;
+  const refill = (c, l, w) => (cap && l === L - 1 && inLake(lv, c)) ? cap : w;
+  const seen = new Set();
+  const key = (c, l, t, m, w) => (((t * L + l) * COLS + c) * 64 + m) * 8 + w;
+  const w0 = refill(s0.col, s0.lane, cap ? s0.water : 0);
+  let layer = [{ c: s0.col, l: s0.lane, m: s0.mask, w: w0, a: null }];
+  seen.add(key(s0.col, s0.lane, s0.t, s0.mask, w0));
+  for (let t = s0.t; t <= s0.t + horizon; t++) {
+    for (let i = 0; i < layer.length; i++) {
+      const s = layer[i];
+      if (s.m === full) return { ticks: t - s0.t, first: s.a || 'done' };
+      const g = rainTarget(lv, s.c, s.m, s.w);
+      if (g >= 0) {
+        const m2 = s.m | (1 << g), w2 = cap ? s.w - 1 : 0, k = key(s.c, s.l, t, m2, w2);
+        if (!seen.has(k)) { seen.add(k); layer.push({ c: s.c, l: s.l, m: m2, w: w2, a: s.a || 'rain' }); }
+      }
+    }
+    const next = [];
+    for (const s of layer) {
+      for (const dl of [0, -1, 1]) {
+        const l2 = s.l + dl; if (l2 < 0 || l2 >= L) continue;
+        let w = refill(s.c, l2, s.w);
+        const c2 = clampCol(s.c + windAt(lv, l2, t));
+        w = refill(c2, l2, w);
+        const k = key(c2, l2, t + 1, s.m, w);
+        if (seen.has(k)) continue; seen.add(k);
+        next.push({ c: c2, l: l2, m: s.m, w, a: s.a || (dl === 0 ? 'wait' : dl < 0 ? 'up' : 'down') });
+      }
+    }
+    layer = next;
+    if (!layer.length) break;
+  }
+  return null;
+}
+// A simple "follow the wind toward the next target" player. Big kids skies it can finish in time are rejected.
+function naiveWins(lv, limit) {
+  const L = lv.lanes.length, cap = lv.cap || 0, full = (1 << lv.gardens.length) - 1;
+  let c = lv.start.col, l = lv.start.lane, w = cap, m = 0;
+  const refill = () => { if (cap && l === L - 1 && inLake(lv, c)) w = cap; };
+  for (let t = 0; t <= limit; t++) {
+    refill();
+    let g; while ((g = rainTarget(lv, c, m, w)) >= 0) { m |= 1 << g; if (cap) w--; }
+    if (m === full) return true;
+    let target, wantLow = false;
+    if (cap && w === 0) {
+      wantLow = true; target = Math.abs(lv.lake[0] - c) < Math.abs(lv.lake[1] - c) ? lv.lake[0] : lv.lake[1];
+      if (inLake(lv, c)) target = c;
+    } else {
+      const idx = lv.ordered ? nextIdxOf(lv, m) : (() => { let b = -1, bd = 99; lv.gardens.forEach((gc, i) => { if (!(m >> i & 1) && Math.abs(gc - c) < bd) { bd = Math.abs(gc - c); b = i; } }); return b; })();
+      target = lv.gardens[idx];
+    }
+    const dir = Math.sign(target - c);
+    let best = l, bs = -1e9;
+    for (let k = 0; k < L; k++) {
+      const v = windAt(lv, k, t);
+      let sc;
+      if (dir === 0) sc = v === 0 ? 3 : -Math.abs(v);
+      else sc = Math.sign(v) === dir ? Math.min(Math.abs(v), Math.abs(target - c)) : (v === 0 ? 0 : -2);
+      if (wantLow && k === L - 1) sc += dir === 0 ? 5 : 0.5;
+      sc -= 0.3 * Math.abs(k - l);
+      if (sc > bs) { bs = sc; best = k; }
+    }
+    l += Math.sign(best - l);
+    refill();
+    c = clampCol(c + windAt(lv, l, t));
+  }
+  return false;
+}
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genBig(seed) {
+  const R = mulberry32(seed >>> 0);
+  const ri = n => Math.floor(R() * n);
+  let fallback = null;
+  const t0 = performance.now();
+  for (let tries = 0; tries < 250; tries++) {
+    if (performance.now() - t0 > 2500 && fallback) break;
+    const lanes = [];
+    const fast = ri(2);
+    for (let k = 0; k < 4; k++) {
+      const calm = k > 0 && k < 3 && R() < 0.25;
+      const per = calm ? 0 : [0, 4, 5, 6, 7, 8][ri(6)];
+      lanes.push({ d: calm ? 0 : (R() < 0.5 ? 1 : -1), s: k === fast && !calm ? 2 : 1, per, off: ri(8) });
+    }
+    if (lanes.filter(x => x.per).length < 2) continue;
+    const lake = R() < 0.5 ? [0, 1] : [10, 11];
+    const free = []; for (let c = 0; c < COLS; c++) if (!(c >= lake[0] && c <= lake[1])) free.push(c);
+    const gardens = [];
+    let guard = 0;
+    while (gardens.length < 4 && guard++ < 200) { const c = free[ri(free.length)]; if (gardens.every(g => Math.abs(g - c) >= 2)) gardens.push(c); }
+    if (gardens.length < 4) continue;
+    const startChoices = free.filter(c => !gardens.includes(c));
+    const lv = { id: 'big', name: 'Sunset Race', big: true, turns: true, help: 0, tick: 650, lanes, gardens, lake, cap: 2, ordered: true,
+      start: { col: startChoices[ri(startChoices.length)], lane: 0 }, intro: LEVELS[5].intro };
+    const sol = solve(lv, { col: lv.start.col, lane: 0, t: 0, mask: 0, water: 2 }, 80);
+    if (!sol) continue;
+    const opt = sol.ticks;
+    if (opt < 18 || opt > 55) continue;
+    lv.opt = opt; lv.limit = opt + Math.max(4, Math.ceil(opt * 0.2));
+    if (!fallback) fallback = lv;
+    if (naiveWins(lv, lv.limit)) continue;
+    lv.seed = seed; lv.tries = tries;
+    return lv;
+  }
+  if (fallback) { fallback.seed = seed; fallback.naive = true; return fallback; }
+  return genBig(seed + 7919);
+}
+/* ---------------- DOM ---------------- */
+const $ = id => document.getElementById(id);
+const homeEl = $('home'), playEl = $('play'), levelsEl = $('levels'), msgEl = $('msg'), cv = $('cv'), ctx = cv.getContext('2d');
+const overlay = $('overlay'), ovTitle = $('ovTitle'), ovStars = $('ovStars'), ovText = $('ovText'), ovBtns = $('ovBtns');
+const upBtn = $('upBtn'), downBtn = $('downBtn'), rainBtn = $('rainBtn'), hintBtn = $('hintBtn'), pauseBtn = $('pauseBtn');
+let G = null;            // current game state - a fresh object for every start, so old timers can tell they are stale
+let lastMsg = '';
+let screenChangedAt = 0;
+const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+
+function setMsg(text, speak = true) { lastMsg = text; msgEl.textContent = text; if (speak) say(text); }
+function starStr(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
+
+function renderHome() {
+  levelsEl.textContent = '';
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button');
+    b.className = 'lvBtn';
+    const s = stars[lv.id] || 0;
+    b.innerHTML = `<span class="num" aria-hidden="true">${i + 1}</span><span class="nm">${lv.name}` +
+      (lv.big ? `<br><span class="bk">Big kids 9-11</span>` : '') + `</span>` +
+      `<span class="st" aria-hidden="true">${starStr(s)}</span>` +
+      `<span class="sr">, ${s} of 3 stars</span>`;
+    b.addEventListener('click', () => startLevel(i));
+    levelsEl.appendChild(b);
+  });
+}
+function showScreen(which) {
+  homeEl.hidden = which !== 'home'; playEl.hidden = which !== 'play';
+  screenChangedAt = performance.now();
+  if (which === 'home') { G = null; overlay.hidden = true; renderHome(); try { speechSynthesis.cancel(); } catch (e) {} }
+  else requestAnimationFrame(resize);
+}
+
+/* ---------------- game ---------------- */
+function startLevel(i, sameSky) {
+  let lv;
+  if (LEVELS[i].big) lv = sameSky && G && G.lv.big ? G.lv : genBig((Math.random() * 2 ** 31) | 0);
+  else lv = LEVELS[i];
+  const now = performance.now();
+  G = { idx: i, lv, col: lv.start.col, prevCol: lv.start.col, lane: lv.start.lane, laneY: lv.start.lane,
+        t: 0, watered: lv.gardens.map(() => false), water: lv.cap || 0, misses: 0, hinted: false,
+        paused: false, done: false, acc: 0, last: now, moveAt: now, rain: [], blooms: lv.gardens.map(() => 0),
+        hintAct: null, hintTicks: 0, slurpAt: -1e9, splashAt: -1e9 };
+  overlay.hidden = true;
+  pauseBtn.textContent = lv.turns ? '🌬️ Stay' : '⏸️ Pause';
+  clearGlow();
+  $('lvName').textContent = `${i + 1}. ${lv.name}`;
+  showScreen('play');
+  setMsg(lv.intro);
+  SFX.motif();
+}
+const mask = () => G.watered.reduce((m, w, i) => w ? m | (1 << i) : m, 0);
+function refillCheck() {
+  const lv = G.lv;
+  if (lv.cap && G.lane === lv.lanes.length - 1 && inLake(lv, G.col) && G.water < lv.cap) {
+    G.water = lv.cap; G.slurpAt = performance.now(); SFX.slurp();
+    if (!load(KEY_FACT, false)) { save(KEY_FACT, true); setMsg('Slurp! The sun warms the lake, and the water floats up into Nimbi. That is how real clouds fill up!'); }
+    else setMsg('Slurp! Nimbi is full of water again.');
+  }
+}
+// ignore taps for 400 ms after the screen changes, so a double-tap can't press what appears under the finger
+const settled = () => performance.now() - screenChangedAt >= 400;
+function moveLane(dir) {
+  if (!G || G.done || !settled()) return;
+  const n = G.lane + dir;
+  if (n < 0) { setMsg('Nimbi is as high as she can go!'); return; }
+  if (n >= G.lv.lanes.length) { setMsg('Nimbi is as low as she can go!'); return; }
+  G.lane = n; dir < 0 ? SFX.up() : SFX.down();
+  refillCheck();
+  if (G.lv.turns) { tick(); return; }   // Big kids: every move is one puff of wind
+  afterAction();
+}
+function stay() {
+  if (!G || G.done || !settled() || !G.lv.turns) return;
+  SFX.tick(); tick();
+}
+function doRain() {
+  if (!G || G.done || !settled()) return;
+  const lv = G.lv, now = performance.now();
+  if (lv.cap && G.water <= 0) { SFX.empty(); setMsg('Nimbi is empty! Float down to the lowest sky over the lake to fill up.'); return; }
+  // rain falls where Nimbi is DRAWN: during the first half of her slide she still looks to be over the old column
+  const rc = rainCol(now);
+  const g = rainTarget(lv, rc, mask(), G.water);
+  G.rain.push({ at: now, x: rc });
+  SFX.drops();
+  if (lv.cap) G.water--;
+  if (g >= 0) {
+    G.watered[g] = true; G.blooms[g] = now; SFX.bloom();
+    const left = G.watered.filter(w => !w).length;
+    if (!left) { win(); return; }
+    setMsg(left === 1 ? 'The flowers love it! Just 1 thirsty garden left.' : `The flowers love it! ${left} thirsty gardens left.`);
+  } else {
+    G.misses++; G.splashAt = now; SFX.miss();
+    const gi = lv.gardens.indexOf(rc);
+    if (gi < 0) setMsg('Splash! That rain landed on the grass. Rain right over a garden.');
+    else if (G.watered[gi]) setMsg('That garden already had a drink! Find a thirsty one.');
+    else setMsg(`Garden ${nextIdxOf(lv, mask()) + 1} is next! Water the gardens in number order.`);
+  }
+  afterAction();
+}
+// (Big kids turns aim at the planned column; real-time skies aim at what the child sees)
+function rainCol(now) { return !G.lv.turns && (now - G.moveAt) < Math.min(450, G.lv.tick * 0.7) / 2 ? G.prevCol : G.col; }
+function afterAction() { if (G && G.hintTicks > 0) refreshHint(false); }
+function tick() {
+  const lv = G.lv;
+  G.prevCol = G.col;
+  G.col = clampCol(G.col + windAt(lv, G.lane, G.t));
+  G.t++;
+  G.moveAt = performance.now();
+  refillCheck();
+  if (lv.big && G.t > lv.limit) { sunset(); return; }
+  if (G.hintTicks > 0) { G.hintTicks--; if (G.hintTicks > 0) refreshHint(false); else clearGlow(); }
+  // turning-wind warning for little ones
+  if (!lv.big) lv.lanes.forEach((L, k) => { if (k === G.lane && L.per && ticksToTurn(lv, k, G.t) === L.per) setMsg('Whoosh! Nimbi\'s wind turned around.', false); });
+}
+function computeStars() {
+  const lv = G.lv;
+  let s;
+  if (lv.big) { const fast = G.t <= lv.opt + Math.max(2, Math.ceil(lv.opt * 0.1)); s = fast && G.misses === 0 ? 3 : G.misses <= 1 ? 2 : 1; }
+  else s = G.misses <= 1 ? 3 : G.misses <= 3 ? 2 : 1;
+  if (G.hinted) s = Math.min(s, 2);
+  return s;
+}
+function win() {
+  G.done = true; clearGlow();
+  const s = computeStars(), id = G.lv.id;
+  if (s > (stars[id] || 0)) { stars[id] = s; save(KEY_STARS, stars); }   // saved the moment it is earned
+  setMsg('Every garden is blooming! Hooray for Nimbi!');
+  SFX.win();
+  const mine = G;
+  setTimeout(() => {
+    if (G !== mine) return;
+    const hasNext = G.idx + 1 < LEVELS.length && !LEVELS[G.idx + 1].big;   // little kids are not sent into the Big kids race
+    let txt = G.misses === 0 ? 'Not one drop wasted!' : G.misses === 1 ? '1 splash on the grass.' : `${G.misses} splashes on the grass.`;
+    if (G.lv.big) txt += ` You used ${G.t} ${G.t === 1 ? 'puff' : 'puffs'} - the fewest possible is ${G.lv.opt}.`;
+    if (G.hinted) txt += ' (A hint keeps it to 2 stars.)';
+    showOverlay('Gardens in bloom!', starStr(s), txt, [
+      hasNext && { label: G.lv.big ? '🌅 New sky' : '➡️ Next sky', fn: () => startLevel(G.idx + 1) },
+      G.lv.big && { label: '🌅 New sky', fn: () => startLevel(G.idx) },
+      !G.lv.big && { label: '🔁 Play again', fn: () => startLevel(G.idx) },
+      { label: '🏠 Home', fn: () => showScreen('home'), ghost: true }
+    ]);
+    say(`${s} ${s === 1 ? 'star' : 'stars'}! ${txt}`);
+  }, 1100);
+}
+function sunset(early) {
+  G.done = true; clearGlow(); SFX.sunset();
+  const left = G.watered.filter(w => !w).length;
+  setMsg(early ? 'Nimbi can\'t reach every garden before sunset now. Try again - you can do it!' : 'The sun went down. Try again - you can do it!');
+  showOverlay(early ? 'Almost sunset!' : 'Sunset!', '🌙', `${left} ${left === 1 ? 'garden is' : 'gardens are'} still thirsty. Try the same sky again, or ask for a new one.`, [
+    { label: '🔁 Try again', fn: () => startLevel(G.idx, true) },
+    { label: '🌅 New sky', fn: () => startLevel(G.idx) },
+    { label: '🏠 Home', fn: () => showScreen('home'), ghost: true }
+  ]);
+}
+function showOverlay(title, st, text, btns) {
+  ovTitle.textContent = title; ovStars.textContent = st; ovText.textContent = text;
+  ovStars.setAttribute('aria-label', st.includes('★') || st.includes('☆') ? `${(st.match(/★/g) || []).length} of 3 stars` : 'moon');
+  ovStars.setAttribute('role', 'img');
+  ovBtns.textContent = '';
+  btns.filter(Boolean).forEach(b => {
+    const el = document.createElement('button'); el.textContent = b.label; if (b.ghost) el.className = 'ghost';
+    el.addEventListener('click', () => { if (settled()) b.fn(); }); ovBtns.appendChild(el);
+  });
+  overlay.hidden = false;
+  screenChangedAt = performance.now();
+}
+
+/* ---------------- hint ---------------- */
+function clearGlow() { [upBtn, downBtn, rainBtn, pauseBtn].forEach(b => b.classList.remove('glow')); }
+function refreshHint(speak) {
+  const lv = G.lv;
+  const sol = solve(lv, { col: G.col, lane: G.lane, t: G.t, mask: mask(), water: G.water }, lv.big ? Math.max(0, lv.limit - G.t) : 120);
+  clearGlow();
+  if (!sol) { G.hintTicks = 0; sunset(true); return; }
+  if (lv.big) {   // Big kids: nudge the plan, never name the move
+    G.hintTicks = 0;
+    const goal = lv.cap && G.water === 0 ? 'the lake' : `garden ${nextIdxOf(lv, mask()) + 1}`;
+    setMsg(`Next stop: ${goal}. Which height's wind blows that way right now? Watch for winds about to turn!`, speak);
+    return;
+  }
+  const a = sol.first;
+  const where = nextGoalText();
+  let txt;
+  if (a === 'rain') { txt = 'Rain now! Nimbi is right over the garden.'; rainBtn.classList.add('glow'); }
+  else if (a === 'up') { txt = `Go up! That wind helps Nimbi ${where}.`; upBtn.classList.add('glow'); }
+  else if (a === 'down') { txt = `Go down! That wind helps Nimbi ${where}.`; downBtn.classList.add('glow'); }
+  else if (lv.turns) { txt = `Tap Stay and let this wind carry Nimbi ${where}.`; pauseBtn.classList.add('glow'); }
+  else txt = `Stay at this height and let the wind carry Nimbi ${where}.`;
+  setMsg(txt, speak);
+}
+function nextGoalText() {
+  const lv = G.lv;
+  if (lv.cap && G.water === 0) return 'to the lake';
+  if (lv.ordered) return `to garden ${nextIdxOf(lv, mask()) + 1}`;
+  return 'toward a thirsty garden';
+}
+function hint() {
+  if (!G || G.done || !settled()) return;
+  G.hinted = true; G.hintTicks = 3;
+  refreshHint(true);
+}
+
+/* ---------------- loop + drawing ---------------- */
+let W = 300, H = 200, dpr = 1;
+const FONT = '"Patrick Hand","Comic Sans MS","Chalkboard SE",cursive';
+function resize() {
+  const r = $('stage').getBoundingClientRect();
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(50, r.width); H = Math.max(50, r.height);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+try { new ResizeObserver(resize).observe($('stage')); } catch (e) { addEventListener('resize', resize); }
+
+const geo = () => {
+  const L = G.lv.lanes.length;
+  const top = H * (G.lv.big ? 0.1 : 0.04), bot = H * 0.7;
+  return { L, top, bot, lh: (bot - top) / L, gy: H * 0.8, cw: W / COLS };
+};
+const colX = (c, g) => (c + 0.5) * g.cw;
+const laneY = (l, g) => g.top + (l + 0.5) * g.lh;
+const ease = p => p < 0 ? 0 : p > 1 ? 1 : p * p * (3 - 2 * p);
+
+function frame(ts) {
+  requestAnimationFrame(frame);
+  try {
+    if (!G || playEl.hidden) return;
+    const now = performance.now();
+    const dt = Math.min(200, Math.max(0, now - G.last)); G.last = now;
+    if (!G.done && !G.paused && !G.lv.turns && overlay.hidden) {
+      G.acc += dt;
+      if (G.acc >= G.lv.tick) { G.acc -= G.lv.tick; const mine = G; tick(); if (G !== mine) return; }
+    }
+    G.laneY += (G.lane - G.laneY) * Math.min(1, dt / 90);
+    draw(now);
+  } catch (e) { console.error(e); }
+}
+
+function chalkLine(x1, y1, x2, y2, col, w) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+function draw(now) {
+  const lv = G.lv, g = geo();
+  ctx.fillStyle = '#1f3a2e'; ctx.fillRect(0, 0, W, H);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const animT = reduceMotion ? 0 : now / 1000;
+  // lanes
+  for (let k = 0; k < g.L; k++) {
+    const y0 = g.top + k * g.lh, yc = y0 + g.lh / 2;
+    if (k === G.lane) { ctx.fillStyle = 'rgba(244,241,232,0.07)'; ctx.fillRect(0, y0, W, g.lh); }
+    if (k > 0) { ctx.setLineDash([8, 8]); chalkLine(0, y0, W, y0, 'rgba(200,213,201,0.45)', 2); ctx.setLineDash([]); }
+    const v = windAt(lv, k, G.t);
+    const fs = Math.max(13, Math.min(g.lh * 0.32, 22));
+    if (v === 0) {
+      ctx.fillStyle = '#c8d5c9'; ctx.font = `${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const nc = W < 520 ? 2 : 4;
+      for (let i = 0; i < nc; i++) { const x = W * ((i + 0.5) / nc); ctx.fillText('~ calm ~', x, yc); }
+    } else {
+      const dir = Math.sign(v), sp = Math.abs(v);
+      const col = dir > 0 ? '#ffd166' : '#8fd3ff';
+      const n = 4, len = Math.min(g.cw * 1.3, 60), ah = Math.min(g.lh * 0.2, 12);
+      for (let i = 0; i < n; i++) {
+        let x = ((i / n) * W + dir * animT * 40 * sp) % W; if (x < 0) x += W;
+        const yy = yc + Math.sin(i * 2.1 + animT * 2) * g.lh * 0.08;
+        chalkLine(x - dir * len / 2, yy, x + dir * len / 2, yy, col, 3);
+        for (let s = 0; s < sp; s++) {
+          const hx = x + dir * (len / 2 - s * ah * 0.9);
+          chalkLine(hx, yy, hx - dir * ah, yy - ah * 0.7, col, 3);
+          chalkLine(hx, yy, hx - dir * ah, yy + ah * 0.7, col, 3);
+        }
+      }
+    }
+    // wind clock for winds that turn
+    const L = lv.lanes[k];
+    if (L.per && L.d) {
+      const left = ticksToTurn(lv, k, G.t), r = Math.min(g.lh * 0.28, 15), cx = W - r - 6, cy = y0 + r + 4;
+      ctx.fillStyle = '#2a4a3b'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+      ctx.fillStyle = left <= 2 ? '#ffb3c7' : '#f4f1e8';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (left / L.per)); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+      if (lv.turns) { // exact puffs until this wind turns - needed to plan
+        ctx.fillStyle = '#1b1030'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.62, 0, 7); ctx.fill();
+        ctx.fillStyle = '#f4f1e8'; ctx.font = `bold ${Math.round(r * 1.05)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(left), cx, cy + 1);
+      }
+    }
+  }
+  // sunset bar (big kids)
+  if (lv.big) {
+    const y = H * 0.05, x0 = 30, x1 = W - 150, f = Math.min(1, G.t / lv.limit);
+    const pl = Math.max(0, lv.limit - G.t);
+    ctx.fillStyle = '#f4f1e8'; ctx.font = `${Math.max(15, Math.min(20, H * 0.045))}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${pl} ${pl === 1 ? 'puff' : 'puffs'} left`, x1 + 30, y);
+    chalkLine(x0, y, x1, y, 'rgba(200,213,201,0.6)', 3);
+    const sx = x0 + (x1 - x0) * f;
+    ctx.fillStyle = f > 0.8 ? '#ff9f6b' : '#ffd166'; ctx.beginPath(); ctx.arc(sx, y, Math.min(12, H * 0.035), 0, 7); ctx.fill();
+    ctx.fillStyle = '#c8d5c9'; ctx.beginPath(); ctx.arc(x1 + 14, y, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1f3a2e'; ctx.beginPath(); ctx.arc(x1 + 17, y - 2, 6, 0, 7); ctx.fill();
+  }
+  // ground
+  ctx.fillStyle = '#1a3127'; ctx.fillRect(0, g.gy, W, H - g.gy);
+  ctx.strokeStyle = '#c8d5c9'; ctx.lineWidth = 3; ctx.beginPath();
+  for (let x = 0; x <= W; x += 10) { const y = g.gy + Math.sin(x * 0.05) * 2; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke();
+  // lake
+  if (lv.lake) {
+    const x0 = lv.lake[0] * g.cw + 3, x1 = (lv.lake[1] + 1) * g.cw - 3;
+    ctx.fillStyle = '#2f6f8f'; ctx.beginPath(); ctx.ellipse((x0 + x1) / 2, g.gy + (H - g.gy) * 0.42, (x1 - x0) / 2, (H - g.gy) * 0.33, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 2;
+    for (let i = 0; i < 2; i++) { const yy = g.gy + (H - g.gy) * (0.32 + i * 0.2); ctx.beginPath(); for (let x = x0 + 10; x < x1 - 10; x += 6) { const y = yy + Math.sin(x * 0.2 + animT * 3) * 2; x === x0 + 10 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke(); }
+    // lake lane marker: the lowest sky over the lake fills Nimbi up
+    const ly = laneY(g.L - 1, g);
+    ctx.setLineDash([4, 6]); ctx.strokeStyle = 'rgba(143,211,255,0.55)'; ctx.lineWidth = 2;
+    ctx.strokeRect(lv.lake[0] * g.cw + 2, ly - g.lh / 2 + 3, (lv.lake[1] - lv.lake[0] + 1) * g.cw - 4, g.lh - 6); ctx.setLineDash([]);
+    if (now - G.slurpAt < 900) { // evaporation squiggles
+      ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) { const x = x0 + (x1 - x0) * (0.25 + i * 0.25), p = (now - G.slurpAt) / 900; const yA = g.gy - p * (g.gy - ly) * 0.8; ctx.beginPath(); ctx.moveTo(x, yA + 14); ctx.quadraticCurveTo(x + 6, yA + 7, x, yA); ctx.stroke(); }
+    }
+  }
+  // gardens
+  const nextI = lv.ordered ? nextIdxOf(lv, mask()) : -1;
+  lv.gardens.forEach((c, i) => {
+    const x = colX(c, g), y = g.gy, w = Math.min(g.cw * 0.9, 56), ok = G.watered[i];
+    const over = rainCol(now) === c && !ok;
+    if (over && lv.help >= 2) { ctx.fillStyle = `rgba(255,209,102,${0.18 + 0.12 * Math.sin(animT * 6)})`; ctx.beginPath(); ctx.arc(x, y, w * 0.9, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#8a5a3c'; ctx.beginPath(); ctx.ellipse(x, y + 4, w / 2, w * 0.18, 0, 0, 7); ctx.fill();
+    const bloomP = ok ? ease((now - G.blooms[i]) / 600) : 0;
+    for (let f = -1; f <= 1; f++) {
+      const fx = x + f * w * 0.28, stem = w * (0.45 + (f === 0 ? 0.12 : 0));
+      if (!ok) { // droopy thirsty flower
+        ctx.strokeStyle = '#c8d5c9'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(fx, y); ctx.quadraticCurveTo(fx, y - stem, fx + stem * 0.35, y - stem * 0.6); ctx.stroke();
+        ctx.fillStyle = '#9aa89c'; ctx.beginPath(); ctx.arc(fx + stem * 0.35, y - stem * 0.55, 4, 0, 7); ctx.fill();
+      } else {
+        const hh = stem * (0.6 + 0.4 * bloomP);
+        chalkLine(fx, y, fx, y - hh, '#7ed957', 3);
+        const pc = ['#ffb3c7', '#ffd166', '#c9a7ff'][(i + f + 3) % 3], pr = 3 + 5 * bloomP;
+        ctx.fillStyle = pc;
+        for (let p = 0; p < 5; p++) { const an = p * 1.2566 + animT * 0.3; ctx.beginPath(); ctx.arc(fx + Math.cos(an) * pr, y - hh + Math.sin(an) * pr, pr * 0.7, 0, 7); ctx.fill(); }
+        ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(fx, y - hh, pr * 0.5, 0, 7); ctx.fill();
+      }
+    }
+    if (lv.ordered) {
+      const by = y + w * 0.45, r = Math.min(13, g.cw * 0.32);
+      ctx.fillStyle = ok ? '#2a4a3b' : i === nextI ? '#ffd166' : '#f4f1e8';
+      ctx.beginPath(); ctx.arc(x, by, r, 0, 7); ctx.fill();
+      ctx.fillStyle = ok ? '#f4f1e8' : '#1b1030'; ctx.font = `bold ${r * 1.3}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ok ? '✓' : String(i + 1), x, by + 1);
+    }
+  });
+  // cloud position
+  const p = ease((now - G.moveAt) / Math.min(450, lv.tick * 0.7));
+  const cx = colX(G.prevCol + (G.col - G.prevCol) * p, g), cy = g.top + (G.laneY + 0.5) * g.lh;
+  // drop guide
+  const gx = colX(rainCol(now), g);
+  ctx.setLineDash([3, 7]); chalkLine(gx, cy + g.lh * 0.3, gx, g.gy - 4, 'rgba(244,241,232,0.45)', 2); ctx.setLineDash([]);
+  // rain
+  G.rain = G.rain.filter(r => now - r.at < 700);
+  ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 2.5;
+  G.rain.forEach(r => {
+    const rp = (now - r.at) / 700, rx = colX(r.x, g);
+    for (let i = 0; i < 7; i++) { const yy = cy + 10 + ((rp + i / 7) % 1) * (g.gy - cy - 10), xx = rx + (i - 3) * 6; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - 2, yy + 9); ctx.stroke(); }
+  });
+  drawCloud(cx, cy, Math.min(Math.max(g.cw * 1.5, 46), g.lh * 0.95, 80), now);
+}
+function drawCloud(x, y, s, now) {
+  const empty = G.lv.cap && G.water === 0;
+  const bob = reduceMotion ? 0 : Math.sin(now / 400) * 2;
+  y += bob;
+  ctx.fillStyle = empty ? '#c8d5c9' : '#f4f1e8';
+  const puffs = [[-0.42, 0.08, 0.3], [-0.15, -0.15, 0.38], [0.2, -0.12, 0.34], [0.45, 0.08, 0.28], [0, 0.12, 0.36]];
+  ctx.beginPath(); puffs.forEach(([dx, dy, r]) => { ctx.moveTo(x + dx * s + r * s, y + dy * s); ctx.arc(x + dx * s, y + dy * s, r * s, 0, 7); }); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+  // face
+  const blink = !reduceMotion && (now % 3200) < 140;
+  ctx.fillStyle = '#1b1030';
+  if (blink) { chalkLine(x - s * 0.2, y, x - s * 0.1, y, '#1b1030', 2.5); chalkLine(x + s * 0.1, y, x + s * 0.2, y, '#1b1030', 2.5); }
+  else { ctx.beginPath(); ctx.arc(x - s * 0.15, y, s * 0.055, 0, 7); ctx.arc(x + s * 0.15, y, s * 0.055, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = '#1b1030'; ctx.lineWidth = 2.5; ctx.beginPath();
+  const splash = now - G.splashAt < 700;
+  if (empty || splash) ctx.arc(x, y + s * 0.2, s * 0.09, Math.PI * 1.15, Math.PI * 1.85);
+  else ctx.arc(x, y + s * 0.07, s * 0.12, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+  ctx.fillStyle = '#ffb3c7'; ctx.beginPath(); ctx.arc(x - s * 0.3, y + s * 0.1, s * 0.05, 0, 7); ctx.arc(x + s * 0.3, y + s * 0.1, s * 0.05, 0, 7); ctx.fill();
+  // water drops held
+  if (G.lv.cap) {
+    for (let i = 0; i < G.lv.cap; i++) {
+      const dx = x + (i - (G.lv.cap - 1) / 2) * s * 0.3, dy = y - s * 0.58, r = s * 0.09;
+      ctx.beginPath(); ctx.moveTo(dx, dy - r * 1.8); ctx.quadraticCurveTo(dx + r * 1.2, dy, dx, dy + r); ctx.quadraticCurveTo(dx - r * 1.2, dy, dx, dy - r * 1.8);
+      if (i < G.water) { ctx.fillStyle = '#8fd3ff'; ctx.fill(); }
+      ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+}
+function canvasLabel() {
+  if (!G) return;
+  const lv = G.lv, left = G.watered.filter(w => !w).length;
+  cv.setAttribute('aria-label', `Nimbi is in sky ${G.lane + 1} of ${lv.lanes.length}. ${left} thirsty ${left === 1 ? 'garden' : 'gardens'} left.` + (lv.cap ? ` Nimbi holds ${G.water} of ${lv.cap} raindrops.` : '') +
+    (lv.big ? ` ${Math.max(0, lv.limit - G.t)} puffs left before sunset.` : ''));
+}
+setInterval(canvasLabel, 1000);
+requestAnimationFrame(frame);
+
+/* ---------------- input ---------------- */
+upBtn.addEventListener('click', () => moveLane(-1));
+downBtn.addEventListener('click', () => moveLane(1));
+rainBtn.addEventListener('click', doRain);
+hintBtn.addEventListener('click', hint);
+pauseBtn.addEventListener('click', () => {
+  if (G && G.lv.turns) { stay(); return; }
+  if (!G || G.done || !settled()) return;
+  G.paused = !G.paused;
+  pauseBtn.textContent = G.paused ? '▶️ Go' : '⏸️ Pause';
+  setMsg(G.paused ? 'Paused - the wind is resting. You can still go up, down or rain. Tap Go when ready!' : 'Off we go!', false);
+});
+$('homeBtn').addEventListener('click', () => showScreen('home'));
+$('sayBtn').addEventListener('click', () => { const was = talkOn; talkOn = true; say(lastMsg); talkOn = was; });
+const soundBtn = $('soundBtn'), talkBtn = $('talkBtn');
+function syncToggles() {
+  soundBtn.setAttribute('aria-pressed', String(soundOn)); soundBtn.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off';
+  talkBtn.setAttribute('aria-pressed', String(talkOn)); talkBtn.textContent = talkOn ? '🗣️ Read aloud on' : '🤐 Read aloud off';
+}
+soundBtn.addEventListener('click', () => { setSound(!soundOn); syncToggles(); if (soundOn) SFX.motif(); });
+talkBtn.addEventListener('click', () => { talkOn = !talkOn; save(KEY_TALK, talkOn); syncToggles(); if (!talkOn) { try { speechSynthesis.cancel(); } catch (e) {} } });
+cv.addEventListener('pointerdown', e => {
+  if (!G || G.done || !overlay.hidden) return;
+  if (performance.now() - screenChangedAt < 400) return;
+  const r = cv.getBoundingClientRect(), y = e.clientY - r.top, x = e.clientX - r.left, g = geo();
+  const cy = g.top + (G.laneY + 0.5) * g.lh, cx = colX(G.col, g);
+  if (Math.abs(y - cy) < g.lh * 0.5 && Math.abs(x - cx) < Math.max(g.cw * 1.2, 44)) doRain();
+  else if (y < cy) moveLane(-1);
+  else moveLane(1);
+});
+document.addEventListener('keydown', e => {
+  if (playEl.hidden || !G || e.repeat) return;
+  if (e.key === 'ArrowUp') { e.preventDefault(); moveLane(-1); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); moveLane(1); }
+  else if (((e.key === ' ' && !(document.activeElement && document.activeElement.closest('button'))) || e.key === 'r' || e.key === 'R') && overlay.hidden) { e.preventDefault(); doRain(); }
+  else if (e.key === 'h' || e.key === 'H') hint();
+  else if (e.key === 'p' || e.key === 'P' || e.key === 's' || e.key === 'S') pauseBtn.click();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.done && !G.paused && !G.lv.turns) pauseBtn.click(); });
+
+syncToggles();
+renderHome();
+window.__nimbi = { LEVELS, solve, genBig, naiveWins, windAt, get G() { return G; }, startLevel, settle() { screenChangedAt = -1e9; }, tick: () => tick(), doRain, moveLane };
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
