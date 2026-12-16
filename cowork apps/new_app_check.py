@@ -155,7 +155,29 @@ def play(apps):
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
         log("flash check skipped: %s" % type(e).__name__)
     name_problems(out)
+    kid_rules(out)
     return out
+
+
+def kid_rules(out):
+    """16 Dec 2026: Lance's kids-game rules (big_kid_check.js). A kids game needs a big-kid level, and on that
+    level its Hint must nudge the thinking, never glow or name the answer; from 17 Dec its CONCEPT line must
+    say how ("Big-kid hint: ..."). A failing game is not ok, so add_to_arcade.py keeps it off the Arcade.
+    If the check itself can't run, say so and fail nothing."""
+    kids = [a["app"] for a in out.get("apps", []) if a.get("app", "").replace("\\", "/").startswith("kids_apps/")]
+    if not kids:
+        return
+    try:
+        r = subprocess.run([NODE, os.path.join(HERE, "big_kid_check.js")] + kids, cwd=HERE,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=NO_WINDOW)
+        res = {x["app"]: x for x in json.loads(r.stdout)["results"]}
+        for a in out.get("apps", []):
+            m = res.get(a["app"])
+            if m and not m["ok"]:
+                a["ok"] = False
+                a.setdefault("problems", []).extend("kids rule: " + p for p in m["problems"])
+    except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
+        log("big-kid check skipped: %s" % type(e).__name__)
 
 
 def name_problems(out):
