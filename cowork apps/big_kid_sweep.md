@@ -38,7 +38,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 
 - [x] Donut Tower - 17 Dec: Big kids button deals a mixed-up 5-donut tower; par = true fewest moves (BFS), limit par + 3, Undo doesn't give moves back, nudge hint
 - [x] Lantern Lights - 17 Dec: levels 7-8 (5x5, 6x6), tap limit = true fewest taps + 2, nudge hint; also fixed lanterns hidden under the buttons on small and sideways phones
-- [ ] Critter Cubbies (4x4 animal sudoku) - 6x6, fewer givens
+- [x] Critter Cubbies - 17 Dec: Big kids 6x6 (six animals, 2x3 boxes, 22 to fill), one answer and solvable with the two kid rules; wrong animals cost stars; nudge hint names a row/column/box, never fills
 - [ ] Tilly's Whirly Gears - longer chains, a gear limit
 - [ ] Ollie's Secret Critter (deduction) - bigger board, fewer questions
 - [ ] Butterfly Mirror Wings - two mirror lines / bigger wings
