@@ -1,4 +1,4 @@
-<!-- CONCEPT: Tower-of-Hanoi style brain puzzle where kids move a stack of sprinkle donuts to the star plate, one at a time, never putting a big donut on a little one. -->
+<!-- CONCEPT: Tower-of-Hanoi style brain puzzle where kids move a stack of sprinkle donuts to the star plate, one at a time, never putting a big donut on a little one. Big kids (17 Dec 2026): a Big kids button deals a fresh mixed-up 5-donut tower (donuts spread over all three plates, so the classic recipe can't be recited); a breadth-first search finds the true fewest moves, the limit is that + 3 (Undo doesn't give moves back) and running out puts the same tower back. Big-kid hint: asks which is the biggest donut not home yet and what must move out of its way; never lights a plate, and caps the stars at 2. -->
 <!-- 15 Dec 2026 (controller check): the win card takes the controller: Next tower (or Play again) is highlighted, and the pegs ignore keys once the tower is done. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -149,6 +149,7 @@
 (function(){
   var COLORS = ['#ff5c9a','#ff9f1c','#2d9cdb','#2ec27e','#9b5de5'];
   var MIN_N = 2, MAX_N = 5;
+  var big = false, startPegs = null, par = 0, hinted = false, resting = false;
   var n = 3;                 // number of donuts
   var pegs, history, selected, moves, cursor, lastDrop, won, hintTimer, msgTimer;
 
@@ -192,16 +193,49 @@
   /* ---------- Game state ---------- */
   function newGame(count){
     if(count) n = count;
+    big = false;
     pegs = [[],[],[]];
     for(var s=n; s>=1; s--) pegs[0].push(s);   // bottom -> top, bigger at bottom
-    history = []; selected = -1; moves = 0; cursor = 0; lastDrop = -1; won = false;
+    freshRound(Math.pow(2,n)-1);
+    say('Tap a stack to pick up the top donut. Then tap where it should go!');
+  }
+  function freshRound(best){
+    history = []; selected = -1; moves = 0; cursor = 0; lastDrop = -1; won = false; hinted = false; resting = false;
     clearHint();
     boardEl.style.setProperty('--n', n);
-    bestEl.textContent = (Math.pow(2,n)-1);
+    bestEl.textContent = best;
     buildLevelButtons();
     render();
-    say('Tap a stack to pick up the top donut. Then tap where it should go!');
     document.getElementById('win').classList.remove('show');
+  }
+  /* fewest moves from a position to the whole tower on the star plate (breadth-first search) */
+  function distFrom(pg){
+    var pos = []; for(var p=0;p<3;p++) for(var q=0;q<pg[p].length;q++) pos[pg[p][q]] = p;
+    var start = pos.slice(1).join(''), goal = new Array(n+1).join('2'), seen = {}, queue = [[start,0]], qi = 0;
+    seen[start] = 1;
+    while(qi < queue.length){
+      var cur = queue[qi][0], dd = queue[qi++][1]; if(cur === goal) return dd;
+      var arr = cur.split('').map(Number), tops = [-1,-1,-1];
+      for(var d=1; d<=n; d++){ var pp = arr[d-1]; if(tops[pp] === -1) tops[pp] = d; }
+      for(var a=0;a<3;a++){ if(tops[a] === -1) continue;
+        for(var c=0;c<3;c++){ if(a===c || (tops[c] !== -1 && tops[c] < tops[a])) continue;
+          var nx = arr.slice(); nx[tops[a]-1] = c; var key = nx.join('');
+          if(!seen[key]){ seen[key] = 1; queue.push([key, dd+1]); } } }
+    }
+    return -1;
+  }
+  /* Big kids: a fresh mixed-up 5-donut tower that takes at least 14 moves */
+  function newBig(){
+    big = true; n = 5;
+    do { pegs = [[],[],[]]; for(var s=n; s>=1; s--) pegs[Math.floor(Math.random()*3)].push(s); par = distFrom(pegs); } while(par < 14);
+    startPegs = pegs.map(function(a){ return a.slice(); });
+    freshRound(par);
+    say('Big kids: a mixed-up tower! Get every donut to the ⭐ plate in ' + par + ' moves if you can - you have ' + (par+3) + '. Undo does not give moves back.');
+  }
+  function sameBig(){
+    pegs = startPegs.map(function(a){ return a.slice(); });
+    freshRound(par);
+    say('Same mixed-up tower again. You have ' + (par+3) + ' moves. Plan before you tap!');
   }
 
   function buildLevelButtons(){
@@ -209,13 +243,19 @@
     for(var k=MIN_N; k<=MAX_N; k++){
       (function(k){
         var b = document.createElement('button');
-        b.className = 'btn lvl' + (k===n ? ' on' : '');
+        b.className = 'btn lvl' + (k===n && !big ? ' on' : '');
         b.textContent = k + ' 🍩';
         b.setAttribute('aria-label', k + ' donuts');
         b.onclick = function(){ sfx.pick(); newGame(k); };
         levelsEl.appendChild(b);
       })(k);
     }
+    var bk = document.createElement('button');
+    bk.className = 'btn lvl' + (big ? ' on' : '');
+    bk.textContent = '🧠 Big kids';
+    bk.setAttribute('aria-label', 'Big kids: a mixed-up tower of 5 donuts');
+    bk.onclick = function(){ sfx.pick(); newBig(); };
+    levelsEl.appendChild(bk);
   }
 
   function buildBoard(){
@@ -282,7 +322,7 @@
   }
 
   function pegTap(i){
-    if(won) return; ac(); clearHint();
+    if(won || resting) return; ac(); clearHint();
     if(selected < 0){
       if(pegs[i].length === 0){ shake(i); sfx.nope(); sayTemp('That spot is empty. Pick a stack with donuts!'); render(); return; }
       selected = i; sfx.pick(); say('Got it! Now tap where it should land. 🍩'); render(); return;
@@ -300,7 +340,12 @@
     pegs[from].pop(); pegs[i].push(d);
     moves++; selected = -1; lastDrop = i; sfx.drop();
     render();
-    if(pegs[2].length === n) win(); else say(cheer());
+    if(pegs[2].length === n) win();
+    else if(big && moves >= par+3){   // out of moves: the same tower comes back, gently
+      resting = true; say('Out of moves! The donuts go back where they started. Plan your path, then try again.');
+      setTimeout(function(){ if(big && resting) sameBig(); }, 1500);
+    }
+    else say(big ? 'Moves left: ' + (par+3-moves) + '.' : cheer());
   }
 
   var cheers = ['Nice move! 🌟','Yum! Keep going!','You are so clever!','Great thinking! 🧠','Looking tasty! 😋','Wheee! Keep stacking!'];
@@ -312,9 +357,9 @@
   }
 
   function undo(){
-    if(won || !history.length) return; ac(); clearHint();
+    if(won || resting || !history.length) return; ac(); clearHint();
     var h = history.pop(); var d = pegs[h.to].pop(); pegs[h.from].push(d);
-    moves = Math.max(0, moves-1); selected = -1; lastDrop = h.from; sfx.undo();
+    if(!big) moves = Math.max(0, moves-1);   // Big kids: every move counts, even one you undo selected = -1; lastDrop = h.from; sfx.undo();
     say('Undone! Try a different way. 🔁'); render();
   }
 
@@ -346,7 +391,12 @@
   }
 
   function showHint(){
-    if(won) return; ac(); clearHint(); selected = -1; render();
+    if(won || resting) return; ac(); clearHint(); selected = -1; render();
+    if(big){   // Big kids: a question about the plan, never a lit-up stack
+      hinted = true; sfx.hint();
+      say('Hint: which is the biggest donut that is not on the ⭐ plate yet? Where must it go, and what has to move out of its way first?');
+      return;
+    }
     var m = hintMove(); if(!m) return;
     sfx.hint();
     pegEls[m.a].classList.add('hintA'); pegEls[m.b].classList.add('hintB');
@@ -361,14 +411,14 @@
   /* ---------- Win ---------- */
   function win(){
     won = true; clearHint(); render();
-    var best = Math.pow(2,n)-1, stars = moves <= best ? 3 : (moves <= Math.ceil(best*1.6) ? 2 : 1);
+    var best = big ? par : Math.pow(2,n)-1, stars = big ? (moves <= par && !hinted ? 3 : 2) : (moves <= best ? 3 : (moves <= Math.ceil(best*1.6) ? 2 : 1));
     var s = ''; for(var i=0;i<3;i++) s += (i<stars ? '⭐' : '☆');
     document.getElementById('winStars').textContent = s;
     document.getElementById('winTitle').textContent = stars===3 ? 'Perfect! Super yummy!' : 'Yum! You did it!';
     document.getElementById('winText').textContent = 'You moved the tower in ' + moves + ' moves.' +
-      (stars<3 ? ' Want to find an even faster way?' : ' That is the fewest possible!');
+      (big ? ' The fewest possible was ' + par + '.' + (hinted ? ' Solve one without a hint for 3 stars!' : '') : stars<3 ? ' Want to find an even faster way?' : ' That is the fewest possible!');
     var nextBtn = document.getElementById('next');
-    nextBtn.style.display = (n < MAX_N) ? '' : 'none';
+    nextBtn.style.display = (n < MAX_N && !big) ? '' : 'none';
     setTimeout(function(){ if(!won) return; document.getElementById('win').classList.add('show'); sfx.win(); confetti();
       // 15 Dec 2026: a controller (or keyboard) on a peg moves to the card's first button, after a beat so a fast A doesn't press it
       setTimeout(function(){ if(!won) return; var a = document.activeElement; if(a && a.classList && a.classList.contains('peg')){ var nb = document.getElementById('next'); (nb.style.display === 'none' ? document.getElementById('again') : nb).focus(); } }, 500); }, 450);
@@ -391,8 +441,8 @@
   /* ---------- Buttons ---------- */
   document.getElementById('undo').onclick = undo;
   document.getElementById('hint').onclick = showHint;
-  document.getElementById('restart').onclick = function(){ ac(); sfx.undo(); newGame(); };
-  document.getElementById('again').onclick = function(){ ac(); sfx.pick(); newGame(); };
+  document.getElementById('restart').onclick = function(){ ac(); sfx.undo(); if(big) sameBig(); else newGame(); };
+  document.getElementById('again').onclick = function(){ ac(); sfx.pick(); if(big) newBig(); else newGame(); };
   document.getElementById('next').onclick = function(){ ac(); sfx.pick(); newGame(Math.min(MAX_N, n+1)); };
   document.getElementById('sound').onclick = function(){
     soundOn = !soundOn; this.textContent = soundOn ? '🔊' : '🔇'; if(soundOn){ ac(); sfx.pick(); }
