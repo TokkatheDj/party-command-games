@@ -1,4 +1,4 @@
-<!-- CONCEPT: PUZZLES / BRAIN (pattern completion) - Wiggle's Pattern Garden: Wiggle the caterpillar's body is a repeating pattern of coloured bumps (AB, AAB, ABB, ABC, AABB, ABAC, ABCD by colour, shape and size); kids tap the bump that comes next to finish the tail, fill gaps in the middle, or spot the one bump that doesn't fit, then the whole body plays its pattern as a little tune, munches a leaf, curls into a cocoon and pops out as a butterfly whose wings carry the pattern into a saved Butterfly Garden; five gardens of four caterpillars plus a My Pattern mode where kids invent a core and watch Wiggle repeat it. No timer, no losing - a wrong bump just boings off, then the repeats light up and the right choice glows. Ages 4-11. -->
+<!-- CONCEPT: PUZZLES / BRAIN (pattern completion) - Wiggle's Pattern Garden: Wiggle the caterpillar's body is a repeating pattern of coloured bumps (AB, AAB, ABB, ABC, AABB, ABAC, ABCD by colour, shape and size); kids tap the bump that comes next to finish the tail, fill gaps in the middle, or spot the one bump that doesn't fit, then the whole body plays its pattern as a little tune, munches a leaf, curls into a cocoon and pops out as a butterfly whose wings carry the pattern into a saved Butterfly Garden; five gardens of four caterpillars plus a My Pattern mode where kids invent a core and watch Wiggle repeat it. No timer, no losing - a wrong bump just boings off, then the repeats light up and the right choice glows. Ages 4-11. Big kids (17 Dec 2026): a sixth garden, Big Kids Thicket, has longer cores (AABC, ABCB, AABBC, ABACD), four-bump tails, gaps in the middle and a find-the-odd-bump round, with five choices each; on those rounds the right bump never glows and the odd bump never shimmers, and each wrong tap costs a star. Big-kid hint: asks where the pattern starts over (or to say it aloud from the head); it never shows a bump, and caps the stars at 2. Older saved progress is kept when the new garden is added. -->
 <!-- 15 Dec 2026 (controller check): controller play: the caterpillar fills the middle, so the D-pad walks the bump buttons (A presses); in a find-the-odd-bump round it walks the caterpillar and A picks. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -239,7 +239,13 @@ const GARDENS = [
     { type: 'ABC', kind: 'shape', fix: true, choices: 3 },
     { type: 'AABB', kind: 'color', fix: true, choices: 3 },
     { type: 'ABCD', kind: 'combo', fix: true, choices: 4 } ] },
+  { name: 'Big Kids Thicket', emoji: '🧠', bg: '#c9f0ff', big: true, rounds: [
+    { type: 'AABC', kind: 'color', gaps: 4, choices: 5 },
+    { type: 'ABCB', kind: 'combo', gaps: 3, mid: true, choices: 5 },
+    { type: 'AABBC', kind: 'shape', gaps: 4, choices: 5 },
+    { type: 'ABACD', kind: 'combo', fix: true, choices: 5 } ] },
 ];
+const bigG = () => S.mode === 'play' && !!GARDENS[S.g].big;   // Big kids garden (17 Dec 2026)
 
 const MAKE_TOKENS = [
   ...COLORS.slice(0, 6).map((_, c) => ({ c, s: null, z: 1 })),
@@ -259,9 +265,12 @@ const validTok = t => t && Number.isInteger(t.c) && t.c >= 0 && t.c < COLORS.len
 
 /* ---------------- saved state ---------------- */
 let progress = load('progress', null);
-if (!Array.isArray(progress) || progress.length !== GARDENS.length || !progress.every(a => Array.isArray(a) && a.length === 4)) {
+if (!Array.isArray(progress) || !progress.every(a => Array.isArray(a) && a.length === 4)) {
   progress = GARDENS.map(() => [false, false, false, false]);
 }
+// 17 Dec 2026: a new garden is added on the end - keep the butterflies already earned
+while (progress.length < GARDENS.length) progress.push([false, false, false, false]);
+progress = progress.slice(0, GARDENS.length);
 progress = progress.map(a => a.map(Boolean));
 let flies = load('butterflies', []);
 if (!Array.isArray(flies)) flies = [];
@@ -730,7 +739,7 @@ function drawPlay(now) {
     if (sl.tok) {
       const pt = (now - sl.pop) / 300, sc = sl.pop && pt < 1 ? easeBack(clamp(pt, 0, 1)) : 1;
       drawSeg(g, p.x, p.y, r, sl.tok, sc * (1 - k * 0.6), 1 - k, k === 0);
-      if (ph === 'find' && i === S.round.fixIdx && S.findWrong >= 2) {
+      if (ph === 'find' && i === S.round.fixIdx && S.findWrong >= 2 && !bigG()) {
         g.save(); g.strokeStyle = 'rgba(255,190,0,' + (0.5 + 0.5 * Math.sin(now * 0.01)) + ')'; g.lineWidth = r * 0.18;
         g.beginPath(); g.arc(p.x, p.y, r * 1.22, 0, Math.PI * 2); g.stroke(); g.restore();
       }
@@ -814,9 +823,10 @@ function finishFly() {
   setPhase('done');
   if (S.mode === 'make') { setPrompt('Your butterfly is in the garden! 🦋'); paletteAfterMake(); return; }
   const g = S.g;
-  if (S.r < 3) { setPrompt('Bye-bye, butterfly! 👋'); paletteNext(S.r + 1); return; }
+  const bs = S.bigStars ? ' ' + S.bigStars : '';
+  if (S.r < 3) { setPrompt('Bye-bye, butterfly! 👋' + bs); paletteNext(S.r + 1); return; }
   const left = progress[g].indexOf(false);
-  if (left >= 0) { setPrompt('One more caterpillar here! 🐛'); paletteNext(left); return; }
+  if (left >= 0) { setPrompt('One more caterpillar here! 🐛' + bs); paletteNext(left); return; }
   showCheer();
 }
 
@@ -829,12 +839,13 @@ function startRound(g, r) {
   const R = makeRound(GARDENS[g].rounds[r]);
   S.round = R; S.n = R.n; S.headC = R.headC; S.slots = R.shown.map(t => newSlot(t));
   S.gapI = 0; S.wrong = 0; S.findWrong = 0; S.groups = false; S.fx = []; S.ghosts = []; S.hum = null; S.flyToks = null;
+  S.slips = 0; S.hinted = false; S.bigStars = '';
   LAY = null;
   $('#label').textContent = GARDENS[g].emoji + ' ' + GARDENS[g].name;
   $('#hintBtn').classList.remove('hide');
   renderDots();
   showScreen('play');
-  if (R.spec.fix) { setPhase('find'); setPrompt('Oops! One bump doesn’t fit. Tap it! 🔎', true); }
+  if (R.spec.fix) { setPhase('find'); setPrompt(GARDENS[g].big ? 'Big kids: one bump breaks the pattern. Find it - no shimmer to help! 🔎' : 'Oops! One bump doesn’t fit. Tap it! 🔎', true); }
   else { setPhase('fill'); setPrompt(R.spec.mid ? 'What’s missing? 🤔' : 'What comes next? 👉', true); }
   palettePlay();
   S.headWob = performance.now();
@@ -891,6 +902,7 @@ function onChip(tok, el) {
     S.wrong++; sfx.boing(); sl.shake = now; shakeEl(el);
     S.ghosts.push({ tok, x: p.x, y: p.y, vx: (Math.random() < .5 ? -1 : 1) * (120 + Math.random() * 80), vy: -380, rot: 0, vr: (Math.random() - .5) * 10, life: 0 });
     S.groups = true;
+    if (bigG()) { S.slips++; setPrompt('Boing! Find where the pattern starts over 👀'); return; }   // Big kids: no glowing answer
     if (S.wrong >= 2) { const c = paletteEl.querySelector('.chip[data-k="' + tkey(want) + '"]'); if (c) c.classList.add('glow'); }
     setPrompt(S.wrong >= 2 ? 'Try the glowing one! ✨' : 'Boing! Look at the stripes 👀');
   }
@@ -905,7 +917,10 @@ function complete() {
   paletteEl.innerHTML = '';
   const now = performance.now();
   layout(S.n); burst(LAY.head.x, LAY.head.y, 50);
-  setPhase('tune'); setPrompt('Yay! Hear your pattern! 🎵', true);
+  if (bigG()) { let st = S.slips === 0 ? 3 : S.slips <= 2 ? 2 : 1; if (S.hinted) st = Math.min(st, 2);
+    S.bigStars = '⭐'.repeat(st) + '☆'.repeat(3 - st) + (S.slips ? ' (' + S.slips + ' wrong)' : '');
+    setPhase('tune'); setPrompt('Big kid pattern! ' + S.bigStars, true); }
+  else { setPhase('tune'); setPrompt('Yay! Hear your pattern! 🎵', true); }
   S.headWob = now;
 }
 function onFindTap(i, now) {
@@ -919,12 +934,18 @@ function onFindTap(i, now) {
   } else {
     S.findWrong++; sl.shake = now; sl.bounce = now; if (sl.tok) note(sl.tok); sfx.giggle();
     S.groups = true;
+    if (bigG()) { S.slips++; setPrompt('That one fits! Try another 🔎'); return; }
     setPrompt(S.findWrong >= 2 ? 'Look for the shimmer! ✨' : 'That one fits! Hee hee. Try another 🔎');
   }
 }
 function hint() {
   if (S.screen !== 'play' || S.mode !== 'play' || !(S.phase === 'fill' || S.phase === 'find')) return;
   ac();
+  if (bigG()) {   // Big kids: a question, never a bump shown
+    S.hinted = true; sfx.pop();
+    setPrompt(S.phase === 'find' ? 'Hint: say the pattern out loud from the head. Which bump breaks the beat?' : 'Hint: find where the pattern starts over. How many bumps until it repeats? Count that many back from the gap.');
+    return;
+  }
   S.groups = true;
   const cl = S.round.core.length;
   S.hum = { t0: performance.now(), i: 0, max: Math.min(S.n, cl * 2) };

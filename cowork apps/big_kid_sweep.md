@@ -42,7 +42,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 - [x] Tilly's Whirly Gears - 17 Dec: world 4 Big kids, 3 levels with a gear budget, arrows, spare pegs and a wrong-way short cut; each has one fewest-gears answer (checked by trying every placement); nudge hint
 - [x] Ollie's Secret Critter - 17 Dec: Big kids mode (12 critters vs wide-awake Ollie), no flip glow, slips cost stars, detective rating, rule-explaining hint
 - [x] Butterfly Mirror Wings - 17 Dec: levels 9-10 upside-down mirror (flip both ways), no per-cell sparkle/wiggle, row-partner hint; also fixed levels 7-8 running off phones / under the colours
-- [ ] Wiggle's Pattern Garden - longer and two-rule patterns
+- [x] Wiggle's Pattern Garden - 17 Dec: 6th garden Big Kids Thicket (AABC/ABCB/AABBC/ABACD, 5 choices), no glow/shimmer, wrong taps cost stars, nudge hint; old progress kept
 - [ ] Picture Puzzle Pals - bigger grids, move limit
 - [ ] Memory Zoo / Ranked Memory / Card Match - check whether the hardest size is already a big-kid challenge
 - [ ] Bunny's Carrot Maze - bigger maze, carrots in a set order or a step limit
