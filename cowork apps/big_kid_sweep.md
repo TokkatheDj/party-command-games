@@ -59,7 +59,7 @@ Learning games:
 - [x] Toby's Weather Wardrobe - 17 Dec: 8th tile Mystery Days - fogged sky + clue riddle, dress from 9 things, 3 in a row; wrong picks name no weather, nothing glows
 - [x] Weather Bear Dress-Up - 17 Dec: Big kids clue weather - fog + clue strip, all 12 clothes, wrong picks name no weather; also fixed the start card running off a sideways phone
 - [x] Benny's Fix-It Garage - 17 Dec: Detective Day - customers describe symptoms one clue at a time, car hides the problem until the right tool; wrong tool names nothing
-- [ ] Find It
+- [x] Find It - 17 Dec: Riddle Hunt switch on the map - 5 riddles per world one at a time, hint names an area (no glow), no time penalty, map stars untouched. ARCADE COPY ONLY: the Netlify twin does not have it yet
 
 ## Action and reflex games - need a faster, trickier big-kid level (9)
 

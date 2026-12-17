@@ -1,5 +1,6 @@
 ﻿<!-- FIX 2026-08-08: removed Google Fonts CDN link for offline compliance; guarded two unguarded JSON.parse(localStorage 'hw_progress') calls with try/catch so corrupt storage can't throw and strand the level-select screen. -->
 <!-- 15 Dec 2026 (controller check): the worlds on the map take the controller's highlight and open with A (the right stick already found the hidden things). -->
+<!-- CONCEPT: Hidden World Explorer (Find It) - ten picture worlds full of hidden things to spot from a list, with a timer, hints and stars. 17 Dec 2026 Big kids: a "Riddle Hunt" switch on the world map. The list shows a riddle instead of a picture and name ("I'm shaped like a U, made of iron, and I go on a hoof"), five per world, one at a time, and only that object counts. Big-kid hint: the Hint button names the part of the picture to look in (top left, middle...) instead of glowing on the object; a wrong object gets "read the riddle again" with no time penalty or buzz; stars come from wrong taps, and riddle runs never change the saved map stars. Arcade copy only so far - the Netlify twin (find-it-game.netlify.app, js/game.js) does not have it yet. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -902,6 +903,16 @@ body {
     100% { transform: translate(-50%, -50%) scale(1); opacity: 0.5; }
 }
 
+/* Big kids: Riddle Hunt */
+.riddle-toggle-bar { display: flex; justify-content: center; padding: 6px 10px; background: var(--ink); }
+#btn-riddle { font-family: inherit; font-weight: bold; font-size: 0.95rem; min-height: 44px; padding: 6px 16px; border-radius: 99px; border: 2px solid #0c1124; background: var(--cream); color: var(--ink); box-shadow: 0 3px 0 #0c1124; cursor: pointer; }
+#btn-riddle[aria-pressed="true"] { background: var(--gold); }
+#riddle-bar { display: none; padding: 6px 12px; background: var(--cream); color: var(--ink); font-weight: bold; font-size: clamp(0.85rem, 3.6vw, 1.05rem); line-height: 1.25; text-align: center; border-top: 3px solid var(--gold); }
+#game-screen.riddle #riddle-bar { display: block; }
+#riddle-bar .rh { display: block; font-weight: normal; font-size: 0.9em; color: #3d4766; }
+#riddle-bar.nudge { animation: riddleNudge 0.5s; }
+@keyframes riddleNudge { 0%, 100% { transform: none; } 30% { transform: translateX(-5px); } 60% { transform: translateX(5px); } }
+.checklist-item.rq { padding: 3px 11px; font-size: 1.1rem; }
 .penalty-indicator {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -981,6 +992,7 @@ body {
                 <h2>Choose a World</h2>
                 <button id="btn-back-splash" class="btn-icon">🏠</button>
             </div>
+            <div class="riddle-toggle-bar"><button id="btn-riddle" aria-pressed="false">🧠 Big kids: Riddle Hunt</button></div>
             <div class="map-wrapper">
                 <div class="map-container">
                     <div class="map-bg" role="img" aria-label="World Map"></div>
@@ -1012,6 +1024,7 @@ body {
                 </div>
             </div>
 
+            <div id="riddle-bar" aria-live="polite"></div>
             <div class="checklist-panel">
                 <h3>Find these:</h3>
                 <div id="checklist" class="checklist">
@@ -1275,7 +1288,78 @@ body {
             return {};
         }
     }
-    class GameManager {
+    // Big kids: Riddle Hunt riddles, keyed by object name. Look-alike families (keys, lanterns, compasses,
+// magnifying glasses, wrenches, aliens) and names that appear twice in a world are left out on purpose.
+const RIDDLES = {
+    "Apple": "I'm red and crunchy, I grow on a tree, and teachers like me.",
+    "Pitchfork": "I have long sharp prongs and I help the farmer move hay.",
+    "Egg": "I have a shell but I'm not at the sea. A hen sits on me to keep me warm.",
+    "Bucket": "I have a handle and carry water or milk, but I have no lid.",
+    "Horseshoe": "I'm shaped like a U, made of iron, and I go on a hoof.",
+    "Chick": "I'm a fluffy yellow baby who just hatched.",
+    "Mouse": "I'm tiny and grey, I squeak, and I love cheese.",
+    "Sunflower": "I'm a very tall bloom with a big yellow face, and birds love my seeds.",
+    "Duck": "I say quack and paddle across the pond.",
+    "Ladybug": "I'm a tiny red beetle with black spots.",
+    "Carrot": "I'm orange, I grow under the ground, and rabbits love to crunch me.",
+    "Watering Can": "I have a long spout and I help thirsty plants drink.",
+    "Shell": "I'm a hard little home that a sea creature left behind on the sand.",
+    "Pearl": "I'm round, white and shiny, and I grow inside an oyster.",
+    "Anchor": "I'm heavy iron on a chain, and I hold a ship still.",
+    "Gold Coin": "I'm round, shiny and yellow, and pirates love to count me.",
+    "Trident": "I'm a fork with three points that the king of the sea holds.",
+    "Jellyfish": "I wobble, I glow, and my long wiggly strings can sting.",
+    "Seahorse": "I'm a fish that swims standing up, with a head like a pony.",
+    "Treasure Chest": "I'm a wooden box with a lock, full of gold.",
+    "Clownfish": "I'm orange with white stripes, and I hide in a sea anemone.",
+    "Acorn": "I'm a small nut wearing a little cap. Squirrels bury me.",
+    "Magic Wand": "Wave me and say a spell! I have a star on my tip.",
+    "Potion": "I'm a bubbly drink in a bottle that a wizard brews.",
+    "Owl": "I'm awake at night, I say hoo-hoo, and I can turn my head way round.",
+    "Map": "I'm paper with paths and trees drawn on me, so you never get lost.",
+    "Mushroom Basket": "I'm woven, I have a handle, and I'm full of little umbrella-shaped things from the forest floor.",
+    "Telescope": "Look through my long tube to see things far, far away.",
+    "Treasure Map": "X marks the spot on me!",
+    "Explorer Hat": "I go on your head to keep the hot sun off on an adventure.",
+    "Backpack": "I ride on your back and carry your snacks.",
+    "Scarab Beetle": "I'm a shiny green bug with six legs and a hard back.",
+    "Clay Vase": "I'm made of baked mud, and I hold water or flowers.",
+    "Canteen": "I'm a bottle on a strap for a long, thirsty walk.",
+    "Space Helmet": "I'm a round glass bubble that goes over your head so you can breathe up there.",
+    "Ringed Planet": "I'm a giant ball far away, with a hoop of ice and rock around my middle.",
+    "Cratered Moon": "I'm grey and bumpy, and I shine at night.",
+    "Astronaut": "I wear a puffy white suit and fly up to the stars.",
+    "UFO": "I'm a flying saucer with blinking lights.",
+    "Golden Idol": "I'm a shiny little statue hidden in an old temple.",
+    "Jungle Snake": "I have no legs, I slither, and I say hiss.",
+    "Ancient Scroll": "I'm very old paper, rolled up tight, with secret writing inside.",
+    "Vine Rope": "Swing on me from tree to tree!",
+    "Jolly Roger": "I'm a black flag with a skull and crossbones.",
+    "Gold Doubloon": "I'm an old pirate coin, round and shiny yellow.",
+    "Beach Crab": "I walk sideways and I have two pinching claws.",
+    "Purple Starfish": "I have five arms and I live in a rock pool.",
+    "Bluebird": "I'm a little singer with wings, colored like a clear sky.",
+    "Pinwheel": "Blow on me and my paper petals spin round and round.",
+    "Sparkle Star": "I twinkle, twinkle, and I have five points.",
+    "Daytime Moon": "I usually shine at night, but today I came out early, pale in the blue sky.",
+    "Sky Butterfly": "I used to be a caterpillar, and now I flutter on pretty wings.",
+    "Aviator Goggles": "Pilots wear me over their eyes to fly in open planes.",
+    "Rain Umbrella": "Open me up when it pours, and I keep your head dry.",
+    "Donut": "I'm a sweet round treat with a hole in my middle.",
+    "Coffee Cup": "Grown-ups drink something hot and brown from me every morning.",
+    "City Map": "I show you every street, so you can find your way around town.",
+    "Puppy": "I'm a young dog who wags and says woof.",
+    "Traffic Cone": "I'm orange and pointy, and I stand in the road to say go around!",
+    "Astronaut Glove": "I keep a space walker's hand warm and safe.",
+    "Moon Boot": "I'm big and puffy, and I leave prints in grey dust.",
+    "Solar Panel": "I'm a flat blue board that turns sunlight into power.",
+    "Satellite Dish": "I'm a big bowl that listens for messages from far away.",
+    "Oxygen Tank": "I hold the air a space walker breathes.",
+    "Moon Telescope": "Look through my long tube to see the stars up close.",
+    "Alien Crystal": "I'm a glowing pointy stone from another planet.",
+    "Meteor Fragment": "I'm a piece of space rock that fell from the sky with a fiery tail."
+};
+class GameManager {
     constructor() {
         this.currentLevel = null;
         this.foundItems = [];
@@ -1326,6 +1410,14 @@ body {
         const maxChecklistSize = Math.min(8, shuffled.length);
         this.checklistObjects = shuffled.slice(0, maxChecklistSize);
         this.decoyObjects = shuffled.slice(maxChecklistSize);
+        // Big kids: Riddle Hunt - five riddled objects whose name appears once in this world
+        document.getElementById('game-screen').classList.toggle('riddle', !!this.riddle);
+        if (this.riddle) {
+            const names = levelData.objects.map(o => o.name);
+            this.checklistObjects = shuffled.filter(o => RIDDLES[o.name] && names.filter(n => n === o.name).length === 1).slice(0, 5);
+            this.decoyObjects = shuffled.filter(o => !this.checklistObjects.includes(o));
+            this.misses = 0; this.hintArea = '';
+        }
 
         this.updateHUD();
         this.renderChecklist();
@@ -1338,9 +1430,28 @@ body {
         document.getElementById('hint-layer').innerHTML = ''; // clear hints
     }
 
+    riddleTarget() { return this.checklistObjects.find(o => !this.foundItems.includes(o.id)); }
+    renderRiddle(nudge) {
+        const bar = document.getElementById('riddle-bar'), t = this.riddleTarget();
+        if (!t) { bar.textContent = ''; return; }
+        const n = this.checklistObjects.indexOf(t) + 1;
+        bar.innerHTML = `❔ Riddle ${n} of ${this.checklistObjects.length}: ${RIDDLES[t.name]}` + (nudge ? `<span class="rh">Not that one - read the riddle again!</span>` : this.hintArea ? `<span class="rh">Hint: look ${this.hintArea}.</span>` : '');
+        if (nudge) { bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); }
+    }
     renderChecklist() {
         const checklist = document.getElementById('checklist');
         checklist.innerHTML = '';
+        if (this.riddle) {   // Big kids: solved riddles show their picture and name; the rest stay a question mark
+            this.checklistObjects.forEach(obj => {
+                const div = document.createElement('div'), got = this.foundItems.includes(obj.id);
+                div.className = 'checklist-item' + (got ? ' found' : ' rq');
+                div.id = `check-${obj.id}`;
+                div.innerHTML = got ? `${obj.svg.replace(/currentColor/g, obj.color)}<span>${obj.name}</span>` : '<span aria-label="Riddle">❔</span>';
+                checklist.appendChild(div);
+            });
+            this.renderRiddle(false);
+            return;
+        }
         this.checklistObjects.forEach(obj => {
             const div = document.createElement('div');
             div.className = 'checklist-item';
@@ -1391,6 +1502,13 @@ body {
             const isDecoy = this.decoyObjects.includes(obj);
             div.addEventListener('click', (e) => {
                 e.stopPropagation(); // prevent wrong tap
+                if (this.riddle) {   // Big kids: only the riddle's object counts; anything else is a gentle nudge
+                    const t = this.riddleTarget(), tel = t && document.getElementById(`obj-${t.id}`);
+                    const r = tel && tel.getBoundingClientRect();
+                    if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.correctTap(t, tel);
+                    else if (this.isGameActive) { this.misses++; this.hintArea = ''; this.renderRiddle(true); }
+                    return;
+                }
                 // On phones the 48px minimum makes tap areas overlap, and a decoy drawn on
                 // top could cover a listed object completely (Desert Oasis: the hat over the
                 // telescope), so the level could never be finished. The tap goes to the
@@ -1449,6 +1567,7 @@ body {
         // Update checklist
         const checkItem = document.getElementById(`check-${obj.id}`);
         if (checkItem) checkItem.classList.add('found');
+        if (this.riddle) { this.hintArea = ''; this.renderChecklist(); }
 
         // Clear hint if active (only the hint ring: wiping the whole layer also erased the
         // found-it burst that createParticles had just added, so it never showed)
@@ -1461,6 +1580,7 @@ body {
 
     wrongTap(xPercent, yPercent) {
         if (!this.isGameActive) return;
+        if (this.riddle) return;   // Big kids: searching the picture costs nothing
         
         this.timer += 5; // 5-second penalty!
         this.updateHUD();
@@ -1507,6 +1627,13 @@ body {
 
         // Pick random missing object
         const target = missingObjects[Math.floor(Math.random() * missingObjects.length)];
+        if (this.riddle) {   // Big kids: name the area of the picture for the current riddle - nothing glows
+            const t = this.riddleTarget();
+            const v = t.y < 34 ? 'top' : t.y > 66 ? 'bottom' : 'middle', h = t.x < 34 ? 'left' : t.x > 66 ? 'right' : '';
+            this.hintArea = 'near the ' + (v === 'middle' && !h ? 'middle' : v + (h ? ' ' + h : '')) + ' of the picture';
+            this.renderRiddle(false);
+            return;
+        }
 
         const hintLayer = document.getElementById('hint-layer');
         hintLayer.innerHTML = '';
@@ -1587,6 +1714,13 @@ body {
         
         this.playSfx(this.sfxWin);
 
+        if (this.riddle) {   // Big kids: stars from wrong taps; the saved map stars are left alone
+            const s = this.misses <= 1 ? 3 : this.misses <= 3 ? 2 : 1;
+            document.getElementById('level-stars').innerHTML = '⭐'.repeat(s) + '☆'.repeat(3 - s);
+            document.getElementById('level-time-msg').innerText = `All ${this.checklistObjects.length} riddles solved with ${this.misses ? this.misses + ' wrong tap' + (this.misses > 1 ? 's' : '') : 'no wrong taps'}!`;
+            document.getElementById('level-complete-modal').classList.remove('hidden');
+            return;
+        }
         // Calculate stars strictly based on time and hints
         let stars = 3;
         if (this.timer >= 30 || this.hintsRemaining < 2) stars = 2;
@@ -1651,6 +1785,10 @@ body {
         renderMap();
         showScreen(screenMap);
     });
+
+    // Big kids: Riddle Hunt switch
+    const btnRiddle = document.getElementById('btn-riddle');
+    btnRiddle.addEventListener('click', () => { game.riddle = !game.riddle; btnRiddle.setAttribute('aria-pressed', game.riddle ? 'true' : 'false'); });
 
     function renderMap() {
         const nodesContainer = document.querySelector('.level-nodes');
