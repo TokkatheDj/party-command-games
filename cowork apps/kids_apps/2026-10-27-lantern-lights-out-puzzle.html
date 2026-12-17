@@ -1,4 +1,4 @@
-<!-- CONCEPT: Lantern Lights – a lights-out style puzzle where tapping a paper lantern flips it and its neighbors; light every lantern to make the festival glow (6 levels, hints, stars). -->
+<!-- CONCEPT: Lantern Lights – a lights-out style puzzle where tapping a paper lantern flips it and its neighbors; light every lantern to make the festival glow (6 levels, hints, stars). Big kids (17 Dec 2026): levels 7 and 8 (5x5 and 6x6) have a tap limit of the fewest possible taps + 2 (found by a GF(2) solver, so the par is the true minimum); running out puts the lanterns back. Big-kid hint: explains how to chase the dark lanterns down row by row; never glows a lantern, and caps the stars at 2. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,8 +7,9 @@
 <title>Lantern Lights</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-html,body{margin:0;height:100%;font-family:"Comic Sans MS","Trebuchet MS",system-ui,sans-serif;color:#fff;overflow:hidden}
-body{background:linear-gradient(#1d1b4b,#4a2a7a 70%,#8a3f8f);display:flex;flex-direction:column;align-items:center}
+html,body{margin:0;min-height:100%;font-family:"Comic Sans MS","Trebuchet MS",system-ui,sans-serif;color:#fff;overflow-x:hidden}
+/* 17 Dec 2026: the page may scroll when a big grid can't fit (a sideways phone), instead of hiding lanterns */
+body{background:linear-gradient(#1d1b4b,#4a2a7a 70%,#8a3f8f) fixed;display:flex;flex-direction:column;align-items:center;min-height:100vh}
 .stars{position:fixed;inset:0;pointer-events:none}
 header{text-align:center;padding:10px 12px 0;z-index:2}
 h1{margin:0;font-size:clamp(28px,6vw,46px);color:#ffd96b;text-shadow:0 3px 0 #b5541c,0 0 20px #ffb347}
@@ -18,8 +19,8 @@ h1{margin:0;font-size:clamp(28px,6vw,46px);color:#ffd96b;text-shadow:0 3px 0 #b5
 button{font:inherit;font-weight:bold;font-size:clamp(18px,3.4vw,26px);border:0;border-radius:30px;padding:10px 26px;cursor:pointer;color:#3b1d00;background:linear-gradient(#ffe27a,#ffb02e);box-shadow:0 6px 0 #b5701c;touch-action:manipulation}
 button:active{transform:translateY(4px);box-shadow:0 2px 0 #b5701c}
 button.alt{background:linear-gradient(#9be7ff,#4cb8ff);box-shadow:0 6px 0 #1f78b4;color:#05314d}
-#stage{flex:1;display:flex;align-items:center;justify-content:center;width:100%;z-index:2;min-height:0}
-#grid{display:grid;gap:clamp(6px,1.6vmin,14px);padding:10px}
+#stage{flex:1 0 auto;display:flex;align-items:center;justify-content:center;width:100%;z-index:2}
+#grid{display:grid;gap:8px;padding:10px}
 .lan{position:relative;border:0;background:none;padding:0;cursor:pointer;box-shadow:none;border-radius:0;transition:transform .15s}
 .lan:active{transform:scale(.92);box-shadow:none}
 .lan svg{width:100%;height:100%;display:block;overflow:visible}
@@ -30,6 +31,8 @@ button.alt{background:linear-gradient(#9be7ff,#4cb8ff);box-shadow:0 6px 0 #1f78b
 .lan.on .glow{opacity:1}
 .lan.on svg{animation:sway 2.4s ease-in-out infinite}
 .lan.hint{animation:pulse .7s ease-in-out infinite}
+#msg{z-index:2;min-height:1.3em;margin:0 12px;text-align:center;font-size:clamp(15px,2.8vw,19px);color:#ffe9a8;max-width:560px}
+.pill.bk{background:#3b2f63;border-color:#ffd96b}
 @keyframes sway{50%{transform:rotate(3deg)}}
 @keyframes pulse{50%{transform:scale(1.15)}}
 #foot{z-index:2;padding:8px 0 14px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
@@ -53,6 +56,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:20}
   <div class="pill" id="taps">Taps: 0</div>
   <div class="pill" id="starsTot">⭐ 0</div>
 </div>
+<div id="msg" aria-live="polite"></div>
 <div id="stage"><div id="grid"></div></div>
 <div id="foot">
   <button class="alt" id="hintBtn">💡 Hint</button>
@@ -60,8 +64,9 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:20}
 </div>
 <div id="modal"><div class="card" id="card"></div></div>
 <script>
-const LEVELS=[{n:3,k:2},{n:3,k:4},{n:4,k:4},{n:4,k:6},{n:5,k:5},{n:5,k:7}];
-let lv=0,N=3,lit=[],need=new Set(),startLit=[],taps=0,best=[0,0,0,0,0,0],total=0,locked=false;
+const LEVELS=[{n:3,k:2},{n:3,k:4},{n:4,k:4},{n:4,k:6},{n:5,k:5},{n:5,k:7},{n:5,k:10,big:true},{n:6,k:12,big:true}];
+let lv=0,N=3,lit=[],need=new Set(),startLit=[],taps=0,best=LEVELS.map(()=>0),total=0,locked=false,par=0,hinted=false;
+const say=t=>{document.getElementById('msg').textContent=t};
 const grid=document.getElementById('grid');
 // ---- audio
 let ac;
@@ -73,19 +78,39 @@ function sfxWin(){[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,.3,'tri
 // ---- game
 function idx(r,c){return r*N+c}
 function flip(i,arr){const r=(i/N)|0,c=i%N;[[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>{const rr=r+dr,cc=c+dc;if(rr>=0&&rr<N&&cc>=0&&cc<N)arr[idx(rr,cc)]=!arr[idx(rr,cc)]})}
+// Fewest taps that light every lantern from `state` (GF(2) elimination, then every choice of the free taps)
+function minSolve(state){
+  const M=N*N,rows=[];
+  for(let j=0;j<M;j++){const row=new Array(M+1).fill(0);for(let i=0;i<M;i++){const a=Array(M).fill(false);flip(i,a);if(a[j])row[i]=1}row[M]=state[j]?0:1;rows.push(row)}
+  const piv=[];let r=0;
+  for(let c=0;c<M&&r<M;c++){let s=rows.findIndex((x,ix)=>ix>=r&&x[c]);if(s<0)continue;[rows[r],rows[s]]=[rows[s],rows[r]];
+    for(let q=0;q<M;q++)if(q!==r&&rows[q][c])for(let t=c;t<=M;t++)rows[q][t]^=rows[r][t];piv.push(c);r++}
+  if(rows.slice(r).some(x=>x[M]))return null;
+  const free=[...Array(M).keys()].filter(c=>!piv.includes(c));let best=null;
+  for(let m=0;m<(1<<free.length);m++){const x=Array(M).fill(0);free.forEach((c,b)=>x[c]=(m>>b)&1);
+    piv.forEach((c,ri)=>{let v=rows[ri][M];for(const f of free)if(rows[ri][f]&&x[f])v^=1;x[c]=v});
+    const set=new Set(x.map((v,i)=>v?i:-1).filter(i=>i>=0));if(!best||set.size<best.size)best=set}
+  return best;
+}
 function build(){
-  const {n,k}=LEVELS[lv];N=n;
+  const {n,k,big}=LEVELS[lv];N=n;
   let tries=0;
   do{
     lit=Array(N*N).fill(true);need=new Set();
     const pool=[...Array(N*N).keys()].sort(()=>Math.random()-.5).slice(0,k);
     pool.forEach(i=>{flip(i,lit);need.add(i)});
     tries++;
-  }while((lit.every(x=>x)||lit.every(x=>!x))&&tries<50);
+  }while((lit.every(x=>x)||lit.every(x=>!x)||(big&&minSolve(lit).size<k-2))&&tries<50);
+  if(big)need=minSolve(lit);
   startLit=lit.slice();startNeed=new Set(need);
-  taps=0;locked=false;
-  const size=Math.min(window.innerWidth-30,window.innerHeight-300,520);
-  const cell=Math.max(48,Math.floor((size-(N+1)*12)/N));
+  taps=0;locked=false;hinted=false;par=big?need.size:k;
+  say(big?`Big kids: light them all in ${par+2} taps or fewer. Plan before you tap!`:'');
+  // size the lanterns from the room really left on screen; never below 44px unless the width forces it
+  const gap=8,h=id=>{const e=document.getElementById(id)||document.querySelector(id);return e?e.offsetHeight:0};
+  const used=h('header')+h('bar')+h('msg')+h('foot')+36;
+  const byW=Math.floor((Math.min(window.innerWidth,560)-24-(N-1)*gap)/N);
+  const byH=Math.floor((window.innerHeight-used-(N-1)*gap)/N);
+  const cell=Math.max(Math.min(byW,44),Math.min(byW,byH,110));
   grid.style.gridTemplateColumns=`repeat(${N},${cell}px)`;
   grid.innerHTML='';
   for(let i=0;i<N*N;i++){
@@ -100,8 +125,9 @@ function build(){
 }
 function paint(){[...grid.children].forEach((b,i)=>{b.classList.toggle('on',lit[i]);b.setAttribute('aria-pressed',lit[i]?'true':'false');b.classList.remove('hint')})}
 function updateHud(){
-  document.getElementById('lvl').textContent=`Level ${lv+1} / ${LEVELS.length}`;
-  document.getElementById('taps').textContent=`Taps: ${taps}`;
+  const big=LEVELS[lv].big,L=document.getElementById('lvl');
+  L.textContent=`Level ${lv+1} / ${LEVELS.length}${big?' · Big kids':''}`;L.classList.toggle('bk',!!big);
+  document.getElementById('taps').textContent=big?`Taps left: ${Math.max(0,par+2-taps)}`:`Taps: ${taps}`;
   document.getElementById('starsTot').textContent=`⭐ ${total}`;
 }
 function tap(i){
@@ -109,10 +135,19 @@ function tap(i){
   flip(i,lit);taps++;
   if(need.has(i))need.delete(i);else need.add(i);
   sfxTap(lit[i]);paint();updateHud();
-  if(lit.every(x=>x))win();
+  if(lit.every(x=>x)){win();return}
+  if(LEVELS[lv].big&&taps>=par+2){   // out of taps: the same lanterns come back, gently
+    locked=true;say('Out of taps! The lanterns go back the way they were. Plan your taps, then try again.');
+    setTimeout(()=>{reset();say(`Light them all in ${par+2} taps or fewer.`)},1400);
+  }
 }
 function hint(){
   if(locked)return;A();
+  if(LEVELS[lv].big){   // Big kids: the method, never a glowing lantern
+    hinted=true;tone(880,.15,'sine',.1);
+    say('Hint: work row by row. For each dark lantern, tap the one just below it - that lights it without touching the rows above. What does the bottom row tell you?');
+    return;
+  }
   let c=need.size?[...need]:lit.map((v,i)=>v?-1:i).filter(i=>i>=0);
   if(!c.length)return;
   const i=c[(Math.random()*c.length)|0];
@@ -120,16 +155,16 @@ function hint(){
 }
 function win(){
   locked=true;sfxWin();confetti();
-  const par=LEVELS[lv].k;
-  const s=taps<=par?3:taps<=par+3?2:1;
+  let s=taps<=par?3:taps<=par+3?2:1;
+  if(LEVELS[lv].big&&hinted)s=Math.min(s,2);
   if(s>best[lv]){total+=s-best[lv];best[lv]=s}
   updateHud();
   const last=lv===LEVELS.length-1;
   const card=document.getElementById('card');
-  card.innerHTML=`<h2>${last?'🎉 Festival time! 🎉':'✨ Wonderful! ✨'}</h2><div class="st">${'⭐'.repeat(s)}${'☆'.repeat(3-s)}</div><p style="font-size:20px;margin:8px 0 14px">${last?'All the lanterns are glowing!':'Every lantern is glowing!'}</p>
+  card.innerHTML=`<h2>${last?'🎉 Festival time! 🎉':'✨ Wonderful! ✨'}</h2><div class="st">${'⭐'.repeat(s)}${'☆'.repeat(3-s)}</div><p style="font-size:20px;margin:8px 0 14px">${last?'All the lanterns are glowing!':'Every lantern is glowing!'}${LEVELS[lv].big?` ${taps} taps (fewest possible: ${par}).`:''}</p>
   <button id="nextBtn">${last?'Play Again 🏮':'Next Level ▶'}</button> <button class="alt" id="againBtn">Replay</button>`;
   setTimeout(()=>{document.getElementById('modal').classList.add('show');
-    document.getElementById('nextBtn').onclick=()=>{document.getElementById('modal').classList.remove('show');if(last){lv=0;total=0;best=[0,0,0,0,0,0]}else lv++;build()};
+    document.getElementById('nextBtn').onclick=()=>{document.getElementById('modal').classList.remove('show');if(last){lv=0;total=0;best=LEVELS.map(()=>0)}else lv++;build()};
     document.getElementById('againBtn').onclick=()=>{document.getElementById('modal').classList.remove('show');build()};
   },700);
 }

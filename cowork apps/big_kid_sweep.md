@@ -37,7 +37,7 @@ Only add that marker to a toy a person has reviewed; never to a game with a goal
 Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking puzzles):
 
 - [ ] Donut Tower (Tower of Hanoi) - more donuts and a move limit
-- [ ] Lantern Lights (lights-out) - bigger grid, fewest-taps target
+- [x] Lantern Lights - 17 Dec: levels 7-8 (5x5, 6x6), tap limit = true fewest taps + 2, nudge hint; also fixed lanterns hidden under the buttons on small and sideways phones
 - [ ] Critter Cubbies (4x4 animal sudoku) - 6x6, fewer givens
 - [ ] Tilly's Whirly Gears - longer chains, a gear limit
 - [ ] Ollie's Secret Critter (deduction) - bigger board, fewer questions
