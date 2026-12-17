@@ -55,7 +55,7 @@ Learning games:
 - [x] Paint Pot - 17 Dec: Big kids 3-scoop mode, 8 orders from 16 three-scoop colours (doubles allowed), names never name a paint, wrong mix shows its colour, compare-hint
 - [x] Lulu's Measuring Meadow - 17 Dec: fifth meadow Think First - things hidden, numbers only (swap Gus/Lulu hops incl. halves, compare and join mixed hops), a hopper checks after the answer; wrong = nudge, no glow, no recount
 - [x] Otto's Sink or Float - 17 Dec: fifth tub Why? - guess AND reason (air / heavy for size / light stuff / shape) before the drop, star needs both; pumpkin, ring, ice, pencil, clay ball + clay boat
-- [ ] Rio's Rhyme Island
+- [x] Rio's Rhyme Island - 17 Dec: fifth island Sound, Not Spelling - tap every rhyme of 6 (rhymes spelled differently, look-alikes ending in the same letters), Check gives counts only
 - [ ] Toby's Weather Wardrobe
 - [ ] Weather Bear Dress-Up
 - [ ] Benny's Fix-It Garage

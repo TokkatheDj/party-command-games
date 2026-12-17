@@ -1,4 +1,4 @@
-<!-- CONCEPT: LEARNING (rhyming / early phonics) - Rio's Rhyme Island: Rio the parrot says picture words out loud and kids use their ears to play four rhyme islands - Rhyme or Not? (thumbs up or down for two pictures), Find the Rhyme (pick the picture that rhymes from three), Rhyme Houses (post each picture into the house whose word it rhymes with) and Finish the Song (pick the rhyming picture that ends a silly sing-song line) - with the matching ending letters lighting up after every answer, a Rhyme Machine where tapping any picture makes its whole rhyme family sing, and a saved Rhyme Book of every pair found. No timer, no losing - a wrong pick just wobbles, Rio says both words so the different endings can be heard, and the right card starts to glow. Ages 4-8. -->
+<!-- CONCEPT: LEARNING (rhyming / early phonics) - Rio's Rhyme Island: Rio the parrot says picture words out loud and kids use their ears to play four rhyme islands - Rhyme or Not? (thumbs up or down for two pictures), Find the Rhyme (pick the picture that rhymes from three), Rhyme Houses (post each picture into the house whose word it rhymes with) and Finish the Song (pick the rhyming picture that ends a silly sing-song line) - with the matching ending letters lighting up after every answer, a Rhyme Machine where tapping any picture makes its whole rhyme family sing, and a saved Rhyme Book of every pair found. No timer, no losing - a wrong pick just wobbles, Rio says both words so the different endings can be heard, and the right card starts to glow. Ages 4-8. Big kids (17 Dec 2026): a fifth island, Sound, Not Spelling, shows a word and six written words; tap EVERY one that rhymes, then Check. The rhymes are often spelled differently (train - plane, bear - chair, bee - key, snail - whale, bed - bread) and the others are look-alikes that end in the same letters but do not rhyme (train - moon, lion; bear - car, star), so the child has to listen, not match letters; the endings stay plain until it is solved. Big-kid hint: nothing glows - Check only says how many rhymes were found and whether a pick does not rhyme, and the ear button says the word again. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -73,6 +73,18 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:none;touch-action
 .card.big .emo{font-size:clamp(64px,18vw,100px)}
 .card.target{background:#fff6cf}
 .card.glow{animation:glow 1s ease-in-out infinite}
+/* Big kids: pick-all grid */
+.grid6{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:560px}
+.grid6 .card{width:auto;min-height:clamp(78px,20vw,118px)}
+.grid6 .card .emo{font-size:clamp(32px,9vw,54px)}
+.card.sel{background:#e9ddff;outline:4px solid #6b3fd6;outline-offset:-4px}
+.checkBtn{font:inherit;font-weight:bold;font-size:clamp(18px,5vw,24px);border:none;border-radius:999px;padding:10px 30px;background:#6b3fd6;color:#fff;box-shadow:0 5px 0 #4a2a9a}
+.island.bigisl{background:#fff1b8}
+@media (min-aspect-ratio:4/3){ .grid6{grid-template-columns:repeat(6,1fr);max-width:900px}
+  .card.target.bt{flex-direction:row;gap:12px;width:auto;min-height:0;padding:4px 22px}
+  .card.target.bt .emo{font-size:clamp(30px,6vh,46px)}
+  .grid6 .card{min-height:0;padding:4px} .grid6 .card .emo{font-size:clamp(28px,8vh,44px)}
+  .checkBtn{padding:6px 26px} }
 .card.right{background:#d6ffd9;animation:pop .5s ease}
 .card.wob{animation:wob .5s ease}
 .card.fade{opacity:.45}
@@ -233,8 +245,10 @@ const ISLANDS = [
   {name:'Rhyme or Not?', emo:'👍', rounds:6, kind:'yn'},
   {name:'Find the Rhyme', emo:'🔍', rounds:6, kind:'find'},
   {name:'Rhyme Houses', emo:'🏠', rounds:3, kind:'houses'},
-  {name:'Finish the Song', emo:'🎵', rounds:6, kind:'song'}
+  {name:'Finish the Song', emo:'🎵', rounds:6, kind:'song'},
+  {name:'Sound, Not Spelling · 🧠 Big kids', emo:'🧠', rounds:5, kind:'all', big:true}
 ];
+const SPELL_FAMS = ['ee','ain','air','ail','ed'];   // rhyme families with more than one spelling
 
 /* ================= helpers ================= */
 const $ = id=>document.getElementById(id);
@@ -355,12 +369,12 @@ function renderHome(){
   const box = $('islands'); box.innerHTML='';
   ISLANDS.forEach((isl,i)=>{
     const b = document.createElement('button');
-    b.className = 'island'+(SAVE.best[i]>0?' done':'');
-    b.innerHTML = `<div class="ie">${isl.emo}</div><div class="in">${i+1}. ${isl.name}</div><div class="is">${starStr(Math.min(3,SAVE.best[i]),3)}</div>`;
+    b.className = 'island'+(SAVE.best[i]>0?' done':'')+(isl.big?' bigisl':'');
+    b.innerHTML = `<div class="ie">${isl.emo}</div><div class="in">${i+1}. ${isl.name}</div><div class="is">${starStr(Math.min(3,SAVE.best[i]||0),3)}</div>`;
     b.onclick = ()=>{ sfx.tap(); startIsland(i); };
     box.appendChild(b);
   });
-  const done = SAVE.best.filter(x=>x>0).length;
+  const done = SAVE.best.slice(0,4).filter(x=>x>0).length;
   $('heroTxt').innerHTML = done===4
     ? 'You rhymed your way round <b>every island</b>! Play again or open the <b>Rhyme Machine</b>!'
     : 'Hello! I\'m <b>Rio</b>. Words that <b>rhyme</b> sound the same at the end - like <b>cat</b> and <b>hat</b>! Pick an island!';
@@ -371,6 +385,7 @@ function startIsland(i){
   show('play');
   const isl = ISLANDS[i];
   G = {i, isl, round:0, firstTry:0, wrong:0, locked:false, tok:token, usedSongs:[]};
+  if(isl.big) G.bigFams = shuffle([...shuffle(SPELL_FAMS).slice(0,3), ...shuffle(BIG_FAMS.filter(f=>!SPELL_FAMS.includes(f))).slice(0,2)]);
   renderDots();
   nextRound();
 }
@@ -391,18 +406,18 @@ async function roundDone(perfect){
 function nextRound(){
   G.wrong=0; G.locked=false; rioMood('');
   const k = G.isl.kind;
-  if(k==='yn') roundYN(); else if(k==='find') roundFind(); else if(k==='houses') roundHouses(); else roundSong();
+  if(k==='yn') roundYN(); else if(k==='find') roundFind(); else if(k==='houses') roundHouses(); else if(k==='all') roundAll(); else roundSong();
 }
 function finishIsland(){
   const i=G.i, r=G.isl.rounds;
   const stars = G.firstTry>=r ? 3 : G.firstTry>=Math.ceil(r/2) ? 2 : 1;
   SAVE.best[i] = Math.max(SAVE.best[i]||0, stars); persist();
-  const all = SAVE.best.every(x=>x>0);
+  const all = SAVE.best.slice(0,4).every(x=>x>0);
   $('winTitle').textContent = all && i===3 ? 'Rhyme Champion!' : 'Island Done!';
   $('winStars').textContent = starStr(stars,3);
   const msg = stars===3 ? 'Super ears! Every one right first time!' : stars===2 ? 'Great rhyming! Your ears are getting strong!' : 'You did it! Every try makes your ears stronger!';
   $('winTxt').textContent = msg;
-  $('nextBtn').hidden = i>=3;
+  $('nextBtn').hidden = i>=ISLANDS.length-1;
   $('win').hidden = false;
   sfx.fanfare(); confetti(140);
   say((all && i===3 ? 'Rhyme champion! ' : 'Island done! ') + msg);
@@ -544,6 +559,49 @@ function roundHouses(){
   next();
 }
 
+/* ---------- 5. Big kids: Sound, Not Spelling - tap every rhyme ---------- */
+function roundAll(){
+  const st=$('stage'); st.innerHTML='';
+  const fam = G.bigFams[G.round % G.bigFams.length];
+  const mem = shuffle(FAMS[fam]), a = mem[0], members = mem.slice(1,4);
+  const last = a.w.slice(-1);
+  // look-alikes first: other words ending in the same letter, one per family
+  const seen = new Set([fam]), dis = [];
+  for(const o of shuffle(WORDS)){ if(dis.length >= 6-members.length) break; if(seen.has(o.f) || o.w.slice(-1)!==last) continue; seen.add(o.f); dis.push(o); }
+  for(const o of shuffle(WORDS)){ if(dis.length >= 6-members.length) break; if(seen.has(o.f)) continue; seen.add(o.f); dis.push(o); }
+  const opts = shuffle([...members, ...dis]);
+  const ca = card(a,'target bt'); ca.onclick=()=>{ sfx.tap(); say(a.w); };
+  const grid = document.createElement('div'); grid.className='grid6';
+  const cards = opts.map(o=>card(o)); grid.append(...cards);
+  const chk = document.createElement('button'); chk.className='checkBtn'; chk.textContent='✔ Check';
+  st.append(ca,grid,chk);
+  const chosen = new Set();
+  G.again = ()=>rioSays(`Tap <b>every</b> word that rhymes with <b>${a.w}</b>, then Check! Careful: letters can trick you.`, `Tap every word that rhymes with ${a.w}. Careful, letters can trick you!`);
+  G.again();
+  cards.forEach(c=>c.onclick=()=>{
+    if(G.locked) return;
+    sfx.tap(); say(c._o.w);
+    if(chosen.has(c._o)){ chosen.delete(c._o); c.classList.remove('sel'); } else { chosen.add(c._o); c.classList.add('sel'); }
+  });
+  chk.onclick=()=>{
+    if(G.locked) return;
+    const found = members.filter(m=>chosen.has(m)).length, wrongPicks = chosen.size-found;
+    if(found===members.length && !wrongPicks){
+      G.locked=true; sfx.chime(); rioMood('happy');
+      reveal(ca,...cards.filter(c=>members.includes(c._o)));
+      cards.forEach(c=>{ c.classList.remove('sel'); c.classList.add(members.includes(c._o)?'right':'fade'); });
+      members.forEach(m=>addPair(a,m));
+      rioSays(`Yes! <b>${a.w}</b>, ${members.map(m=>'<b>'+m.w+'</b>').join(', ')} all rhyme! 🎉`, `Yes! ${a.w}, ${members.map(m=>m.w).join(', ')}. They all rhyme!`); confetti(40);
+      roundDone(G.wrong===0);
+    } else {   // Big kids: how many, never which - nothing glows
+      G.wrong++; sfx.boing(); rioMood('think'); wobble(chk);
+      const msg = (found===members.length ? `You found all the rhymes` : `You found <b>${found}</b> of <b>${members.length}</b> rhymes`)
+        + (wrongPicks ? ` - but ${wrongPicks===1?'one pick does':'some picks do'} not rhyme with <b>${a.w}</b>` : '') + '. Say them out loud!';
+      rioSays(msg, msg.replace(/<[^>]+>/g,''));
+    }
+  };
+}
+
 /* ---------- 4. Finish the Song ---------- */
 function roundSong(){
   const st=$('stage'); st.innerHTML='';
@@ -634,7 +692,7 @@ $('homeBtn').onclick=()=>{ sfx.tap(); renderHome(); };
 $('machineBtn').onclick=()=>{ sfx.tap(); renderMachine(); say('Tap a picture and its rhyme family sings!'); };
 $('bookBtn').onclick=()=>{ sfx.tap(); renderBook(); };
 $('againBtn').onclick=()=>{ sfx.tap(); G && G.again && G.again(); };
-$('nextBtn').onclick=()=>{ sfx.tap(); startIsland(Math.min(3,G.i+1)); };
+$('nextBtn').onclick=()=>{ sfx.tap(); startIsland(Math.min(ISLANDS.length-1,G.i+1)); };
 $('replayBtn').onclick=()=>{ sfx.tap(); startIsland(G.i); };
 $('winHomeBtn').onclick=()=>{ sfx.tap(); renderHome(); };
 function paintSnd(){ $('sndBtn').textContent = soundOn?'🔊':'🔇'; }
