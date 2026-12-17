@@ -7,11 +7,14 @@ game without a big-kid level can't get any fix onto the Arcade until it has one.
 
 On 17 Dec, 42 of the 78 kids games on the Arcade had no big-kid level (all made June-October,
 before the rule). Finish line: all 78 pass `big_kid_check.js`.
+(The `s/#.*//` strips the Carnival's seven `#game=` deep links - without it the check crashes on a file name with `#` in it.)
+
+17 Dec 14:35 recount: 68 of 78 pass (10 of them exempt toys). Left: the 9 action games and Candy Math (ask Lance first).
 
 Check the whole Arcade (from `cowork apps`):
 
 ```
-grep -o "src: 'kids_apps/[^']*'" ../index.html | sed "s/src: '//;s/'//" | sort -u > /tmp/k.txt
+grep -o "src: 'kids_apps/[^']*'" ../index.html | sed "s/src: '//;s/'//;s/#.*//" | sort -u > /tmp/k.txt
 node big_kid_check.js $(cat /tmp/k.txt)
 ```
 
