@@ -43,7 +43,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 - [x] Ollie's Secret Critter - 17 Dec: Big kids mode (12 critters vs wide-awake Ollie), no flip glow, slips cost stars, detective rating, rule-explaining hint
 - [x] Butterfly Mirror Wings - 17 Dec: levels 9-10 upside-down mirror (flip both ways), no per-cell sparkle/wiggle, row-partner hint; also fixed levels 7-8 running off phones / under the colours
 - [x] Wiggle's Pattern Garden - 17 Dec: 6th garden Big Kids Thicket (AABC/ABCB/AABBC/ABACD, 5 choices), no glow/shimmer, wrong taps cost stars, nudge hint; old progress kept
-- [ ] Picture Puzzle Pals - bigger grids, move limit
+- [x] Picture Puzzle Pals - 17 Dec: Big kids 16 pieces, no green ticks / placed count, swap limit = true fewest + 2, same scramble comes back
 - [ ] Memory Zoo / Ranked Memory / Card Match - check whether the hardest size is already a big-kid challenge
 - [ ] Bunny's Carrot Maze - bigger maze, carrots in a set order or a step limit
 - [ ] Amigo's Candy Math - student-built game (Khalil M.'s Builder game); ask Lance before changing its play
