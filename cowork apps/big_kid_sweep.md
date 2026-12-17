@@ -1,0 +1,63 @@
+# Big-kid sweep of the older Arcade kids games
+
+Started 17 Dec 2026. Lance's rule: every kids game ends with a big-kid level (ages 9-11) that is a
+real challenge, and its Hint nudges the thinking instead of giving the move. `big_kid_check.js`
+enforces it and the nightly gate (`new_app_check.py`) blocks a kids game that fails, so an older
+game without a big-kid level can't get any fix onto the Arcade until it has one.
+
+On 17 Dec, 42 of the 78 kids games on the Arcade had no big-kid level (all made June-October,
+before the rule). Finish line: all 78 pass `big_kid_check.js`.
+
+Check the whole Arcade (from `cowork apps`):
+
+```
+grep -o "src: 'kids_apps/[^']*'" ../index.html | sed "s/src: '//;s/'//" | sort -u > /tmp/k.txt
+node big_kid_check.js $(cat /tmp/k.txt)
+```
+
+## Creative toys - exempt (10, done 17 Dec)
+
+Nothing to win or solve, so a big-kid level makes no sense. Each says
+`No big-kid level: <reason>` in its CONCEPT line, and the check reports that reason.
+Only add that marker to a toy a person has reviewed; never to a game with a goal.
+
+- Monster Maker Lab, Monster Maker Lab 3D, Make-It Lab - dress-up / builder toys
+- Cartoon Coach - voice-led movement games played with the body
+- Songbox Studio - music-making studio
+- Splashy Bubbles - water physics toybox. Its source is on the DESKTOP
+  (`D:\Documents\Claude Local\splashy-bubbles`); add the same CONCEPT marker there before the next
+  `npm run build:single`, or the rebuild drops it.
+- Bounce Beat - metronome tool
+- Sticker Scene Studio - decorating toy (its stars reward decorating)
+- Sparkle Kaleido - symmetry doodle toy
+- Carl's Sandcastle - sandbox building toy
+
+## Thinking and learning games - need a real big-kid level (23)
+
+Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking puzzles):
+
+- [ ] Donut Tower (Tower of Hanoi) - more donuts and a move limit
+- [ ] Lantern Lights (lights-out) - bigger grid, fewest-taps target
+- [ ] Critter Cubbies (4x4 animal sudoku) - 6x6, fewer givens
+- [ ] Tilly's Whirly Gears - longer chains, a gear limit
+- [ ] Ollie's Secret Critter (deduction) - bigger board, fewer questions
+- [ ] Butterfly Mirror Wings - two mirror lines / bigger wings
+- [ ] Wiggle's Pattern Garden - longer and two-rule patterns
+- [ ] Picture Puzzle Pals - bigger grids, move limit
+- [ ] Memory Zoo / Ranked Memory / Card Match - check whether the hardest size is already a big-kid challenge
+- [ ] Bunny's Carrot Maze - bigger maze, carrots in a set order or a step limit
+- [ ] Amigo's Candy Math - student-built game (Khalil M.'s Builder game); ask Lance before changing its play
+
+Learning games:
+
+- [ ] Cookie Cafe, Coin Corner (make change / fewest coins), Paint Pot (three-colour mixes),
+      Lulu's Measuring Meadow, Otto's Sink or Float (why, not just what), Rio's Rhyme Island,
+      Toby's Weather Wardrobe, Weather Bear Dress-Up, Benny's Fix-It Garage, Find It
+
+## Action and reflex games - need a faster, trickier big-kid level (9)
+
+Several already have hard top levels; check them first, and label the hardest honestly if it is
+already a 9-11 challenge rather than adding another.
+
+- [ ] Star Catcher, Beat Buddy Boogie, Garden Pop Pals, Dodge & Freeze, Pup Dash,
+      Woolly Round-Up (six fields), Lumi's Lighthouse (six nights), Firefly Friends (five nights), Boo Tag
