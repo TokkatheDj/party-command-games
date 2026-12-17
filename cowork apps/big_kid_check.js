@@ -17,6 +17,8 @@
        behaves differently on the big-kid level, or the game has no Hint button at all, and
      - its CONCEPT comment says how the big-kid Hint nudges ("Big-kid hint:").
    The last one is new in the routine on 16 Dec, so games made before then are only warned.
+   Exemption (17 Dec 2026): a hand-reviewed creative toy with nothing to win or solve says
+   "No big-kid level: <reason>" in its CONCEPT line; the result carries that reason as `exempt`.
 
    Usage: node big_kid_check.js <file.html> [more files]     -> JSON, exit 1 if any fails
 */
@@ -40,6 +42,10 @@ function check(file) {
   const concept = (src.match(/<!--\s*CONCEPT:([\s\S]*?)-->/) || [, ""])[1];
   const made = (path.basename(file).match(/^(\d{4}-\d{2}-\d{2})/) || [, ""])[1];
   const problems = [], warnings = [];
+  // A hand-reviewed creative toy (nothing to win or solve) may say so in its CONCEPT line:
+  // "No big-kid level: <reason>". Only that exact marker counts, and the reason is reported.
+  const exempt = concept.match(/no big-kid level\s*:\s*([^.\n]{4,})/i);
+  if (exempt) return { app: file, ok: true, exempt: exempt[1].trim().slice(0, 120), problems, warnings };
   if (!BIG.test(src)) problems.push("no big-kid level or mode (every kids game ends with one)");
   const m = src.match(HINT_FN);
   const hasHintBtn = /hint/i.test(src.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/gi, ""));
