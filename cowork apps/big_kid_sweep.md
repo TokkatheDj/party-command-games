@@ -54,7 +54,7 @@ Learning games:
 - [x] Coin Corner - 17 Dec: Tricky Till street - lopsided purses where biggest-first gets stuck (checked by search), first-try stars, question hints. (US coins: when biggest-first works it is already fewest, so a coin-count goal was dropped)
 - [x] Paint Pot - 17 Dec: Big kids 3-scoop mode, 8 orders from 16 three-scoop colours (doubles allowed), names never name a paint, wrong mix shows its colour, compare-hint
 - [x] Lulu's Measuring Meadow - 17 Dec: fifth meadow Think First - things hidden, numbers only (swap Gus/Lulu hops incl. halves, compare and join mixed hops), a hopper checks after the answer; wrong = nudge, no glow, no recount
-- [ ] Otto's Sink or Float (why, not just what)
+- [x] Otto's Sink or Float - 17 Dec: fifth tub Why? - guess AND reason (air / heavy for size / light stuff / shape) before the drop, star needs both; pumpkin, ring, ice, pencil, clay ball + clay boat
 - [ ] Rio's Rhyme Island
 - [ ] Toby's Weather Wardrobe
 - [ ] Weather Bear Dress-Up
