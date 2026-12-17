@@ -57,7 +57,7 @@ Learning games:
 - [x] Otto's Sink or Float - 17 Dec: fifth tub Why? - guess AND reason (air / heavy for size / light stuff / shape) before the drop, star needs both; pumpkin, ring, ice, pencil, clay ball + clay boat
 - [x] Rio's Rhyme Island - 17 Dec: fifth island Sound, Not Spelling - tap every rhyme of 6 (rhymes spelled differently, look-alikes ending in the same letters), Check gives counts only
 - [x] Toby's Weather Wardrobe - 17 Dec: 8th tile Mystery Days - fogged sky + clue riddle, dress from 9 things, 3 in a row; wrong picks name no weather, nothing glows
-- [ ] Weather Bear Dress-Up
+- [x] Weather Bear Dress-Up - 17 Dec: Big kids clue weather - fog + clue strip, all 12 clothes, wrong picks name no weather; also fixed the start card running off a sideways phone
 - [ ] Benny's Fix-It Garage
 - [ ] Find It
 
