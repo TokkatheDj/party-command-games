@@ -58,7 +58,7 @@ Learning games:
 - [x] Rio's Rhyme Island - 17 Dec: fifth island Sound, Not Spelling - tap every rhyme of 6 (rhymes spelled differently, look-alikes ending in the same letters), Check gives counts only
 - [x] Toby's Weather Wardrobe - 17 Dec: 8th tile Mystery Days - fogged sky + clue riddle, dress from 9 things, 3 in a row; wrong picks name no weather, nothing glows
 - [x] Weather Bear Dress-Up - 17 Dec: Big kids clue weather - fog + clue strip, all 12 clothes, wrong picks name no weather; also fixed the start card running off a sideways phone
-- [ ] Benny's Fix-It Garage
+- [x] Benny's Fix-It Garage - 17 Dec: Detective Day - customers describe symptoms one clue at a time, car hides the problem until the right tool; wrong tool names nothing
 - [ ] Find It
 
 ## Action and reflex games - need a faster, trickier big-kid level (9)
