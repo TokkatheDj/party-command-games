@@ -1,4 +1,4 @@
-<!-- CONCEPT: PUZZLES / BRAIN + BUILDING (gear meshing) - Tilly's Whirly Gears: Tilly the mouse runs in a wheel that turns a gear, and kids drag small, medium and big gears onto pegs so the teeth touch and pass the spin along to a toy (pinwheel, music box, popcorn pot, bubble wand, carousel, rainbow top, sprinkler); a gear that's too big bumps and hops back, one that's too small just sits there, and later workshops ask kids to make toys spin a certain way (each extra gear flips the direction) or power two toys at once. Includes a free Tinker Table with magnetic snapping. No timer, no losing. Ages 4-11. -->
+<!-- CONCEPT: PUZZLES / BRAIN + BUILDING (gear meshing) - Tilly's Whirly Gears: Tilly the mouse runs in a wheel that turns a gear, and kids drag small, medium and big gears onto pegs so the teeth touch and pass the spin along to a toy (pinwheel, music box, popcorn pot, bubble wand, carousel, rainbow top, sprinkler); a gear that's too big bumps and hops back, one that's too small just sits there, and later workshops ask kids to make toys spin a certain way (each extra gear flips the direction) or power two toys at once. Includes a free Tinker Table with magnetic snapping. No timer, no losing. Ages 4-11. Big kids (17 Dec 2026): world 4 has three levels with a gear budget (the box holds only as many gears as the best answer needs), arrows to obey, spare pegs and a short-cut peg that spins the toy the wrong way; every placement was checked by trying all of them in the game's own engine. A wrong size costs a star. Big-kid hint: asks the kid to count gears from Tilly's wheel (each one flips the spin) and check the gap; it never lights a peg or names a size, and caps the stars at 2. -->
 <!-- 15 Dec 2026 (controller check): in a level the D-pad walks the gear box and buttons and A picks a gear (the right stick already placed them). -->
 <!DOCTYPE html>
 <html lang="en">
@@ -111,6 +111,16 @@ const TOYS = {
   sprinkler:{e:'🌻', name:'flower sprinkler'}
 };
 
+// Big kids (17 Dec 2026): budget = the most gears the box gives you; checked by trying every placement
+const BIG_LEVELS = [
+    {budget:2, driver:[1.6,4.4,'M'], nodes:[{t:'peg',s:'S',from:0,a:-30},{t:'peg',s:'L',from:1,a:30},{t:'target',s:'M',from:2,a:80,toy:'music',dir:-1},
+      {t:'peg',s:'L',meet:[0,3],side:1,alt:true},{t:'decoy',x:8.4,y:1.6},{t:'decoy',x:1.6,y:8.4}]},
+    {budget:3, driver:[5,6,'M'], nodes:[{t:'peg',s:'M',from:0,a:-150},{t:'peg',s:'S',from:1,a:-60},{t:'target',s:'M',from:2,a:0,toy:'pinwheel',dir:-1},
+      {t:'peg',s:'S',from:0,a:30},{t:'target',s:'S',from:4,a:-40,toy:'popcorn',dir:1},
+      {t:'peg',s:'M',meet:[0,3],side:-1,alt:true},{t:'decoy',x:1.6,y:8.4}]},
+    {budget:3, driver:[1.7,8.3,'S'], nodes:[{t:'peg',s:'L',from:0,a:-60},{t:'peg',s:'M',from:1,a:0},{t:'peg',s:'S',from:2,a:-40},{t:'target',s:'M',from:3,a:-120,toy:'carousel',dir:1},
+      {t:'peg',s:'M',meet:[0,4],side:-1,alt:true},{t:'peg',s:'S',meet:[1,4],side:-1,alt:true},{t:'decoy',x:8.4,y:8.4}]}
+  ];
 // Levels: node 0 is Tilly's wheel. Pegs carry their answer size (s) for hints;
 // alt pegs are real pegs on a route that is NOT the answer; decoys are spare pegs.
 const WORLDS = [
@@ -141,9 +151,10 @@ const WORLDS = [
       {t:'peg',s:'L',meet:[0,5],side:-1,alt:true}]},
     {driver:[1.8,8,'M'], nodes:[{t:'peg',s:'L',from:0,a:-55},{t:'peg',s:'S',from:1,a:5},{t:'target',s:'M',from:2,a:-70,toy:'music',dir:-1},
       {t:'peg',s:'M',from:2,a:80},{t:'target',s:'S',from:4,a:160,toy:'sprinkler',dir:1},{t:'decoy',x:1.8,y:2}]}
-  ]}
+  ]},
+  {name:'4 · 🧠 Big kids', big:true, levels:BIG_LEVELS}
 ];
-const LEVELS = WORLDS.flatMap(w => w.levels);
+const LEVELS = WORLDS.flatMap(w => w.levels.map(l => w.big ? Object.assign({big:true}, l) : l));
 
 function buildNodes(spec){
   const nodes = [{t:'driver', x:spec.driver[0], y:spec.driver[1], s:spec.driver[2]}];
@@ -175,7 +186,7 @@ let soundOn = store.get('sound', true);
 
 const G = {
   mode:'menu', lvl:0, gears:[], pegs:[], driver:null, targets:[],
-  DA:0, jam:false, winHold:0, won:false, misses:0, hintPeg:-1, hintT:0,
+  DA:0, jam:false, winHold:0, won:false, misses:0, hintPeg:-1, hintT:0, bigMiss:0, hinted:false,
   wrongWay:0, allToysCheered:false
 };
 
@@ -185,7 +196,7 @@ function mkGear(x, y, s, kind, extra){
 
 function loadLevel(i){
   G.mode = 'level'; G.lvl = i; G.gears = []; G.pegs = []; G.targets = [];
-  G.DA = 0; G.jam = false; G.winHold = 0; G.won = false; G.misses = 0; G.hintPeg = -1; G.wrongWay = 0;
+  G.DA = 0; G.jam = false; G.winHold = 0; G.won = false; G.misses = 0; G.hintPeg = -1; G.wrongWay = 0; G.bigMiss = 0; G.hinted = false;
   const nodes = buildNodes(LEVELS[i]);
   for (const n of nodes){
     if (n.t === 'driver'){ G.driver = mkGear(n.x, n.y, n.s, 'driver'); G.gears.push(G.driver); }
@@ -194,6 +205,7 @@ function loadLevel(i){
   }
   rebuild();
   const t = G.targets, dirLvl = t.some(g => g.dir);
+  if (LEVELS[i].big){ setMsg('Big kids: make the toy' + (t.length > 1 ? 's' : '') + ' spin the way the arrow' + (t.length > 1 ? 's point' : ' points') + ', with only ' + LEVELS[i].budget + ' gears in your box. Plan first!'); return; }
   setMsg(i === 0 ? 'Drag a gear onto the peg so the teeth touch!'
        : dirLvl ? 'Make each toy spin the way its arrow points!'
        : t.length > 1 ? 'Can you make BOTH toys spin?'
@@ -251,12 +263,14 @@ function isWin(){
 function placeOnPeg(pi, s){
   const p = G.pegs[pi];
   if (p.gear) return 'full';
+  if (G.mode === 'level' && LEVELS[G.lvl].big && gearsLeft() <= 0) return 'empty';
   const g = mkGear(p.x, p.y, s, 'placed', {peg:pi});
   for (const o of G.gears) if (bumps(g, o)){ G.lastBump = o; return 'bump'; }
   p.gear = g; G.gears.push(g); g.pop = 1;
   rebuild();
   return 'ok';
 }
+function gearsLeft(){ return LEVELS[G.lvl].budget - G.pegs.filter(p => p.gear).length; }
 function removeGear(g){
   G.gears = G.gears.filter(x => x !== g);
   if (g.peg != null && G.pegs[g.peg]){
@@ -556,6 +570,14 @@ function findHint(){
 }
 function showHint(){
   if (G.mode !== 'level'){ setMsg('Drop a gear so its teeth touch a turning gear!'); return; }
+  if (LEVELS[G.lvl].big){   // Big kids: a question to think about, never a lit-up peg or a size
+    G.hinted = true; SND.chime();
+    const dir = G.targets.some(t => t.dir);
+    setMsg(G.jam ? 'Hint: two gears are fighting. Which gear touches two turning gears at once?'
+      : dir ? 'Hint: every gear flips the spin. Count the gears from Tilly\'s wheel to the toy: does the arrow need an odd or an even number?'
+      : 'Hint: look at the gap between a peg and the gear next to it. How big must a gear be to touch both sides?');
+    return;
+  }
   const h = findHint(); if (!h) return;
   G.hintPeg = h.i; G.hintT = 5; G.hintOff = h.off;
   const s = G.pegs[h.i].s;
@@ -662,6 +684,7 @@ function dropAt(b, s){
   if (pi < 0){ setMsg('Gears go on the pegs!'); SND.whoosh(); return; }
   const r = placeOnPeg(pi, s);
   if (r === 'full'){ setMsg('That peg already has a gear.'); return; }
+  if (r === 'empty'){ setMsg('Your gear box is empty! Tap a gear on the board to take it off and use it again.'); SND.whoosh(); return; }
   if (r === 'bump'){
     const o = G.lastBump;
     if (o && o.kind === 'placed'){
@@ -670,9 +693,10 @@ function dropAt(b, s){
       G.hintPeg = o.peg; G.hintOff = true; G.hintT = 3;
       return;
     }
-    G.misses++; bounce(G.pegs[pi], 'Too big — it bumps! Try a smaller gear.', s); maybeAutoHint(); return;
+    G.misses++; G.bigMiss++; bounce(G.pegs[pi], 'Too big — it bumps! Try a smaller gear.', s); maybeAutoHint(); return;
   }
   SND.clunk(); afterPlace(G.pegs[pi].gear);
+  if (LEVELS[G.lvl].big && !G.jam){ const k = gearsLeft(); setMsg(msgEl.textContent + ' Gears left: ' + k + '.'); }
 }
 function bounce(b, text, s){
   G.fly = {x:b.x, y:b.y, s, t:0.5}; SND.boing(); setMsg(text);
@@ -685,10 +709,10 @@ function afterPlace(g){
   let near = null, nd = 1e9;
   for (const o of G.gears){ if (o === g) continue; const gap = Math.hypot(o.x-g.x, o.y-g.y) - o.r - g.r; if (gap < nd){ nd = gap; near = o; } }
   if (near && near.on && nd > TOL && nd < 1.2){
-    G.misses++; setMsg('Not touching yet — try a bigger gear!'); SND.wah(); maybeAutoHint();
+    G.misses++; G.bigMiss++; setMsg('Not touching yet — try a bigger gear!'); SND.wah(); maybeAutoHint();
   } else setMsg(G.mode === 'free' ? 'Plonk! Touch it to a turning gear.' : 'Plonk! Now link it up to Tilly\'s wheel.');
 }
-function maybeAutoHint(){ if (G.mode === 'level' && G.misses >= 3){ G.misses = 0; setTimeout(showHint, 900); } }
+function maybeAutoHint(){ if (G.mode === 'level' && !LEVELS[G.lvl].big && G.misses >= 3){ G.misses = 0; setTimeout(showHint, 900); } }
 
 // ---------- main loop ----------
 let last = performance.now(), T = 0, tickA = 0, frameErrLogged = false;
@@ -812,6 +836,10 @@ function winLevel(){
   document.getElementById('winEmoji').textContent = t.map(g => TOYS[g.toy].e).join(' ');
   document.getElementById('winTitle').textContent = ['Hooray!','Whirr-ific!','You did it!','Super spinning!'][G.lvl % 4];
   document.getElementById('winText').textContent = t.length > 1 ? 'Both toys are spinning — thanks to your gears!' : 'The ' + TOYS[t[0].toy].name + ' is spinning — thanks to your gears!';
+  if (LEVELS[G.lvl].big){
+    let st = G.bigMiss <= 1 ? 3 : G.bigMiss <= 3 ? 2 : 1; if (G.hinted) st = Math.min(st, 2);
+    document.getElementById('winText').textContent += ' ' + '⭐'.repeat(st) + '☆'.repeat(3 - st) + (G.bigMiss ? ' (' + G.bigMiss + ' wrong ' + (G.bigMiss === 1 ? 'size' : 'sizes') + ')' : ' No wrong sizes!') + (G.hinted ? ' Try one with no hint for 3 stars!' : '');
+  }
   document.getElementById('bNext').textContent = G.lvl < LEVELS.length - 1 ? 'Next ▶' : '🧰 Tinker Table';
   SND.fanfare(); burst(160);
   setMsg('🎉 It works!');
