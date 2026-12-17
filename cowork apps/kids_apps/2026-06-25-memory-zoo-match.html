@@ -1,5 +1,5 @@
 <!-- AGENT FIX 2026-06-26: Added elapsed timer to HUD and win screen — move count alone wasn't enough feedback; timer shows completion speed -->
-<!-- CONCEPT: Memory Zoo — a flip-the-cards memory match puzzle; tap two cards to find matching animal pairs, each match makes the animal's happy sound and hops it into your zoo at the bottom. Three sizes (Little/Medium/Big) and a gentle move counter. Puzzle/brain memory game for ages 4-9. -->
+<!-- CONCEPT: Memory Zoo — a flip-the-cards memory match puzzle; tap two cards to find matching animal pairs, each match makes the animal's happy sound and hops it into your zoo at the bottom. Three sizes (Little/Medium/Big) and a gentle move counter. Puzzle/brain memory game for ages 4-9. Big kids (17 Dec 2026): a fourth size turns all 10 animals into 20 cards, with stars for a sharp memory (3 stars in 16 tries or fewer, 2 in 24). Big-kid hint: there is no hint button and nothing ever shows where a card is. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,6 +29,7 @@
   .btn.green { background: linear-gradient(#6ee06e,#33b833); }
   .btn.pink  { background: linear-gradient(#ff89c9,#ff4fb0); }
   .btn.blue  { background: linear-gradient(#5fc8ff,#2c9cf0); }
+  .btn.bigkid { background: linear-gradient(#ffe36e,#ffc83d); color: #3b2a00; } /* Big kids: dark text on yellow */
   .btn.orange{ background: linear-gradient(#ffc15f,#ff9526); }
 
   /* Screens */
@@ -110,6 +111,7 @@
       <button class="btn green"  onclick="startGame('little')">🐭 Little<br><small style="font-size:13px;opacity:.9">6 cards</small></button>
       <button class="btn blue"   onclick="startGame('medium')">🦊 Medium<br><small style="font-size:13px;opacity:.9">12 cards</small></button>
       <button class="btn pink"   onclick="startGame('big')">🐘 Big<br><small style="font-size:13px;opacity:.9">16 cards</small></button>
+      <button class="btn bigkid" onclick="startGame('bigKid')">🧠 Big kids<br><small style="font-size:13px;opacity:.9">20 cards</small></button>
     </div>
     <button class="btn orange" onclick="toggleSound()" id="soundBtn" style="margin-top:14px;">🔊 Sound: On</button>
   </div>
@@ -188,7 +190,8 @@ let deck=[], first=null, lock=false, moves=0, foundPairs=0, totalPairs=0, busy=f
 const sizeCfg = {
   little: {pairs:3, cols:3},
   medium: {pairs:6, cols:4},
-  big:    {pairs:8, cols:4}
+  big:    {pairs:8, cols:4},
+  bigKid: {pairs:10, cols:5, bigKid:true}   // Big kids: all 10 animals (17 Dec 2026)
 };
 const encourage = ["Nice!","Yay!","Great find!","Woohoo!","You got it!","Super!","Lovely!","Match!"];
 let encourageUsed = [];
@@ -221,6 +224,7 @@ function startGame(size){
   encourageUsed = [];
   const cfg = sizeCfg[size];
   totalPairs = cfg.pairs; foundPairs=0; moves=0; first=null; lock=false;
+  boardReadyAt = performance.now() + 400;   // 17 Dec 2026: the second tap of a double-tap on a size button must not turn a card
   // pick animals
   const pool = ANIMALS.slice().sort(()=>Math.random()-0.5).slice(0, cfg.pairs);
   deck = [];
@@ -234,7 +238,7 @@ function startGame(size){
     const el = document.createElement('div');
     el.className='card'; el.dataset.idx=i;
     el.innerHTML = `<div class="inner"><div class="face front"></div><div class="face back">${card.e}</div></div>`;
-    el.addEventListener('click', ()=>flip(i));
+    el.addEventListener('click', e=>{ if(performance.now() < boardReadyAt){ e.preventDefault(); e.stopPropagation(); return; } flip(i); });
     // 15 Dec 2026: a controller (and a keyboard) can reach and turn a card
     el.setAttribute('role','button'); el.tabIndex = 0; el.setAttribute('aria-label', 'Card ' + (i + 1));
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(i); } });
@@ -252,8 +256,9 @@ function updateHud(){
   document.getElementById('found').textContent = `Found: ${foundPairs}/${totalPairs}`;
 }
 
+let boardReadyAt = 0;
 function flip(i){
-  if(busy) return;
+  if(busy || performance.now() < boardReadyAt) return;
   const el = document.querySelector(`.card[data-idx="${i}"]`);
   if(!el || el.classList.contains('matched') || el.classList.contains('flipped')) return;
   el.classList.add('flipped'); flipSound();
@@ -299,6 +304,7 @@ function winGame(){
   let stars = 3;
   if(moves > perfect*2) stars = 2;
   if(moves > perfect*3) stars = 1;
+  if(sizeCfg[curSize].bigKid) stars = moves <= 16 ? 3 : moves <= 24 ? 2 : 1;   // Big kids: a sharp memory
   document.getElementById('winStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3-stars);
   document.getElementById('winTitle').textContent = ['Hooray! 🎉','Amazing! 🌟','You did it! 🎉'][stars-1] || 'You did it! 🎉';
   document.getElementById('winMsg').textContent = `You found all ${totalPairs} animals in ${moves} tries and ${formatTime(timerSeconds)}!`;

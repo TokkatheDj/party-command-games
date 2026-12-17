@@ -44,7 +44,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 - [x] Butterfly Mirror Wings - 17 Dec: levels 9-10 upside-down mirror (flip both ways), no per-cell sparkle/wiggle, row-partner hint; also fixed levels 7-8 running off phones / under the colours
 - [x] Wiggle's Pattern Garden - 17 Dec: 6th garden Big Kids Thicket (AABC/ABCB/AABBC/ABACD, 5 choices), no glow/shimmer, wrong taps cost stars, nudge hint; old progress kept
 - [x] Picture Puzzle Pals - 17 Dec: Big kids 16 pieces, no green ticks / placed count, swap limit = true fewest + 2, same scramble comes back
-- [ ] Memory Zoo / Ranked Memory / Card Match - check whether the hardest size is already a big-kid challenge
+- [x] Memory Zoo / Ranked Memory / Card Match - 17 Dec: Memory Zoo got a 20-card Big kids size (stricter stars) + a double-tap fix; Ranked Memory and Card Match labelled honestly: ranks 11+ (Stroop, maths, opposites, geography, up to 24 pairs) already are the big-kid level
 - [ ] Bunny's Carrot Maze - bigger maze, carrots in a set order or a step limit
 - [ ] Amigo's Candy Math - student-built game (Khalil M.'s Builder game); ask Lance before changing its play
 
