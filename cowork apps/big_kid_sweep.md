@@ -40,7 +40,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 - [x] Lantern Lights - 17 Dec: levels 7-8 (5x5, 6x6), tap limit = true fewest taps + 2, nudge hint; also fixed lanterns hidden under the buttons on small and sideways phones
 - [x] Critter Cubbies - 17 Dec: Big kids 6x6 (six animals, 2x3 boxes, 22 to fill), one answer and solvable with the two kid rules; wrong animals cost stars; nudge hint names a row/column/box, never fills
 - [x] Tilly's Whirly Gears - 17 Dec: world 4 Big kids, 3 levels with a gear budget, arrows, spare pegs and a wrong-way short cut; each has one fewest-gears answer (checked by trying every placement); nudge hint
-- [ ] Ollie's Secret Critter (deduction) - bigger board, fewer questions
+- [x] Ollie's Secret Critter - 17 Dec: Big kids mode (12 critters vs wide-awake Ollie), no flip glow, slips cost stars, detective rating, rule-explaining hint
 - [x] Butterfly Mirror Wings - 17 Dec: levels 9-10 upside-down mirror (flip both ways), no per-cell sparkle/wiggle, row-partner hint; also fixed levels 7-8 running off phones / under the colours
 - [ ] Wiggle's Pattern Garden - longer and two-rule patterns
 - [ ] Picture Puzzle Pals - bigger grids, move limit
