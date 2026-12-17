@@ -50,7 +50,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 
 Learning games:
 
-- [ ] Cookie Cafe, Coin Corner (make change / fewest coins), Paint Pot (three-colour mixes),
+- [x] Cookie Cafe - 17 Dec: Big kids thinking orders (3 addends, doubles, groups, take-away, missing number), wrong serve gives no more/fewer clue, first-try pill; fixed "1 cookies"
       Lulu's Measuring Meadow, Otto's Sink or Float (why, not just what), Rio's Rhyme Island,
       Toby's Weather Wardrobe, Weather Bear Dress-Up, Benny's Fix-It Garage, Find It
 
