@@ -51,7 +51,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 Learning games:
 
 - [x] Cookie Cafe - 17 Dec: Big kids thinking orders (3 addends, doubles, groups, take-away, missing number), wrong serve gives no more/fewer clue, first-try pill; fixed "1 cookies"
-- [ ] Coin Corner (make change / fewest coins)
+- [x] Coin Corner - 17 Dec: Tricky Till street - lopsided purses where biggest-first gets stuck (checked by search), first-try stars, question hints. (US coins: when biggest-first works it is already fewest, so a coin-count goal was dropped)
 - [ ] Paint Pot (three-colour mixes)
 - [ ] Lulu's Measuring Meadow
 - [ ] Otto's Sink or Float (why, not just what)

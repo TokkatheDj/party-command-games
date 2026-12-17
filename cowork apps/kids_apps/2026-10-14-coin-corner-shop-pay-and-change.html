@@ -1,4 +1,4 @@
-<!-- CONCEPT: PRETEND PLAY / LEARNING (money) - Coin Corner Shop: shop at Rosie the raccoon's toy shop by tapping real-size pennies, nickels, dimes and quarters out of your coin purse onto the counter until a filling meter hits the price tag exactly, then PAY to bag the toy; four streets climb from Penny Lane (count 2-10 pennies) through Nickel Street, Dime Drive and Quarter Market (with a gold star for paying with the fewest coins), then Shopkeeper Day flips roles so kids count up the change for animal customers, plus a Piggy Bank free-play that adds up any coins you drop in. Running subtotals under every coin teach counting on. No timer, no losing - too much or too little just gets a friendly nudge and a glowing hint coin. Ages 4-11. -->
+<!-- CONCEPT: PRETEND PLAY / LEARNING (money) - Coin Corner Shop: shop at Rosie the raccoon's toy shop by tapping real-size pennies, nickels, dimes and quarters out of your coin purse onto the counter until a filling meter hits the price tag exactly, then PAY to bag the toy; four streets climb from Penny Lane (count 2-10 pennies) through Nickel Street, Dime Drive and Quarter Market (with a gold star for paying with the fewest coins), then Shopkeeper Day flips roles so kids count up the change for animal customers, plus a Piggy Bank free-play that adds up any coins you drop in. Running subtotals under every coin teach counting on. No timer, no losing - too much or too little just gets a friendly nudge and a glowing hint coin. Ages 4-11. Big kids (17 Dec 2026): a sixth street, Tricky Till, gives a short, lopsided purse (say 1 quarter, 5 dimes, 3 pennies, no nickels) and a price where grabbing the biggest coins first leaves you stuck - 43c: a quarter and a dime leave 8c with no nickel - so the child has to plan a different mix (4 dimes + 3 pennies). Every purse is checked to have a way to pay that biggest-first misses. A star for each toy paid on the first try. (With US coins, when biggest-first works it is already the fewest coins, so this street is about the trap, not a coin count.) Big-kid hint: no coin glows; the hint asks a question (too much: which coin could you swap for smaller ones; short: is biggest-first really the best plan with this purse?). -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -88,6 +88,7 @@ button{ font-family:inherit; color:inherit; cursor:pointer; border:none; backgro
   font-weight:900; font-size:clamp(26px,7vw,36px); text-align:center; transform:rotate(4deg); box-shadow:0 4px 0 rgba(0,0,0,.18); }
 .tag::before{ content:""; position:absolute; left:5px; top:50%; width:7px; height:7px; margin-top:-4px; border-radius:50%; background:var(--wood2); }
 .dots{ display:flex; flex-wrap:wrap; justify-content:center; gap:3px; max-width:84px; margin:2px auto 0; }
+.fewest{ display:block; font-size:13px; font-weight:800; color:#5a3b00; white-space:nowrap; } /* Big kids coin target */
 .dots i{ width:10px; height:10px; border-radius:50%; background:var(--copper2); }
 .paidBox{ display:none; flex-direction:column; align-items:center; gap:2px; font-weight:bold; font-size:14px; color:#fff; text-shadow:0 1px 0 rgba(0,0,0,.4); }
 .paidBox.on{ display:flex; }
@@ -265,6 +266,7 @@ const STREETS = [
   { id: 3, name: 'Dime Drive', ico: '🏬', coins: [10,5,1], mode: 'pay', smart: true, ranges: [[10,20],[12,25],[15,30],[20,35],[25,45]] },
   { id: 4, name: 'Quarter Market', ico: '🎪', coins: [25,10,5,1], mode: 'pay', smart: true, ranges: [[25,40],[30,50],[35,60],[40,75],[50,99]] },
   { id: 5, name: 'Shopkeeper Day', ico: '🦝', coins: [25,10,5,1], mode: 'change', paid: [[10,[5,9]],[10,[2,8]],[25,[12,22]],[25,[6,20]],[50,[26,45]]] },
+  { id: 6, name: 'Tricky Till · 🧠 Big kids', ico: '🧠', coins: [25,10,5,1], mode: 'pay', smart: true, big: true, ranges: [[30,60],[35,70],[40,80],[45,90],[50,95]] },
 ];
 
 /* ---------- storage ---------- */
@@ -310,6 +312,28 @@ function coinEl(v, base) {
   return d;
 }
 // fewest coins: greedy is optimal for US coins
+// Big kids: fewest coins that make amt exactly from a limited purse (null if none), by trying every mix (used to check a way exists)
+function fewestFrom(amt, purse) {
+  let best = null;
+  for (let q = 0; q <= (purse[25] || 0); q++) for (let d = 0; d <= (purse[10] || 0); d++) for (let n = 0; n <= (purse[5] || 0); n++) {
+    const rest = amt - 25 * q - 10 * d - 5 * n; if (rest < 0 || rest > (purse[1] || 0)) continue;
+    const c = q + d + n + rest; if (best === null || c < best) best = c;
+  }
+  return best;
+}
+// biggest-coin-first from the same purse: how many coins, or null if it gets stuck
+function grabBiggest(amt, purse) {
+  let c = 0; for (const v of [25, 10, 5, 1]) { const k = Math.min(purse[v] || 0, Math.floor(amt / v)); amt -= k * v; c += k; }
+  return amt === 0 ? c : null;
+}
+function bigPurse(range) {
+  for (let t = 0; t < 2000; t++) {
+    const price = ri(range[0], range[1]), p = { 25: ri(0, 3), 10: ri(1, 5), 5: ri(0, 2), 1: ri(0, 4) };
+    const par = fewestFrom(price, p), g = grabBiggest(price, p);
+    if (par !== null && par >= 3 && g === null) return { price, purse: p, par };   // payable, but biggest-first gets stuck
+  }
+  return { price: 40, purse: { 25: 1, 10: 4, 5: 0, 1: 3 }, par: 4 };   // 4 dimes; a quarter strands you
+}
 function greedy(amt, coins) { const r = {}; for (const v of coins) { r[v] = Math.floor(amt / v); amt -= r[v] * v; } return r; }
 const countOf = o => Object.values(o).reduce((a, b) => a + b, 0);
 function buildPurse(st, price) {
@@ -379,7 +403,8 @@ function newItem() {
   const st = S.st;
   S.item = S.items[S.idx]; S.tray = []; S.wrongs = 0; S.busy = false; S.lastAdd = -1;
   if (st.mode === 'pay') {
-    const [a, b] = st.ranges[S.idx]; S.price = ri(a, b); S.paid = 0; S.purse = buildPurse(st, S.price); S.cust = null;
+    if (st.big) { const z = bigPurse(st.ranges[S.idx]); S.price = z.price; S.purse = z.purse; S.par = z.par; S.paid = 0; S.cust = null; }
+    else { const [a, b] = st.ranges[S.idx]; S.price = ri(a, b); S.paid = 0; S.purse = buildPurse(st, S.price); S.cust = null; }
   } else {
     const [paid, [a, b]] = st.paid[S.idx]; S.paid = paid; S.price = ri(a, b);
     S.purse = {}; st.coins.forEach(v => S.purse[v] = Infinity);
@@ -387,7 +412,7 @@ function newItem() {
   }
   const it = $('#item'); it.textContent = S.item[0]; it.classList.remove('pop'); void it.offsetWidth; it.classList.add('pop');
   $('#tagPrice').textContent = S.price + '¢';
-  $('#dots').innerHTML = st.id === 1 ? '<i></i>'.repeat(S.price) : '';
+  $('#dots').innerHTML = st.id === 1 ? '<i></i>'.repeat(S.price) : st.big ? '<span class="fewest">plan it!</span>' : '';
   const cu = $('#customer'), pb = $('#paidBox');
   cu.classList.remove('on'); pb.classList.toggle('on', isChange());
   if (isChange()) {
@@ -397,7 +422,8 @@ function newItem() {
     say(`${S.cust[1]} pays ${S.paid}¢ for the ${S.item[1]}. Give the change!`,
         `The ${S.item[1]} costs ${sayMoney(S.price)}. ${S.cust[1]} pays ${sayMoney(S.paid)}. Count up the change!`);
   } else {
-    say(`The ${S.item[1]} is ${S.price}¢, please!`, `The ${S.item[1]} is ${sayMoney(S.price)}, please!`);
+    if (st.big) say(`The ${S.item[1]} is ${S.price}¢. Check your purse and plan before you tap!`, `The ${S.item[1]} is ${sayMoney(S.price)}. Check your purse and plan before you tap!`);
+    else say(`The ${S.item[1]} is ${S.price}¢, please!`, `The ${S.item[1]} is ${sayMoney(S.price)}, please!`);
   }
   $('#payBtn').textContent = isChange() ? 'Give Change 🤝' : 'Pay 💰';
   $('#bagN').textContent = S.bought.length;
@@ -481,7 +507,7 @@ function pay() {
   const m = $('#meter'); m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake');
   if (t < g) say(`Almost! We need ${g - t}¢ more.`, `Almost! We need ${sayMoney(g - t)} more.`);
   else say(`That's ${t - g}¢ too much. Take a coin back!`, `That's ${sayMoney(t - g)} too much. Take a coin back!`);
-  if (S.wrongs >= 2) setTimeout(() => showHint(false), 900);
+  if (S.wrongs >= 2 && !S.st.big) setTimeout(() => showHint(false), 900);
 }
 
 /* ---------- hints ---------- */
@@ -489,6 +515,14 @@ function clearGlow() { document.querySelectorAll('.glow').forEach(e => e.classLi
 function showHint(talk = true) {
   if (S.busy) return;
   clearGlow();
+  if (S.st.big) {   // Big kids: a question, never a glowing coin
+    if (!talk) return;
+    const t = total(), g = goal();
+    if (t > g) say('Too much! Which coin on the counter could you swap for smaller ones?');
+    else if (t === g) say('That is just right. Tap Pay!');
+    else say('Look at your purse first. If you take the biggest coins, can the small ones still finish the job?');
+    return;
+  }
   const have = trayCounts(), avail = {};
   const target = goal() - (isChange() ? S.price : 0);
   S.st.coins.forEach(v => avail[v] = S.purse[v] === Infinity ? Math.floor(target / v) : S.purse[v] + (have[v] || 0));
@@ -514,7 +548,7 @@ document.addEventListener('pointerdown', resetIdle);
 function success() {
   S.busy = true; render(); $('#payBtn').classList.remove('ready');
   sfx.ching();
-  const smart = S.st.smart && S.tray.length === countOf(greedy(S.price, S.st.coins));
+  const smart = S.st.big ? S.wrongs === 0 : S.st.smart && S.tray.length === countOf(greedy(S.price, S.st.coins));
   const rosie = $('#rosie'); rosie.classList.remove('happy'); void rosie.offsetWidth; rosie.classList.add('happy');
   if (isChange()) say(`${S.price}¢ + ${trayTotal()}¢ = ${S.paid}¢. Thank you, ${S.cust[1]}! 🎉`,
                       `${sayMoney(S.price)} plus ${sayMoney(trayTotal())} makes ${sayMoney(S.paid)}. Thank you!`);
@@ -545,7 +579,7 @@ function streetDone() {
   $('#doneTitle').textContent = st.mode === 'change' ? 'Super shopkeeper! 🎉' : st.name + ' done! 🎉';
   $('#doneGot').innerHTML = S.bought.map(b => `<span>${b.e}${b.smart ? '<b>⭐</b>' : ''}</span>`).join('');
   $('#doneMsg').textContent = st.mode === 'change' ? 'Every customer got the right change!' :
-    st.smart ? (smartN ? `${smartN} gold star${smartN > 1 ? 's' : ''} for using the fewest coins!` : 'Try using bigger coins for gold stars!') : 'You paid for every toy!';
+    st.big ? `${smartN} of 5 paid on the first try!` : st.smart ? (smartN ? `${smartN} gold star${smartN > 1 ? 's' : ''} for using the fewest coins!` : 'Try using bigger coins for gold stars!') : 'You paid for every toy!';
   const nx = $('#doneNext'), i = STREETS.indexOf(st);
   nx.textContent = i < STREETS.length - 1 ? 'Next street ▶' : 'Shop again 🔄';
   nx.onclick = () => { sfx.pop(); startStreet(i < STREETS.length - 1 ? i + 1 : i); };
