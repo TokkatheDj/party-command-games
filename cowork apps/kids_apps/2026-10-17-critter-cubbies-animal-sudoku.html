@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- CONCEPT: Critter Cubbies - a kid-friendly 4x4 animal Sudoku where every row, column and box needs all four animals; tap a cubby, tap an animal. -->
+<!-- CONCEPT: Critter Cubbies - a kid-friendly 4x4 animal Sudoku where every row, column and box needs all four animals; tap a cubby, tap an animal. Big kids (17 Dec 2026): a 6x6 level with six animals and 2x3 boxes, about 22 cubbies to fill; every puzzle has one answer and is checked solvable with only the two kid rules (one animal fits this cubby / this animal fits only one place in a row, column or box), so no guessing. A wrong animal costs a star. Big-kid hint: points at a row, column or box and asks which animal is missing, or says a cubby there has only one choice; it never fills a cubby, and caps the stars at 2. -->
 <html lang="en">
 <head>
 <!-- 15 Dec 2026 (controller check): controller play: on a chosen cubby, A (or Enter / Space) jumps to the animals, Left/Right picks one and A puts it in; B goes back to the board. -->
@@ -29,6 +29,11 @@ h1{margin:6px 0 2px;font-size:clamp(30px,8vw,46px);color:#ff6b6b;text-shadow:0 3
 #grid{display:grid;grid-template-columns:repeat(4,1fr);width:min(88vw,400px);aspect-ratio:1;background:#7a4fb5;border-radius:20px;padding:6px;gap:0;margin:8px 0;box-shadow:0 8px 0 #5b3a8a}
 .cell{border:0;background:#fffaf0;font-size:clamp(34px,11vw,60px);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;padding:0;font-family:inherit;margin:0;line-height:1}
 .cell.bR{border-right:5px solid #7a4fb5}.cell.bB{border-bottom:5px solid #7a4fb5}
+#grid.s6{width:min(94vw,440px)}
+#grid.s6 .cell{font-size:clamp(22px,7.4vw,42px)}
+#grid.s6 .cell.bR{border-right-width:4px}#grid.s6 .cell.bB{border-bottom-width:4px}
+#pal.s6{gap:6px}#pal.s6 .pbtn{font-size:clamp(24px,7.6vw,40px);border-radius:16px}
+.pbtn:nth-child(5){background:#f0e0ff}.pbtn:nth-child(6){background:#ffe6cc}
 .cell:nth-child(1){border-top-left-radius:14px}.cell:nth-child(4){border-top-right-radius:14px}.cell:nth-child(13){border-bottom-left-radius:14px}.cell:nth-child(16){border-bottom-right-radius:14px}
 .cell.hl{background:#e9f6ff}
 .cell.given{background:#ffe9b8}
@@ -67,6 +72,7 @@ canvas#conf{position:fixed;inset:0;pointer-events:none;z-index:11}
    <button class="btn green" data-lv="0">🌱 Easy Peasy</button>
    <button class="btn yellow" data-lv="1">⭐ Just Right</button>
    <button class="btn purple" data-lv="2">🚀 Super Tricky</button>
+   <button class="btn blue" data-lv="3">🧠 Big kids 6×6</button>
   </div>
   <div class="stars" id="menuStars"></div>
  </div>
@@ -94,12 +100,16 @@ canvas#conf{position:fixed;inset:0;pointer-events:none;z-index:11}
 
 <script>
 (function(){
-const ANI=['🐱','🐶','🐸','🐼'];
-const REMOVE=[6,9,11];
+const ANI6=['🐱','🐶','🐸','🐼','🐰','🦊'];
+let ANI=ANI6.slice(0,4);
+const REMOVE=[6,9,11,22];
+let S=4,BR=2,BC=2;   // grid size and box shape; the Big kids level is 6x6 with 2x3 boxes (17 Dec 2026)
+const BIG=3;
+function setSize(lv){S=lv===BIG?6:4;BR=2;BC=lv===BIG?3:2;ANI=ANI6.slice(0,S);}
 let AC=null;
 function ac(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){}return AC;}
 function tone(f,t,d,type,v,slide){const a=ac();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,a.currentTime+t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,a.currentTime+t+d);g.gain.setValueAtTime(0,a.currentTime+t);g.gain.linearRampToValueAtTime(v||.2,a.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+d);o.connect(g);g.connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+d+.05);}
-const SND=[[523,'sine'],[392,'triangle'],[330,'square'],[262,'sawtooth']];
+const SND=[[523,'sine'],[392,'triangle'],[330,'square'],[262,'sawtooth'],[587,'triangle'],[440,'sine']];
 const snd={
  place(i){tone(SND[i][0],0,.18,SND[i][1],.15);tone(SND[i][0]*1.5,.08,.2,'sine',.12);},
  oops(){tone(300,0,.25,'triangle',.18,200);},
@@ -111,6 +121,11 @@ const snd={
 // ---------- puzzle generation ----------
 function shuf(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function makeSolution(){
+ if(S!==4){   // any size: fill at random with backtracking
+  const g=[...Array(S)].map(()=>Array(S).fill(-1));
+  const fill=k=>{if(k===S*S)return true;const r=Math.floor(k/S),c=k%S;for(const v of shuf([...Array(S).keys()]))if(ok(g,r,c,v)){g[r][c]=v;if(fill(k+1))return true;g[r][c]=-1}return false};
+  fill(0);return g;
+ }
  let g=[];for(let r=0;r<4;r++){g.push([]);for(let c=0;c<4;c++)g[r].push(((r%2)*2+Math.floor(r/2)+c)%4);}
  const sym=shuf([0,1,2,3]);g=g.map(row=>row.map(v=>sym[v]));
  const rowOrder=[],colOrder=[];
@@ -122,47 +137,66 @@ function makeSolution(){
  return n;
 }
 function ok(g,r,c,v){
- for(let i=0;i<4;i++){if(g[r][i]===v||g[i][c]===v)return false;}
- const br=r-r%2,bc=c-c%2;
- for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(g[br+i][bc+j]===v)return false;
+ for(let i=0;i<S;i++){if(g[r][i]===v||g[i][c]===v)return false;}
+ const br=r-r%BR,bc=c-c%BC;
+ for(let i=0;i<BR;i++)for(let j=0;j<BC;j++)if(g[br+i][bc+j]===v)return false;
  return true;
 }
+// the rows, columns and boxes of the grid, each as a list of cell numbers
+function units(){
+ const u=[];for(let r=0;r<S;r++)u.push({name:'row '+(r+1),cells:[...Array(S).keys()].map(c=>r*S+c)});
+ for(let c=0;c<S;c++)u.push({name:'column '+(c+1),cells:[...Array(S).keys()].map(r=>r*S+c)});
+ for(let br=0;br<S;br+=BR)for(let bc=0;bc<S;bc+=BC){const cs=[];for(let i=0;i<BR;i++)for(let j=0;j<BC;j++)cs.push((br+i)*S+bc+j);u.push({name:'the box',cells:cs})}
+ return u;
+}
+// one step a child can find: a cubby with only one possible animal, or an animal with only one place in a unit
+function kidStep(g){
+ for(let k=0;k<S*S;k++){const r=Math.floor(k/S),c=k%S;if(g[r][c]>=0)continue;const can=[...Array(S).keys()].filter(v=>ok(g,r,c,v));if(can.length===1)return {k,v:can[0],kind:'cell'};}
+ for(const u of units())for(let v=0;v<S;v++){if(u.cells.some(k=>g[Math.floor(k/S)][k%S]===v))continue;const spots=u.cells.filter(k=>g[Math.floor(k/S)][k%S]<0&&ok(g,Math.floor(k/S),k%S,v));if(spots.length===1)return {k:spots[0],v,kind:'unit',unit:u};}
+ return null;
+}
+function kidSolvable(p){const g=p.map(r=>r.slice());for(;;){if(g.every(r=>r.every(v=>v>=0)))return true;const s=kidStep(g);if(!s)return false;g[Math.floor(s.k/S)][s.k%S]=s.v;}}
 function count(g,lim){
- for(let r=0;r<4;r++)for(let c=0;c<4;c++)if(g[r][c]<0){
+ for(let r=0;r<S;r++)for(let c=0;c<S;c++)if(g[r][c]<0){
   let n=0;
-  for(let v=0;v<4;v++)if(ok(g,r,c,v)){g[r][c]=v;n+=count(g,lim-n);g[r][c]=-1;if(n>=lim)return n;}
+  for(let v=0;v<S;v++)if(ok(g,r,c,v)){g[r][c]=v;n+=count(g,lim-n);g[r][c]=-1;if(n>=lim)return n;}
   return n;
  }
  return 1;
 }
 function makePuzzle(level){
- const sol=makeSolution();
- const p=sol.map(r=>r.slice());
- const cells=shuf([...Array(16).keys()]);
- let removed=0;
- for(const k of cells){
-  if(removed>=REMOVE[level])break;
-  const r=Math.floor(k/4),c=k%4,keep=p[r][c];
-  p[r][c]=-1;
-  if(count(p.map(x=>x.slice()),2)===1)removed++;else p[r][c]=keep;
+ for(let tries=0;;tries++){
+  const sol=makeSolution();
+  const p=sol.map(r=>r.slice());
+  const cells=shuf([...Array(S*S).keys()]);
+  let removed=0;
+  for(const k of cells){
+   if(removed>=REMOVE[level])break;
+   const r=Math.floor(k/S),c=k%S,keep=p[r][c];
+   p[r][c]=-1;
+   // keep one answer; on the Big kids level also keep it solvable with the two kid rules (no guessing)
+   if(count(p.map(x=>x.slice()),2)===1&&(S===4||kidSolvable(p)))removed++;else p[r][c]=keep;
+  }
+  if(S===4||removed>=REMOVE[level]-2||tries>20)return {sol,p};
  }
- return {sol,p};
 }
 
 // ---------- game state ----------
-let level=0,sol,board,given,sel=-1,solved=0,busy=false;
+let level=0,sol,board,given,sel=-1,solved=0,busy=false,misses=0,hinted=false;
 const $=id=>document.getElementById(id);
 const gridEl=$('grid'),palEl=$('pal'),msg=$('msg');
 let cellEls=[];
-const stars=[0,0,0];
+const stars=[0,0,0,0];
 
 function say(t){msg.textContent=t;}
 function buildGrid(){
  gridEl.innerHTML='';cellEls=[];
- for(let i=0;i<16;i++){
-  const r=Math.floor(i/4),c=i%4;
+ gridEl.style.gridTemplateColumns=`repeat(${S},1fr)`;gridEl.classList.toggle('s6',S===6);palEl.classList.toggle('s6',S===6);
+ for(let i=0;i<S*S;i++){
+  const r=Math.floor(i/S),c=i%S;
   const b=document.createElement('button');
-  b.className='cell'+(c===1?' bR':'')+(r===1?' bB':'');
+  b.className='cell'+(c%BC===BC-1&&c<S-1?' bR':'')+(r%BR===BR-1&&r<S-1?' bB':'');
+  if(S!==4){const R='14px';if(i===0)b.style.borderTopLeftRadius=R;if(i===S-1)b.style.borderTopRightRadius=R;if(i===S*(S-1))b.style.borderBottomLeftRadius=R;if(i===S*S-1)b.style.borderBottomRightRadius=R;}
   b.setAttribute('aria-label','cubby '+(i+1));
   b.addEventListener('click',()=>pick(i));
   gridEl.appendChild(b);cellEls.push(b);
@@ -173,17 +207,17 @@ function buildPal(){
  ANI.forEach((a,i)=>{
   const b=document.createElement('button');b.className='pbtn';b.id='p'+i;
   b.innerHTML=a+'<small></small>';
-  b.addEventListener('click',()=>{ const kb=document.activeElement===b, s0=sel; place(i); if(kb && s0>=0 && board[Math.floor(s0/4)][s0%4]>=0) b.blur(); });   // 15 Dec 2026: placed: back to the board (a miss stays on the animals to try another)
+  b.addEventListener('click',()=>{ const kb=document.activeElement===b, s0=sel; place(i); if(kb && s0>=0 && board[Math.floor(s0/S)][s0%S]>=0) b.blur(); });   // 15 Dec 2026: placed: back to the board (a miss stays on the animals to try another)
   palEl.appendChild(b);
  });
 }
 function render(){
- const sr=sel>=0?Math.floor(sel/4):-9,sc=sel>=0?sel%4:-9;
- for(let i=0;i<16;i++){
-  const r=Math.floor(i/4),c=i%4,e=cellEls[i];
+ const sr=sel>=0?Math.floor(sel/S):-9,sc=sel>=0?sel%S:-9;
+ for(let i=0;i<S*S;i++){
+  const r=Math.floor(i/S),c=i%S,e=cellEls[i];
   const v=board[r][c];
   e.className=e.className.replace(/\b(hl|sel|given)\b/g,'').trim();
-  const sameBox=sel>=0&&(r-r%2===sr-sr%2)&&(c-c%2===sc-sc%2);
+  const sameBox=sel>=0&&(r-r%BR===sr-sr%BR)&&(c-c%BC===sc-sc%BC);
   if(given[r][c])e.classList.add('given');
   if(sel>=0&&(r===sr||c===sc||sameBox))e.classList.add('hl');
   if(i===sel)e.classList.add('sel');
@@ -191,50 +225,50 @@ function render(){
   const want=v>=0?ANI[v]:'';
   if(cur!==want){e.innerHTML=want?'<span>'+want+'</span>':'';}
  }
- for(let a=0;a<4;a++){
+ for(let a=0;a<S;a++){
   let n=0;board.forEach(row=>row.forEach(x=>{if(x===a)n++;}));
-  const b=$('p'+a);b.disabled=(n>=4);
-  b.querySelector('small').textContent='●'.repeat(4-n);
+  const b=$('p'+a);b.disabled=(n>=S);
+  b.querySelector('small').textContent='●'.repeat(S-n);
  }
  $('stars').textContent='⭐'.repeat(Math.min(solved,5))+(solved>5?'+':'');
 }
 function firstEmpty(from){
- for(let k=0;k<16;k++){const i=(from+k)%16;if(board[Math.floor(i/4)][i%4]<0)return i;}
+ for(let k=0;k<S*S;k++){const i=(from+k)%(S*S);if(board[Math.floor(i/S)][i%S]<0)return i;}
  return -1;
 }
 function newGame(lv){
- level=lv;
+ level=lv;setSize(lv);buildPal();misses=0;hinted=false;
  const g=makePuzzle(lv);
  sol=g.sol;board=g.p.map(r=>r.slice());
  given=board.map(r=>r.map(v=>v>=0));
  busy=false;
  buildGrid();
  sel=firstEmpty(0);
- say('Tap an animal to fill the green cubby!');
+ say(lv===BIG?'Big kids: six animals, and every row, column and 2×3 box needs all six. Think first - a wrong animal costs a star!':'Tap an animal to fill the green cubby!');
  show('play');render();
 }
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));}
 function pick(i){
  if(busy)return;
- const r=Math.floor(i/4),c=i%4;
+ const r=Math.floor(i/S),c=i%S;
  if(given[r][c]){say('This critter lives here already! 🏡');snd.sel();return;}
  if(board[r][c]>=0){snd.sel();sel=i;render();return;}
  sel=i;snd.sel();render();
 }
 function conflicts(r,c,v){
  const list=[];
- for(let i=0;i<4;i++){
-  if(board[r][i]===v&&i!==c)list.push(r*4+i);
-  if(board[i][c]===v&&i!==r)list.push(i*4+c);
+ for(let i=0;i<S;i++){
+  if(board[r][i]===v&&i!==c)list.push(r*S+i);
+  if(board[i][c]===v&&i!==r)list.push(i*S+c);
  }
- const br=r-r%2,bc=c-c%2;
- for(let i=0;i<2;i++)for(let j=0;j<2;j++){const rr=br+i,cc=bc+j;if(board[rr][cc]===v&&!(rr===r&&cc===c))list.push(rr*4+cc);}
+ const br=r-r%BR,bc=c-c%BC;
+ for(let i=0;i<BR;i++)for(let j=0;j<BC;j++){const rr=br+i,cc=bc+j;if(board[rr][cc]===v&&!(rr===r&&cc===c))list.push(rr*S+cc);}
  return [...new Set(list)];
 }
 function place(a){
  if(busy||sel<0)return;
  ac();
- const r=Math.floor(sel/4),c=sel%4;
+ const r=Math.floor(sel/S),c=sel%S;
  if(board[r][c]>=0||given[r][c])return;
  if(sol[r][c]===a){
   board[r][c]=a;snd.place(a);
@@ -244,7 +278,7 @@ function place(a){
   if(board.every(row=>row.every(v=>v>=0))){win();return;}
   sel=firstEmpty(sel+1);render();
  }else{
-  snd.oops();
+  snd.oops();misses++;
   const bad=conflicts(r,c,a);
   const targets=bad.length?bad:[sel];
   targets.concat(bad.length?[sel]:[]).forEach(i=>{const e=cellEls[i];e.classList.remove('shake');void e.offsetWidth;e.classList.add('shake','bad');setTimeout(()=>e.classList.remove('shake','bad'),700);});
@@ -253,10 +287,19 @@ function place(a){
 }
 function hint(){
  if(busy)return;ac();
- let i=sel>=0&&board[Math.floor(sel/4)][sel%4]<0?sel:firstEmpty(0);
+ if(level===BIG){   // Big kids: where to look and what to ask, never a filled cubby
+  const s=kidStep(board);hinted=true;snd.hint();
+  if(!s){say('Hint: check each empty cubby against its row, column and box. Which animals are already there?');return;}
+  const r=Math.floor(s.k/S),c=s.k%S;
+  if(s.kind==='unit'&&s.unit.name!=='the box')say(`Hint: look at ${s.unit.name}. Which animal is missing, and which cubby is the only one it can go in?`);
+  else if(s.kind==='unit')say(`Hint: look at the box that row ${r+1} and column ${c+1} meet in. Which animal is missing, and where can it go?`);
+  else say(`Hint: one cubby in row ${r+1} can only take one animal. Check each animal against its row, column and box.`);
+  return;
+ }
+ let i=sel>=0&&board[Math.floor(sel/S)][sel%S]<0?sel:firstEmpty(0);
  if(i<0)return;
  sel=i;
- const r=Math.floor(i/4),c=i%4;
+ const r=Math.floor(i/S),c=i%S;
  board[r][c]=sol[r][c];snd.hint();render();
  const e=cellEls[i];e.classList.add('pop');setTimeout(()=>e.classList.remove('pop'),500);
  say('Here is a little help! 💡');
@@ -271,7 +314,9 @@ function win(){
  setTimeout(()=>{
   $('winAnimals').textContent=shuf(ANI.slice()).join('');
   $('winTitle').textContent=['Hooray!','Wow, great job!','You did it!','Super star!'][Math.floor(Math.random()*4)];
-  $('winSub').textContent='Every critter has a cozy cubby! '+'⭐'.repeat(Math.min(solved,5));
+  if(level===BIG){const st=hinted?Math.min(2,misses<=1?3:misses<=3?2:1):misses<=1?3:misses<=3?2:1;
+   $('winSub').textContent='Big kid sudoku solved! '+'⭐'.repeat(st)+'☆'.repeat(3-st)+(misses?` (${misses} wrong ${misses===1?'animal':'animals'})`:' No wrong animals!');}
+  else $('winSub').textContent='Every critter has a cozy cubby! '+'⭐'.repeat(Math.min(solved,5));
   $('win').classList.add('on');confetti();
  },900);
 }
@@ -309,12 +354,12 @@ document.addEventListener('keydown',e=>{
   if(k==='ArrowUp'||k==='ArrowDown'||k==='Escape'){e.preventDefault();e.target.blur();render();return;}
   return;
  }
- if((k===' '||k==='Enter')&&sel>=0&&!(e.target&&e.target.tagName==='BUTTON')){const r0=Math.floor(sel/4),c0=sel%4;if(!given[r0][c0]&&board[r0][c0]<0){e.preventDefault();palEl.children[0].focus();return;}}
- if(k>='1'&&k<='4'){place(+k-1);e.preventDefault();return;}
+ if((k===' '||k==='Enter')&&sel>=0&&!(e.target&&e.target.tagName==='BUTTON')){const r0=Math.floor(sel/S),c0=sel%S;if(!given[r0][c0]&&board[r0][c0]<0){e.preventDefault();palEl.children[0].focus();return;}}
+ if(k>='1'&&k<=String(S)){place(+k-1);e.preventDefault();return;}
  if(sel<0)return;
- let r=Math.floor(sel/4),c=sel%4;
- if(k==='ArrowLeft')c=(c+3)%4;else if(k==='ArrowRight')c=(c+1)%4;else if(k==='ArrowUp')r=(r+3)%4;else if(k==='ArrowDown')r=(r+1)%4;else return;
- e.preventDefault();sel=r*4+c;snd.sel();render();
+ let r=Math.floor(sel/S),c=sel%S;
+ if(k==='ArrowLeft')c=(c+S-1)%S;else if(k==='ArrowRight')c=(c+1)%S;else if(k==='ArrowUp')r=(r+S-1)%S;else if(k==='ArrowDown')r=(r+1)%S;else return;
+ e.preventDefault();sel=r*S+c;snd.sel();render();
 });
 })();
 /* 27 Nov 2026: a double-tap must not press whatever button the next screen puts under the finger.
