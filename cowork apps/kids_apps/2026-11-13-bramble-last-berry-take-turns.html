@@ -1,4 +1,4 @@
-<!-- CONCEPT: FRIENDLY TURN-TAKING (Nim strategy) - Bramble's Last Berry: you and Bramble the kind bear take turns picking berries off the bushes (1, 2 or 3 at a time, or any number from ONE bush in the later meadows), and whoever picks the very LAST berry wins the honey jar; six meadows grow from a tiny 7-berry bush to a four-bush Berry Forest, Bramble can be Sleepy (easy) or Clever (tricky), a Tip button glows a winning pick, and after each game Bramble whispers the secret trick for that meadow; saved berry stars per meadow (gold for beating Clever Bramble). No timer, no losing words - Bramble just asks for a rematch. Ages 5-11. [style: Storybook / sound: Toy Piano] -->
+<!-- CONCEPT: FRIENDLY TURN-TAKING (Nim strategy) - Bramble's Last Berry: you and Bramble the kind bear take turns picking berries off the bushes (1, 2 or 3 at a time, or any number from ONE bush in the later meadows), and whoever picks the very LAST berry wins the honey jar; six meadows grow from a tiny 7-berry bush to a four-bush Berry Forest, Bramble can be Sleepy (easy) or Clever (tricky), a Tip button glows a winning pick, and after each game Bramble whispers the secret trick for that meadow; saved berry stars per meadow (gold for beating Clever Bramble). No timer, no losing words - Bramble just asks for a rematch. Ages 5-11. [style: Storybook / sound: Toy Piano] Big kids (16 Dec 2026): two big-kid meadows, Honey Riddle (one bush of 17-26, take 1 to 4) and Wise Old Bramble (4 bushes of 1-7), freshly made each game and checked so you can always win, with a Bramble who never slips; a gold star needs a win without the Tip. Big-kid hint: says how to think (work backwards from the last berry, or leave the bushes in matching pairs); never glows berries. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -191,7 +191,20 @@ const LEVELS = [
   {name:"Two Bushes",    piles:[3,5],      max:99,  desc:"2 bushes · take any amount from ONE bush"},
   {name:"Three Bushes",  piles:[3,4,5],    max:99,  desc:"3 bushes · any amount from ONE bush"},
   {name:"Berry Forest",  piles:[2,4,5,6],  max:99,  desc:"4 bushes · any amount from ONE bush"},
+  // Big kids (16 Dec 2026): fresh bushes every game, always winnable for you, and Bramble never slips
+  {name:"Honey Riddle",     big:true, gen:"one",  max:4,  desc:"Big kids · 1 big bush · take 1 to 4 · Bramble never slips"},
+  {name:"Wise Old Bramble", big:true, gen:"many", max:99, desc:"Big kids · 4 bushes · any amount from ONE bush · Bramble never slips"},
 ];
+/* a fresh big-kid meadow: you move first and a winning pick always exists (checked) */
+function genPiles(L){
+  for(;;){
+    const piles = L.gen==="one" ? [17 + Math.floor(Math.random()*10)]
+      : Array.from({length:4}, ()=>1 + Math.floor(Math.random()*7));
+    const total = piles.reduce((a,b)=>a+b,0);
+    if(L.gen!=="one" && total < 12) continue;
+    if(winningMove(piles, L.max>=99?Infinity:L.max)) return piles;
+  }
+}
 const BUSH_NAMES = ["Rosy","Pip","Moss","Fern"];
 const KEY = "cowork-bramble-last-berry-";
 const load = (k,d)=>{ try{ const v=localStorage.getItem(KEY+k); return v==null?d:JSON.parse(v);}catch(e){return d;} };
@@ -314,6 +327,10 @@ function randomMove(piles, max){
 function bearChoose(){
   const max = G.max;
   const best = winningMove(G.piles, max);
+  if(LEVELS[G.idx].big){              // Wise Bramble never slips; in a lost spot she takes one berry from the biggest bush
+    if(best) return best;
+    return {b:G.piles.indexOf(Math.max(...G.piles)), k:1};
+  }
   const skill = mood==="clever" ? 0.85 : 0.3;
   // Always grab an obvious "take everything left" win when only one bush remains and it fits
   const live = G.piles.filter(p=>p>0);
@@ -326,19 +343,21 @@ function bearChoose(){
 
 function startLevel(idx){
   const L = LEVELS[idx];
-  G = {idx, piles:L.piles.slice(), max:nimMax(L), sel:{b:-1, set:new Set()}, turn:firstMe?"me":"bear",
+  G = {idx, piles:L.big?genPiles(L):L.piles.slice(), max:nimMax(L), sel:{b:-1, set:new Set()}, turn:(firstMe||L.big)?"me":"bear",
        mine:0, bears:0, over:false, busy:false, hinted:false, lastBy:null};
   $("menu").hidden = true; $("play").hidden = false;
   $("app").scrollTop = 0;
   $("levelName").textContent = `Meadow ${idx+1}: ${L.name}`;
   $("ruleText").innerHTML = G.max===Infinity
     ? `On your turn, pick <b>as many berries as you like</b> — but all from <b>one bush</b>. Whoever picks the <b>last berry</b> wins the honey!`
-    : `On your turn, pick <b>${G.max===2?"1 or 2":"1, 2 or 3"}</b> berries. Whoever picks the <b>last berry</b> wins the honey!`;
+    : `On your turn, pick <b>${G.max===2?"1 or 2":G.max===3?"1, 2 or 3":"1 to "+G.max}</b> berries. Whoever picks the <b>last berry</b> wins the honey!`
+      + (L.big ? ` <b>Big kids:</b> Wise Bramble never slips, so plan every pick!` : "");
   $("endcard").hidden = true; $("actions").hidden = false;
   $("myCount").textContent = "0"; $("bearCount").textContent = "0";
   SND.motif();
   render();
-  if(G.turn==="me"){ setBear("happy"); say(mood==="clever" ? "Good morning! I'm wide awake today… your pick first!" : "*yawn* Good morning! You pick first, friend."); }
+  if(L.big){ setBear("think"); say("A brand-new meadow! You can win from here, if you find the right pick every time."); }
+  else if(G.turn==="me"){ setBear("happy"); say(mood==="clever" ? "Good morning! I'm wide awake today… your pick first!" : "*yawn* Good morning! You pick first, friend."); }
   else { setBear("think"); say("I'll go first this time. Hmm…"); }
   updateTurn();
   if(G.turn==="bear") bearTurn();
@@ -453,6 +472,13 @@ function tip(){
   clearHints(); G.sel={b:-1,set:new Set()}; render();
   const mv = winningMove(G.piles, G.max);
   SND.hint();
+  if(LEVELS[G.idx].big){   // Big kids: a nudge, never glowing berries; a Tip means no gold star
+    G.hinted = true;
+    if(!mv) say("Hint: Wise Bramble has you in a tricky spot. Finish this game, then plan from your very first pick!");
+    else if(G.max!==Infinity) say(`Hint: work backwards from the last berry. How many could you leave so that, whatever Bramble takes (1 to ${G.max}), you can always come back to a number like it?`);
+    else say("Hint: look at the bushes in pairs. Can one pick from one bush leave everything in matching pairs?");
+    return;
+  }
   if(!mv){
     say("Hmm, this is a tricky spot! Try taking just 1 — maybe I'll slip up.");
     const b=G.piles.findIndex(p=>p>0);
@@ -466,6 +492,9 @@ function tip(){
 }
 
 function secretFor(L){
+  if(L.big) return L.max<99
+    ? `🤫 Wise Bramble's riddle: Bramble can take 1 to ${L.max}. If you leave ${L.max+1}, can Bramble get the last berry? Find more numbers like that, and next time leave one of them after every pick!`
+    : `🤫 Wise Bramble's riddle: with 2 bushes, equal sizes win. With 4 bushes, try splitting each bush into 4s, 2s and 1s in your head, and leave every size in pairs!`;
   if(L.max<99){
     const m=L.max+1, list=[];
     for(let v=m; v<L.piles[0]; v+=m) list.push(v);
@@ -482,12 +511,14 @@ function endGame(who){
   const art=$("endArt");
   if(who==="me"){
     const s = stars[G.idx] || {};
-    s[mood]=true; stars[G.idx]=s; save("stars",stars);
+    if(L.big) s[G.hinted?"sleepy":"clever"]=true; else s[mood]=true;
+    stars[G.idx]=s; save("stars",stars);
     setBear("happy");
     say("You got the last berry! The honey is yours!");
     art.innerHTML = jarSVG();
     $("endTitle").textContent = "🍯 You picked the last berry!";
-    $("endText").textContent = mood==="clever"
+    $("endText").textContent = L.big ? (G.hinted ? "You beat Wise Bramble! Win without a Tip for a golden star." : "You beat Wise Bramble without a Tip! A golden star for this meadow.")
+      : mood==="clever"
       ? "You beat Clever Bramble! A golden star for this meadow."
       : "Bramble gives you the honey jar with a big bear hug. Try Clever Bramble for a golden star!";
     SND.win(); confetti();

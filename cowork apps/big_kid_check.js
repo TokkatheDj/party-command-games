@@ -23,7 +23,7 @@
 const fs = require("fs"), path = require("path");
 
 const BIG = /\bbig\s*:\s*(true|!0)\b|big[\s-]?kids?\b|\bbigKid/i;
-const HINT_FN = /(function\s+(show)?hint\s*\([^)]*\)\s*\{|(\bshow)?hint\s*=\s*(function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*\{)/i;
+const HINT_FN = /(function\s+(show)?(hint|tip)\s*\([^)]*\)\s*\{|(\bshow)?(hint|tip)\s*=\s*(function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*\{)/i;
 
 function body(src, at) {                 // text of the function whose "{" is at or after index `at`
   let i = src.indexOf("{", at), depth = 0;
@@ -47,7 +47,7 @@ function check(file) {
     let fn = body(src, m.index);
     for (const [, name] of fn.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) {      // and the functions it calls, one level down
       const d = src.match(new RegExp("function\\s+" + name.replace(/\$/g, "\\$") + "\\s*\\("));
-      if (d && !/^(show)?hint$/i.test(name)) fn += body(src, d.index);
+      if (d && !/^(show)?(hint|tip)$/i.test(name)) fn += body(src, d.index);
     }
     // flags switched on only in a big-kid level's settings (Bizzy's Moonlight Garden is `hidden: true`)
     const flags = new Set();
@@ -65,7 +65,7 @@ function check(file) {
       return null;
     };
     // code that draws the answer on screen (adding a glow / ghost / outline; clearing one doesn't count)
-    const show = fn.search(/classList\.add\(\s*['"][^'"]*(glow|ghost|pulse|highlight)|\b\w*(glow|ghost)\w*\s*=\s*(?!null\b|-1\b|false\b|''|""|0\b|=)|showGhost\s*\(|\bhighlight\w*\s*\(/i);
+    const show = fn.search(/classList\.add\(\s*['"][^'"]*(glow|ghost|pulse|highlight|hint)|\b\w*(glow|ghost)\w*\s*=\s*(?!null\b|-1\b|false\b|''|""|0\b|=)|showGhost\s*\(|\bhighlight\w*\s*\(/i);
     if (!/\bbig|bigKid|BIG/.test(fn) && !readsFlag) {
       problems.push("the hint function treats every level the same, so the big-kid Hint names the move; make it nudge the thinking there");
     } else if (show >= 0) {

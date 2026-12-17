@@ -1,4 +1,4 @@
-<!-- CONCEPT: Shh! Sleepy Bunnies – a gentle kids' minesweeper where you dig a garden without waking the hidden bunnies; a woken bunny just hops off with one of your carrots (lives), with garden sizes up to the 24 by 30 Warren Peace and carrot choices up to the unlimited Bottomless Basket. -->
+<!-- CONCEPT: Shh! Sleepy Bunnies – a gentle kids' minesweeper where you dig a garden without waking the hidden bunnies; a woken bunny just hops off with one of your carrots (lives), with garden sizes up to the 24 by 30 Warren Peace and carrot choices up to the unlimited Bottomless Basket. Big kids (16 Dec 2026): the Thinking Garden size (7 by 9, 13 bunnies) re-plants its bunnies until a solver using only the full-number and number-inside-a-number rules clears it from the first dig, so every bunny can be found by thinking and never by guessing. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -250,6 +250,9 @@ const SIZES = {
   little: { name: 'Little', short: 6, long: 7,  bunnies: 6 },
   medium: { name: 'Medium', short: 7, long: 9,  bunnies: 10 },
   big:    { name: 'Big',    short: 8, long: 10, bunnies: 14 },
+  // Big kids (16 Dec 2026): every bunny can be found by thinking - the garden is re-planted until a solver
+  // clears it from the first dig without one guess
+  think:  { name: 'Thinking Garden', short: 7, long: 9, bunnies: 13, big: true },
   warren: { name: 'Warren Peace', short: 24, long: 30, bunnies: 150 },
 };
 const LIVES = {
@@ -311,7 +314,8 @@ function newGame() {
     cols, rows, bunnies: size.bunnies,
     total: LIVES[settings.lives].n, left: LIVES[settings.lives].n,
     endless: LIVES[settings.lives].n === 0, shared: 0,
-    started: false, over: '', tool: 'dig', msg: 'Tap any grass to start. Your first dig is always safe!',
+    started: false, over: '', tool: 'dig', big: !!size.big,
+    msg: size.big ? 'Big kids: every bunny can be found by thinking, so you never need to guess. Tap any grass to start!' : 'Tap any grass to start. Your first dig is always safe!',
     cells: Array.from({ length: cols * rows }, () => ({ b: 0, n: 0, open: 0, sign: 0, woke: 0, daisy: Math.random() < .14 ? 1 : 0 })),
   };
   $('end').classList.add('hidden');
@@ -337,14 +341,52 @@ function neighbors(i) {
 // Bunnies are placed after the first dig, away from it, so the first tap always opens a patch.
 function plantBunnies(first) {
   const keepClear = new Set([first, ...neighbors(first)]);
-  const spots = G.cells.map((_, i) => i).filter(i => !keepClear.has(i));
-  for (let k = spots.length - 1; k > 0; k--) {
-    const j = Math.floor(Math.random() * (k + 1));
-    [spots[k], spots[j]] = [spots[j], spots[k]];
+  for (let tries = 0; ; tries++) {
+    G.cells.forEach(c => { c.b = 0; });
+    const spots = G.cells.map((_, i) => i).filter(i => !keepClear.has(i));
+    for (let k = spots.length - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1));
+      [spots[k], spots[j]] = [spots[j], spots[k]];
+    }
+    spots.slice(0, G.bunnies).forEach(i => { G.cells[i].b = 1; });
+    G.cells.forEach((c, i) => { c.n = neighbors(i).filter(j => G.cells[j].b).length; });
+    if (!G.big || noGuessing(first) || tries > 3000) break;
   }
-  spots.slice(0, G.bunnies).forEach(i => { G.cells[i].b = 1; });
-  G.cells.forEach((c, i) => { c.n = neighbors(i).filter(j => G.cells[j].b).length; });
   G.started = true;
+}
+
+// Thinking Garden: can a careful player clear the whole garden from `first` without guessing?
+// Uses the two rules a child can learn: a number that is already full makes its other squares safe, a number
+// that needs every hidden square makes them all bunnies, and the same two rules for one number's squares
+// sitting inside another's.
+function noGuessing(first) {
+  const N = G.cells.length, open = new Uint8Array(N), bun = new Uint8Array(N);
+  const openAt = i => {
+    const q = [i]; open[i] = 1;
+    while (q.length) { const a = q.pop(); if (G.cells[a].n === 0) for (const j of neighbors(a)) if (!open[j]) { open[j] = 1; q.push(j); } }
+  };
+  openAt(first);
+  const info = i => { const nb = neighbors(i), hid = nb.filter(j => !open[j] && !bun[j]);
+    return { hid, need: G.cells[i].n - nb.filter(j => bun[j]).length }; };
+  for (let changed = true; changed; ) {
+    changed = false;
+    const front = [];
+    for (let i = 0; i < N; i++) if (open[i] && G.cells[i].n) { const f = info(i); if (f.hid.length) front.push(f); }
+    for (const f of front) {
+      if (f.need === 0) { f.hid.forEach(j => { if (!open[j]) openAt(j); }); changed = true; }
+      else if (f.need === f.hid.length) { f.hid.forEach(j => { bun[j] = 1; }); changed = true; }
+    }
+    if (changed) continue;
+    for (const a of front) for (const c of front) {
+      if (a === c || a.hid.length >= c.hid.length || !a.hid.every(j => c.hid.includes(j))) continue;
+      const rest = c.hid.filter(j => !a.hid.includes(j)), more = c.need - a.need;
+      if (more === 0) { rest.forEach(j => { if (!open[j]) openAt(j); }); changed = true; }
+      else if (more === rest.length) { rest.forEach(j => { bun[j] = 1; }); changed = true; }
+      if (changed) break;
+    }
+  }
+  for (let i = 0; i < N; i++) if (!G.cells[i].b && !open[i]) return false;
+  return true;
 }
 
 function toFind() {
@@ -574,7 +616,7 @@ function renderAll() {
 
 function renderPicker() {
   $('sizes').innerHTML = Object.entries(SIZES).map(([k, s]) =>
-    `<button class="choice" data-size="${k}" aria-pressed="${settings.size === k}"><b>${s.name}</b><small>${s.short} by ${s.long}<br>${s.bunnies} bunnies</small></button>`).join('');
+    `<button class="choice" data-size="${k}" aria-pressed="${settings.size === k}"><b>${s.name}</b><small>${s.big ? 'Big kids · no guessing<br>' : ''}${s.short} by ${s.long}<br>${s.bunnies} bunnies</small></button>`).join('');
   $('lives').innerHTML = Object.entries(LIVES).map(([k, l]) =>
     `<button class="choice" data-lives="${k}" aria-pressed="${settings.lives === k}"><span class="row">${l.n ? svgUse('carrot').repeat(l.n) : svgUse('carrot') + '&nbsp;∞'}</span><b>${l.name}</b><small>${l.n ? `${l.n} carrot${l.n > 1 ? 's' : ''}` : 'Never runs out'}</small></button>`).join('');
 }
