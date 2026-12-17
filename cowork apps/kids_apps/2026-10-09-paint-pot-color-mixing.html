@@ -1,4 +1,4 @@
-<!-- CONCEPT: Color-mixing learning game - tap two paint pots to mix the exact color a customer ordered (red+yellow=orange, etc.), 10 rounds with stars and a confetti finish. -->
+<!-- CONCEPT: Color-mixing learning game - tap two paint pots to mix the exact color a customer ordered (red+yellow=orange, etc.), 10 rounds with stars and a confetti finish. Big kids (17 Dec 2026): a Big kids button gives 8 three-scoop orders (doubles allowed: Tangerine = red+red+yellow, Teal = blue+blue+yellow, Brown = red+yellow+blue, Lavender = red+blue+white...); the order is a swatch with a name that does not name the paints, so the child reasons from the colour, and a wrong mix shows what it made to compare against. Big-kid hint: no pot wiggles; the hint compares the last mix with the order (lighter? redder? more yellow?) and never names a pot. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -47,6 +47,13 @@
   #end .big{font-size:clamp(60px,16vw,110px)}
   #confetti{position:fixed;inset:0;pointer-events:none;z-index:9}
   .row{display:flex;justify-content:center;flex-wrap:wrap}
+  /* Big kids: three scoops */
+  .btn.bigk{background:linear-gradient(#ffe36e,#ffc83d);color:#4a2c00;box-shadow:0 6px 0 #c9971a}
+  body.bigmode #stage{gap:5px}
+  body.bigmode .slot{width:clamp(48px,13vw,84px);height:clamp(48px,13vw,84px)}
+  body.bigmode .op{font-size:26px}
+  body.bigmode #bowl{width:clamp(84px,22vw,150px);height:clamp(64px,16vw,108px)}
+  #lastMix{display:inline-block;width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #4a2c6b55;vertical-align:middle;margin-left:6px}
 </style>
 </head>
 <body>
@@ -58,6 +65,7 @@
   <div id="start">
     <div style="font-size:90px">🧑‍🎨</div>
     <button class="btn" id="playBtn">Let's Paint!</button>
+    <br><button class="btn bigk" id="bigBtn">🧠 Big kids: 3 scoops</button>
     <p class="desc">Tip: you can also use ← → arrows and Enter.</p>
   </div>
 
@@ -69,7 +77,7 @@
     </div>
     <div id="stage">
       <div class="slot" id="s1"></div><span class="op">+</span>
-      <div class="slot" id="s2"></div><span class="op">=</span>
+      <div class="slot" id="s2"></div><span class="op hidden" id="op3">+</span><div class="slot hidden" id="s3"></div><span class="op">=</span>
       <div id="bowl"><div class="fill" id="fill"></div></div>
     </div>
     <div id="msg">Pick a pot!</div>
@@ -127,10 +135,21 @@
     "blue+red":["Purple","#a24bd8"],
     "red+white":["Pink","#ff9ec7"],
     "blue+white":["Sky Blue","#9fd6ff"],
-    "white+yellow":["Cream","#fff3a8"]
+    "white+yellow":["Cream","#fff3a8"],
+    // Big kids: three scoops (keys keep doubles, sorted)
+    "red+red+yellow":["Tangerine","#ff6a2a"], "red+yellow+yellow":["Gold","#ffb627"],
+    "blue+blue+yellow":["Teal","#1fa59a"], "blue+yellow+yellow":["Lime","#9bd43a"],
+    "blue+blue+red":["Indigo","#5b3fd1"], "blue+red+red":["Berry","#c23a9e"],
+    "red+red+white":["Rose","#ff6f96"], "red+white+white":["Blush","#ffc6dc"],
+    "blue+blue+white":["Cornflower","#6fa6ff"], "blue+white+white":["Ice","#d2ecff"],
+    "white+white+yellow":["Butter","#fff8cf"], "white+yellow+yellow":["Banana","#ffe873"],
+    "blue+red+yellow":["Brown","#8a5a2b"], "red+white+yellow":["Peach","#ffb38a"],
+    "blue+white+yellow":["Mint","#9fe3b0"], "blue+red+white":["Lavender","#c9a2ec"]
   };
+  // the three-scoop orders Big kids can get
+  var BIG_KEYS=Object.keys(MIX).filter(function(k){return k.split("+").length===3;});
   // rounds: target key, which pots are on the shelf
-  var ROUNDS=[
+  var LITTLE=[
     {t:"orange",k:"red+yellow",p:["red","yellow","blue"]},
     {t:"green",k:"blue+yellow",p:["red","yellow","blue"]},
     {t:"purple",k:"blue+red",p:["red","yellow","blue"]},
@@ -142,6 +161,12 @@
     {t:"purple",k:"blue+red",p:["red","yellow","blue","white"]},
     {t:"orange",k:"red+yellow",p:["red","yellow","blue","white"]}
   ];
+  var ROUNDS=LITTLE, big=false;
+  function bigRounds(){   // 8 different three-scoop orders, all four pots on the shelf
+    var ks=BIG_KEYS.slice(); for(var i=ks.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=ks[i];ks[i]=ks[j];ks[j]=t;}
+    return ks.slice(0,8).map(function(k){return {t:MIX[k][0].toLowerCase(),k:k,p:["red","yellow","blue","white"]};});
+  }
+  var lastKey=null;
   var BLOBS=["🐙","🦄","🐸","🐼","🦊","🐯","🐰","🐻","🦁","🐵"];
   var PAINTS=["a rainbow","a big flower","a happy sun","a pretty butterfly","a silly fish","a tall tree","a cozy house","a cute kite","a fun balloon","a sparkly star"];
 
@@ -168,7 +193,7 @@
   function refreshSel(){
     var ps=$("pots").children;
     for(var i=0;i<ps.length;i++){ps[i].classList.toggle("sel",sel.indexOf(ps[i].dataset.id)>-1);}
-    [0,1].forEach(function(n){
+    [0,1,2].forEach(function(n){
       var s=$("s"+(n+1));
       if(sel[n]){s.style.background=POTS[sel[n]].hex;s.classList.add("full");s.textContent="";}
       else{s.style.background="";s.classList.remove("full");}
@@ -179,17 +204,19 @@
   function currentKey(){
     if(sel.length===1)return sel[0];
     var a=sel.slice().sort();
-    return a[0]===a[1]?a[0]:a.join("+");
+    if(a.every(function(x){return x===a[0];}))return a[0];   // all one paint
+    return a.join("+");
   }
   function say(t){$("msg").textContent=t;}
 
   function pick(id){
     if(locked)return;
     ac();
-    if(sel.length>=2){sel=[];}
+    if(sel.length>=(big?3:2)){sel=[];}
     sel.push(id);
     sfx.pick(); refreshSel();
-    say(sel.length===1?"Nice! Pick another pot, or press Mix!":"Ready? Press Mix!");
+    if(big)say(sel.length<3?"Scoop "+sel.length+" of up to 3. Pick again, or press Mix!":"Three scoops. Press Mix!");
+    else say(sel.length===1?"Nice! Pick another pot, or press Mix!":"Ready? Press Mix!");
   }
   function clearBowl(){ if(locked)return; sel=[]; refreshSel(); say("Bowl is empty. Pick a pot!"); }
 
@@ -211,16 +238,28 @@
       $("stars").textContent="⭐ "+stars;
       setTimeout(next,2200);
     }else{
-      wrong++;
+      wrong++; lastKey=key;
       sfx.oops();
       say("That made "+got+". Try again! You can do it!");
+      if(big){ $("msg").innerHTML=""; $("msg").appendChild(document.createTextNode("That made "+got+" ")); var dot=document.createElement("span"); dot.id="lastMix"; dot.style.background=MIX[key]?MIX[key][1]:"#eee"; $("msg").appendChild(dot); $("msg").appendChild(document.createTextNode(". Compare and try again!")); }
       $("bowl").classList.add("shake");
       setTimeout(function(){$("bowl").classList.remove("shake");sel=[];refreshSel();},900);
-      if(wrong>=2){setTimeout(hint,1000);}
+      if(wrong>=2&&!big){setTimeout(hint,1000);}
     }
   }
   function hint(){
     if(locked)return;
+    if(big){   // Big kids: compare, never point at a pot
+      hintsUsed++;
+      var want=ROUNDS[ri].k.split("+");
+      if(!lastKey){ say(want.length===3?"Look closely: is it light or dark? Which colours can you see in it? It takes 3 scoops.":"Look closely at the colour."); return; }
+      var had=lastKey.split("+");
+      var cnt=function(a,c){return a.filter(function(x){return x===c;}).length/a.length;};
+      var diffs=["red","yellow","blue","white"].map(function(c){return {c:c,d:cnt(want,c)-cnt(had,c)};}).sort(function(x,y){return Math.abs(y.d)-Math.abs(x.d);});
+      var d=diffs[0], adj={red:"redder",yellow:"more yellow",blue:"bluer",white:"lighter"}, opp={red:"less red",yellow:"less yellow",blue:"less blue",white:"darker"};
+      say("Compare with your "+MIX[lastKey][0]+": does the order look "+(d.d>0?adj[d.c]:opp[d.c])+"? How many scoops?");
+      return;
+    }
     var need=ROUNDS[ri].k.split("+"), ps=$("pots").children;
     for(var i=0;i<ps.length;i++){
       if(need.indexOf(ps[i].dataset.id)>-1){
@@ -232,7 +271,7 @@
   }
 
   function startRound(){
-    locked=false; sel=[]; wrong=0;
+    locked=false; sel=[]; wrong=0; lastKey=null;
     var r=ROUNDS[ri];
     $("round").textContent="Color "+(ri+1)+" / "+ROUNDS.length;
     $("blobby").textContent=BLOBS[ri%BLOBS.length];
@@ -251,11 +290,13 @@
     show("end");
     var max=ROUNDS.length*3;
     $("endTitle").textContent=stars>=max*0.8?"You are a Color Wizard!":"You are a Super Painter!";
-    $("endText").textContent="You mixed all 10 colors and collected "+stars+" stars! ⭐";
+    $("endText").textContent="You mixed all "+ROUNDS.length+" colors and collected "+stars+" stars! ⭐"+(big?" (Big kids: "+stars+" of "+max+")":"");
     sfx.big(); burst(160); setTimeout(function(){burst(120);},900);
   }
   function begin(){
     ri=0; stars=0; hintsUsed=0;
+    ROUNDS=big?bigRounds():LITTLE;
+    document.body.classList.toggle("bigmode",big); $("op3").classList.toggle("hidden",!big); $("s3").classList.toggle("hidden",!big);
     show("game"); startRound();
   }
 
@@ -282,7 +323,8 @@
   }
 
   // ---------- Events ----------
-  $("playBtn").onclick=function(){ac();sfx.pick();begin();};
+  $("playBtn").onclick=function(){ac();sfx.pick();big=false;begin();};
+  $("bigBtn").onclick=function(){ac();sfx.pick();big=true;begin();};
   $("againBtn").onclick=function(){ac();sfx.pick();begin();};
   $("mixBtn").onclick=mix;
   $("clearBtn").onclick=clearBowl;
@@ -295,7 +337,7 @@
     else if(e.key==="ArrowUp"){pick($("pots").children[focusIdx].dataset.id);e.preventDefault();}
     else if(e.key==="Enter"||e.key===" "){
       e.preventDefault();
-      if(sel.length>=2||(sel.length&&e.key==="Enter"&&sel.length===1&&false))mix();
+      if(sel.length>=(big?3:2))mix();
       else if(e.key==="Enter"&&sel.length)mix();
       else pick($("pots").children[focusIdx].dataset.id);
     }
