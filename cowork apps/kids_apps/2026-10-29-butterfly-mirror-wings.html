@@ -1,4 +1,4 @@
-<!-- CONCEPT: Butterfly Mirror Wings - symmetry puzzle where kids paint one wing to mirror the pattern on the other wing, 8 levels plus a mirror-painting free mode. -->
+<!-- CONCEPT: Butterfly Mirror Wings - symmetry puzzle where kids paint one wing to mirror the pattern on the other wing, 8 levels plus a mirror-painting free mode. Big kids (17 Dec 2026): levels 9-10 are upside-down butterflies - the right wing is the left wing flipped side to side AND top to bottom - with no sparkle on a right cell and no wiggle on wrong ones, so it can't be solved by trying colours. Big-kid hint: names a row on your wing and says which row of the left wing is its partner; never shows a colour; caps the stars at 2. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -136,11 +136,15 @@
   var COLORS=['#ff5d8f','#ffb703','#3ddc84','#38b6ff','#9b5de5'];
   var LEVELS=[
     {w:2,h:3,k:2},{w:3,h:3,k:2},{w:3,h:4,k:3},{w:4,h:4,k:3},
-    {w:4,h:5,k:4},{w:5,h:5,k:4},{w:5,h:6,k:5},{w:6,h:6,k:5}
+    {w:4,h:5,k:4},{w:5,h:5,k:4},{w:5,h:6,k:5},{w:6,h:6,k:5},
+    {w:4,h:4,k:3,big:true},{w:4,h:5,k:4,big:true}   // Big kids: upside-down mirror (17 Dec 2026)
   ];
+  function bigLevel(){ return state.mode==='level' && !!LEVELS[state.level].big; }
+  // the left-wing cell that right-wing cell (r,c) must match
+  function partner(r,c){ return [bigLevel() ? state.H-1-r : r, state.W-1-c]; }
   var FREE={w:6,h:7,k:5};
   var $=function(id){return document.getElementById(id)};
-  var state={mode:'level',level:0,W:3,H:3,K:2,target:[],player:[],sel:0,hints:0,done:false,sound:true,cells:{L:[],R:[]}};
+  var state={mode:'level',level:0,W:3,H:3,K:2,target:[],player:[],sel:0,hints:0,done:false,sound:true,cells:{L:[],R:[]},checks:0};
 
   /* ---------- audio ---------- */
   var AC=null;
@@ -181,17 +185,21 @@
   /* ---------- sizing ---------- */
   function sizeStage(){
     var W=state.W,H=state.H, vw=window.innerWidth, vh=window.innerHeight;
+    var pad=14;
     var sw=((vw-24-50)/2-48)/(W*1.1);
+    // 17 Dec 2026: on a narrow phone the 6-wide wings ran off both sides; tighten the padding first
     var sh=(vh-330-34)/(H*1.1);
-    var s=Math.max(24,Math.min(66,Math.floor(Math.min(sw,sh))));
-    var g=Math.max(3,Math.round(s*0.1));
+    // ...and on a sideways phone the colour buttons covered the bottom row of the 6-tall wings
+    if(sw<24||sh<24){ pad=6; sw=((vw-24-50)/2-2*pad-12)/(W*1.08); sh=(vh-330-34+16)/(H*1.08); }
+    var s=Math.max(pad<14?20:24,Math.min(66,Math.floor(Math.min(sw,sh))));
+    var g=pad<14?2:Math.max(3,Math.round(s*0.1));
     ['wingL','wingR'].forEach(function(id){
       var el=$(id);
       el.style.gridTemplateColumns='repeat('+W+','+s+'px)';
-      el.style.gap=g+'px'; el.style.padding='14px';
+      el.style.gap=g+'px'; el.style.padding=pad+'px';
     });
     $('stage').parentNode.style.fontSize=s+'px';
-    var bodyH=H*s+(H-1)*g+28+10; $('stage').querySelector('.body').style.height=bodyH+'px';
+    var bodyH=H*s+(H-1)*g+2*pad+10; $('stage').querySelector('.body').style.height=bodyH+'px';
   }
 
   /* ---------- build ---------- */
@@ -254,14 +262,14 @@
     newPattern(true);
     $('hintBtn').style.display=''; $('newBtn').style.display=''; $('clearBtn').style.display='none';
     show('game');
-    buildPalette(); buildDots(); setPrompt('Paint the right wing to match the left wing! 🪞');
+    buildPalette(); buildDots(); setPrompt(L.big ? 'Big kids: upside-down butterfly! Mirror the left wing AND flip it: its top row goes on the BOTTOM of your wing. 🙃' : 'Paint the right wing to match the left wing! 🪞');
     sizeStage();
   }
   function newPattern(skipBuild){
     var W=state.W,H=state.H;
     state.target=genPattern(W,H,state.K);
     state.player=[]; for(var r=0;r<H;r++){ state.player[r]=[]; for(var c=0;c<W;c++) state.player[r][c]=-1; }
-    state.hints=0; state.done=false; state.sel=0; $('stage').querySelector('.face').textContent='🙂';
+    state.hints=0; state.checks=0; state.done=false; state.sel=0; $('stage').querySelector('.face').textContent='🙂';
     $('stage').classList.remove('flap');
     if(!skipBuild){ buildWings(); refreshPalette(); }
     else buildWings();
@@ -290,26 +298,30 @@
     var el=state.cells.R[r][c];
     el.classList.remove('ghost','wiggle');
     state.player[r][c]=ci; setCell(el,ci,true);
-    var want=state.target[r][W-1-c];
-    if(ci===want){ sPaint(ci); sGood(); sparkle(el); } else { sPaint(ci); }
+    var pr=partner(r,c), want=state.target[pr[0]][pr[1]];
+    if(ci===want && !bigLevel()){ sPaint(ci); sGood(); sparkle(el); } else { sPaint(ci); }   // Big kids: no give-away sparkle
     checkWin();
   }
 
   function wrongCells(){
     var out=[], W=state.W,H=state.H;
-    for(var r=0;r<H;r++) for(var c=0;c<W;c++){ if(state.player[r][c]!==state.target[r][W-1-c]) out.push([r,c]); }
+    for(var r=0;r<H;r++) for(var c=0;c<W;c++){ var pr=partner(r,c); if(state.player[r][c]!==state.target[pr[0]][pr[1]]) out.push([r,c]); }
     return out;
   }
   function checkWin(){
     var bad=wrongCells();
     if(bad.length===0){ win(); return; }
     var empty=0; state.player.forEach(function(row){row.forEach(function(v){ if(v<0) empty++; });});
-    if(empty===0){
+    if(empty===0 && bigLevel()){
+      // Big kids: say how many, not which
+      state.checks++; sBoop();
+      setPrompt('Almost! ' + bad.length + (bad.length===1 ? ' circle does' : ' circles do') + " not match yet. Flip it in your head and check each row 🙃");
+    } else if(empty===0){
       // all painted but some are different: gentle nudge
       setPrompt('Almost! Look in the mirror again 🪞');
       sBoop();
       bad.forEach(function(rc){ var el=state.cells.R[rc[0]][rc[1]]; el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); });
-    } else {
+    } else if(!bigLevel()){
       setPrompt('Paint the right wing to match the left wing! 🪞');
     }
   }
@@ -318,9 +330,14 @@
     if(state.done) return;
     var bad=wrongCells(); if(!bad.length) return;
     state.hints++; sHint();
+    if(bigLevel()){   // Big kids: which rows go together, never a colour
+      var r0=bad[Math.floor(Math.random()*bad.length)][0], n=state.H;
+      setPrompt('Hint: row ' + (r0+1) + ' of your wing (counting from the top) matches row ' + (n-r0) + ' of the left wing - read it from the middle out. 🙃');
+      return;
+    }
     var picks=bad.sort(function(){return Math.random()-0.5;}).slice(0,Math.min(2,bad.length));
     picks.forEach(function(rc){
-      var r=rc[0],c=rc[1],el=state.cells.R[r][c], want=state.target[r][state.W-1-c];
+      var r=rc[0],c=rc[1],el=state.cells.R[r][c], pr=partner(r,c), want=state.target[pr[0]][pr[1]];
       el.style.background=COLORS[want]; el.style.opacity='.6'; el.classList.add('ghost');
       setTimeout(function(){
         el.classList.remove('ghost'); el.style.opacity='';
@@ -336,6 +353,7 @@
     $('stage').querySelector('.face').textContent='😄';
     sWin(); burst(70);
     var stars=state.hints===0?3:(state.hints<=3?2:1);
+    if(bigLevel()) stars=Math.min(state.hints?2:3, state.checks===0?3:state.checks===1?2:1);
     $('winStars').innerHTML='';
     for(var i=0;i<3;i++){ var s=document.createElement('span'); s.textContent='⭐'; s.className=i<stars?'on':'off'; s.style.animationDelay=(0.3+i*0.25)+'s'; $('winStars').appendChild(s); }
     var last=state.level>=LEVELS.length-1;
