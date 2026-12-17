@@ -1,4 +1,4 @@
-<!-- CONCEPT: Picture Puzzle Pals - tap two tiles to swap them and rebuild a scrambled cartoon picture (jigsaw-style, 3 sizes, 4 pictures) -->
+<!-- CONCEPT: Picture Puzzle Pals - tap two tiles to swap them and rebuild a scrambled cartoon picture (jigsaw-style, 3 sizes, 4 pictures). Big kids (17 Dec 2026): a fourth size has 16 pieces; pieces no longer turn green or refuse a tap when they are already right and the placed count is hidden, so the picture has to be read; the swap limit is the true fewest swaps (pieces minus cycles) + 2, and running out puts the same scramble back. Big-kid hint: Peek still shows the finished picture (like the box lid) but never marks a piece. -->
 <!-- 15 Dec 2026 (controller check): the Peek picture closes on any key or controller button, and the arrow-key cursor stays visible after each move. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -73,6 +73,7 @@
     <button class="btn green size sel" data-c="2" data-r="2">🐣 Easy<br><small>4 pieces</small></button>
     <button class="btn orange size" data-c="3" data-r="2">🐥 Medium<br><small>6 pieces</small></button>
     <button class="btn pink size" data-c="3" data-r="3">🦄 Tricky<br><small>9 pieces</small></button>
+    <button class="btn blue size" data-c="4" data-r="4" data-big="1">🧠 Big kids<br><small>16 pieces</small></button>
   </div>
   <button class="btn" id="startBtn" style="font-size:clamp(26px,6vw,38px);margin-top:10px">▶ Let's Play!</button>
 </div>
@@ -211,6 +212,9 @@ PICS.forEach(p=>{const [c,g]=mk();p.draw(g);p.url=c.toDataURL("image/jpeg",.9);}
 /* ---------- STATE ---------- */
 const $=id=>document.getElementById(id);
 let picIdx=0, cols=2, rows=2, order=[], sel=-1, cur=0, moves=0, busy=false, playing=false;
+let big=false, par=0, startOrder=[];   // Big kids (17 Dec 2026)
+// fewest swaps to sort a scramble = pieces - cycles
+function fewestSwaps(o){const seen=new Array(o.length).fill(false);let cyc=0;for(let i=0;i<o.length;i++){if(seen[i])continue;cyc++;for(let j=i;!seen[j];j=o[j])seen[j]=true;}return o.length-cyc;}
 const board=$("board");
 
 function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));$(id).classList.add("on");}
@@ -224,13 +228,14 @@ PICS.forEach((p,i)=>{
   picRow.appendChild(b);
 });
 document.querySelectorAll(".size").forEach(b=>{
-  b.onclick=()=>{cols=+b.dataset.c;rows=+b.dataset.r;document.querySelectorAll(".size").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");sfx.pick();};
+  b.onclick=()=>{cols=+b.dataset.c;rows=+b.dataset.r;big=!!b.dataset.big;document.querySelectorAll(".size").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");sfx.pick();};
 });
 $("startBtn").onclick=()=>{audio();startGame();};
 $("homeBtn").onclick=()=>{playing=false;show("menu");};
 $("againBtn").onclick=()=>{$("win").classList.remove("on");startGame();};
 $("newBtn").onclick=()=>{$("win").classList.remove("on");playing=false;show("menu");};
-$("shuffleBtn").onclick=()=>{if(busy)return;sfx.mix();scramble();render();msg("All mixed up again! 🌀");};
+$("shuffleBtn").onclick=()=>{if(busy)return;sfx.mix();scramble();render();msg(big?bigMsg():"All mixed up again! 🌀");};
+function bigMsg(){return "Big kids: no green ticks! Rebuild it in "+par+" swaps if you can - you have "+(par+2)+".";}
 $("peekBtn").onclick=()=>{$("peekImg").src=PICS[picIdx].url;$("peek").classList.add("on");sfx.pick();};
 $("peek").onclick=()=>$("peek").classList.remove("on");
 $("muteBtn").onclick=()=>{muted=!muted;$("muteBtn").textContent=muted?"🔇":"🔊";if(!muted)sfx.pick();};
@@ -242,6 +247,7 @@ function scramble(){
   do{ order=[...Array(n).keys()]; for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];} }
   while(order.filter((v,i)=>v===i).length>Math.floor(n/3)); // start mostly scrambled, never solved
   sel=-1;moves=0;cur=0;
+  if(big){par=fewestSwaps(order);startOrder=order.slice();}
 }
 function startGame(){
   playing=true;busy=false;scramble();
@@ -256,7 +262,8 @@ function startGame(){
     board.appendChild(d);
   }
   $("total").textContent=cols*rows;
-  msg("Tap a piece to start!");
+  $("placed").parentNode.style.display=big?"none":"";
+  msg(big?bigMsg():"Tap a piece to start!");
   render();show("game");
 }
 function render(){
@@ -266,34 +273,39 @@ function render(){
     const t=tiles[s];
     t.style.backgroundPosition=(cols>1?cx*100/(cols-1):0)+"% "+(rows>1?cy*100/(rows-1):0)+"%";
     const right=id===s; if(right)ok++;
-    t.classList.toggle("ok",right);t.classList.toggle("sel",s===sel);t.classList.toggle("cur",s===cur&&kb);
+    t.classList.toggle("ok",right&&!big);   // Big kids: no green tick on a right piecet.classList.toggle("sel",s===sel);t.classList.toggle("cur",s===cur&&kb);
   }
   $("moves").textContent=moves;$("placed").textContent=ok;
   return ok;
 }
 function tapSlot(s){
   if(!playing||busy)return;audio();
-  if(sel===-1){ if(order[s]===s){msg("That one is already perfect! ⭐");sfx.nope();return;} sel=s;sfx.pick();msg("Now tap where it should go!");render();return; }
+  if(sel===-1){ if(order[s]===s&&!big){msg("That one is already perfect! ⭐");sfx.nope();return;} sel=s;sfx.pick();msg("Now tap where it should go!");render();return; }
   if(sel===s){sel=-1;msg("Okay! Pick a piece.");render();return;}
-  if(order[s]===s){msg("That piece is happy where it is! 😊");sfx.nope();return;}
+  if(order[s]===s&&!big){msg("That piece is happy where it is! 😊");sfx.nope();return;}
   const a=sel,b=s,before=render();
   [order[a],order[b]]=[order[b],order[a]];sel=-1;moves++;sfx.swap();
   const after=render();
   [a,b].forEach(i=>{const t=board.children[i];t.classList.remove("pop");void t.offsetWidth;t.classList.add("pop");});
   const total=cols*rows;
   if(after===total){win();}
+  else if(big&&moves>=par+2){   // out of swaps: the same scramble comes back, gently
+    busy=true;msg("Out of swaps! The pieces go back. Look at the Peek picture and plan.");
+    setTimeout(()=>{order=startOrder.slice();moves=0;sel=-1;busy=false;render();msg(bigMsg());},1600);
+  }
+  else if(big){msg("Swaps left: "+(par+2-moves)+".");}
   else if(after>before){sfx.good();msg(["Great job! 🌟","Nice one! 👏","Yes! That fits! 🎈","Wow, you're good! 😎"][moves%4]);}
   else{msg("Keep going, you can do it! 💪");}
 }
 function win(){
   busy=true;playing=false;
-  const n=cols*rows, par=n+Math.ceil(n/2);
-  const stars=moves<=par?3:(moves<=par*2?2:1);
+  const n=cols*rows, goal=big?par:n+Math.ceil(n/2);
+  const stars=big?(moves<=par?3:2):(moves<=goal?3:(moves<=goal*2?2:1));
   setTimeout(()=>{
     sfx.win();confetti();
     $("winImg").src=PICS[picIdx].url;
     $("stars").textContent="⭐".repeat(stars)+"☆".repeat(3-stars);
-    $("winTxt").textContent="Finished in "+moves+" swaps!";
+    $("winTxt").textContent="Finished in "+moves+" swaps!"+(big?" Fewest possible: "+par+".":"");
     $("win").classList.add("on");busy=false;
   },500);
 }
