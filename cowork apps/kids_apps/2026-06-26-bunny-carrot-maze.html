@@ -1,4 +1,4 @@
-<!-- CONCEPT: Bunny's Carrot Maze — guide a hop-happy bunny through a friendly maze with arrow keys, swipes, or big on-screen D-pad buttons; munch every carrot you pass and reach the cozy burrow to win. Each win grows the maze a little bigger with confetti & a fanfare. Gentle maze/puzzle game for ages 4-10, no enemies, no fail-shaming. -->
+<!-- CONCEPT: Bunny's Carrot Maze — guide a hop-happy bunny through a friendly maze with arrow keys, swipes, or big on-screen D-pad buttons; munch every carrot you pass and reach the cozy burrow to win. Each win grows the maze a little bigger with confetti & a fanfare. Gentle maze/puzzle game for ages 4-10, no enemies, no fail-shaming. Big kids (17 Dec 2026): a Big kids button makes a 9x9 maze with 11 carrots and a hop limit - the exact shortest route through every carrot to the burrow (twice the paths that join them, less the start-to-burrow stretch, since the maze is a tree) + 6; running out puts the bunny back at the start of the same maze with the carrots back. Big-kid hint: hopping onto the burrow too early only says how many carrots are left, never where. -->
 <!-- 15 Dec 2026 (controller check): after a win, Next Maze scrolls into view and takes the controller's highlight; A presses it. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -89,6 +89,7 @@
   <div id="hud">
     <div class="chip lvl">Level <span id="lvl">1</span></div>
     <div class="chip">🥕 <span id="carrots">0</span>/<span id="carrotsTotal">0</span></div>
+    <div class="chip" id="hopsChip" style="display:none">🐾 Hops left: <span id="hops">0</span></div>
   </div>
   <div id="stage">
     <canvas id="cv" width="500" height="500"></canvas>
@@ -106,6 +107,7 @@
   <div id="controls">
     <button class="big green" id="nextBtn" style="display:none">Next Maze ➜</button>
     <button class="big" id="newBtn">New Maze 🔄</button>
+    <button class="big" id="bigBtn">🧠 Big kids</button>
   </div>
   <div class="hint">Tip: there are no monsters — take your time and explore!</div>
 </div>
@@ -170,6 +172,26 @@
   var got = 0, total = 0;
   var level = 1;
   var won = false;
+  var big = false, par = 0, hops = 0, resting = false, SLACK = 6;   // Big kids (17 Dec 2026): limit = shortest route + SLACK
+  // fewest hops from the start through every carrot to the burrow. The maze is a tree, so it is
+  // 2 x (edges of the smallest subtree joining start, carrots and burrow) - (start-to-burrow distance)
+  function shortestTour(){
+    var par0 = new Array(N*N).fill(-1), dist = new Array(N*N).fill(-1), q = [0]; dist[0] = 0;
+    while(q.length){ var u = q.shift(), uc = u % N, ur = (u-uc)/N;
+      for(var d=0; d<4; d++){ if(cells[u].walls[d]) continue; var v = idx(uc+DX[d], ur+DY[d]); if(dist[v] < 0){ dist[v] = dist[u]+1; par0[v] = u; q.push(v); } } }
+    var mark = new Array(N*N).fill(false), edges = 0, terms = carrots.map(function(k){ return idx(k.cx,k.cr); }).concat([idx(goal.cx,goal.cr)]);
+    terms.forEach(function(t){ while(t !== 0 && !mark[t]){ mark[t] = true; edges++; t = par0[t]; } });
+    return 2*edges - dist[idx(goal.cx,goal.cr)];
+  }
+  // read-only snapshot for the play-tests
+  window.bunnyMaze = function(){ return {N:N, walls:cells.map(function(c){ return c.walls.slice(); }), carrots:carrots.map(function(k){ return [k.cx,k.cr,k.eaten]; }), goal:[goal.cx,goal.cr], bunny:[bunny.cx,bunny.cr], big:big, par:par, hops:hops}; };
+  function bigHUD(){ document.getElementById("hopsChip").style.display = big ? "" : "none"; document.getElementById("hops").textContent = Math.max(0, par + SLACK - hops);
+    document.getElementById("bigBtn").textContent = big ? "🐣 Little mazes" : "🧠 Big kids"; }
+  function backToStart(){   // out of hops: same maze, carrots back, bunny home
+    carrots.forEach(function(k){ k.eaten = false; }); got = 0; hops = 0;
+    bunny.cx = 0; bunny.cr = 0; bunny.moving = false; bunny.prog = 1; bunny.px = bunny.tx = cellCenterX(0); bunny.py = bunny.ty = cellCenterY(0);
+    resting = false; updateHUD(); showBanner("Try again - plan your path! 🗺️");
+  }
   var confetti = [];
   var startTime = 0;
 
@@ -221,10 +243,12 @@
     goal.cx = N-1; goal.cr = N-1;
     bunny.cx = 0; bunny.cr = 0; bunny.moving = false; bunny.prog = 1;
     placeCarrots();
+    hops = 0; resting = false; par = big ? shortestTour() : 0;
     computeGeometry();
     bunny.px = cellCenterX(0); bunny.py = cellCenterY(0);
     bunny.tx = bunny.px; bunny.ty = bunny.py;
-    updateHUD();
+    updateHUD(); bigHUD();
+    if(big) showBanner("Big kids: " + (par + SLACK) + " hops! 🐾");
     startTime = performance.now();
   }
 
@@ -243,7 +267,7 @@
 
   // ---------- Movement ----------
   function tryMove(dir){
-    if(won) return;
+    if(won || resting) return;
     if(bunny.moving) return; // wait until settled for crisp hops
     var c = bunny.cx, r = bunny.cr;
     if(cells[idx(c,r)].walls[dir]){ bump(); return; }
@@ -254,6 +278,7 @@
     bunny.tx = cellCenterX(nc); bunny.ty = cellCenterY(nr);
     bunny.moving = true; bunny.prog = 0;
     hop();
+    if(big){ hops++; bigHUD(); }
   }
 
   var lastHint = 0;
@@ -269,9 +294,10 @@
     }
     // goal? Only wins once every carrot is collected — until then you can hop right through it.
     if(bunny.cx===goal.cx && bunny.cr===goal.cr){
-      if(got>=total){ winLevel(); }
+      if(got>=total){ winLevel(); return; }
       else { hintCarrots(); }
     }
+    if(big && hops >= par + SLACK){ resting = true; showBanner("Out of hops! Back to the start 🐰"); setTimeout(backToStart, 1500); }
   }
   function burrowOpen(){
     tone(659,0.12,"triangle",0.14);
@@ -283,6 +309,7 @@
   function hintCarrots(){
     tone(300,0.10,"sine",0.08);
     var n = performance.now();
+    if(big){ if(n - lastHint > 1400){ showBanner((total - got) + " carrots still hiding! 🥕"); lastHint = n; } return; }   // Big kids: how many, never where
     if(n - lastHint > 1400){ showBanner("Carrots first! 🥕"); lastHint = n; }
   }
 
@@ -290,7 +317,7 @@
     won = true;
     fanfare();
     burst(cellCenterX(goal.cx), cellCenterY(goal.cr), 60, ["#ff6b9d","#ffd166","#8ac926","#4cc9f0","#b388ff"]);
-    showBanner("You did it! 🌟");
+    showBanner(big ? (hops <= par ? "Perfect path! ⭐⭐⭐" : "You did it! ⭐⭐ (best: " + par + " hops)") : "You did it! 🌟");
     var nb = document.getElementById("nextBtn");
     setTimeout(function(){ nb.style.display = "inline-block"; }, 700);
     // 15 Dec 2026 (controller check): on a short screen Next Maze sits below the edge, out of a controller's reach.
@@ -459,6 +486,7 @@
   // ---------- Buttons ----------
   document.getElementById("nextBtn").addEventListener("click", function(){
     audio();
+    if(big){ newLevel(9); return; }
     level++;
     var n = Math.min(5 + (level-1), 12);
     newLevel(n);
@@ -466,8 +494,12 @@
   });
   document.getElementById("newBtn").addEventListener("click", function(){
     audio();
-    var n = Math.min(5 + (level-1), 12);
+    var n = big ? 9 : Math.min(5 + (level-1), 12);
     newLevel(n);
+  });
+  document.getElementById("bigBtn").addEventListener("click", function(){
+    audio(); big = !big;
+    newLevel(big ? 9 : Math.min(5 + (level-1), 12));
   });
 
   window.addEventListener("resize", function(){ fitCanvas(); computeGeometry();
