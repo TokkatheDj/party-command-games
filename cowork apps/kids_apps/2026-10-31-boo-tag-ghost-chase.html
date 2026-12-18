@@ -1,4 +1,4 @@
-<!-- CONCEPT: ARCADE / MAZE CHASE (you are the ghost) - Boo Tag: Boo the friendly ghost floats through a haunted candy maze to tag Chompy, a greedy green slime gobbling every candy; tag Chompy before the candy runs out. A power cookie makes Chompy brave for a few seconds and Boo has to float away (a catch just sends Boo home, no lives lost), and a BOO! button freezes Chompy with a fright, then recharges. Three nights: solo practice, one ghost friend, then two friends against a faster Chompy. Stars per night, saved. Two players on one device too: Ghost vs Slime (player 2 IS Chompy) or Ghost Team (two ghosts vs Chompy), each with their own D-pad (or arrows vs WASD), or game controllers (one each, or two sharing one). Ages 5-11. [style: Haunted Night (hand-made) / sound: Spooky Synth (hand-made)] -->
+<!-- CONCEPT: ARCADE / MAZE CHASE (you are the ghost) - Boo Tag: Boo the friendly ghost floats through a haunted candy maze to tag Chompy, a greedy green slime gobbling every candy; tag Chompy before the candy runs out. A power cookie makes Chompy brave for a few seconds and Boo has to float away (a catch just sends Boo home, no lives lost), and a BOO! button freezes Chompy with a fright, then recharges. Three nights: solo practice, one ghost friend, then two friends against a faster Chompy. Stars per night, saved. Two players on one device too: Ghost vs Slime (player 2 IS Chompy) or Ghost Team (two ghosts vs Chompy), each with their own D-pad (or arrows vs WASD), or game controllers (one each, or two sharing one). Ages 5-11. Big kids (18 Dec 2026): Dark Night, a fourth solo night where Chompy can't be seen unless it is inside Boo's glow, so the child tracks it by working out which candy just vanished (each munch leaves fading crumbs) and plans a route to cut it off. Big-kid hint: nothing points at Chompy; after a while unseen the bar only asks "Which candy just vanished? 👀". [style: Haunted Night (hand-made) / sound: Spooky Synth (hand-made)] -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -86,7 +86,7 @@ h1{flex:1;margin:0;font-size:clamp(20px,5.5vw,30px);color:var(--gold);white-spac
         <button class="btn" id="playBtn">👻 1 Player</button>
         <button class="btn alt" id="vsBtn">👻 vs 🟢 2 Players: Ghost vs Slime</button>
         <button class="btn alt" id="teamBtn">👻👻 2 Players: Ghost Team</button>
-        <button class="btn alt" id="nightsBtn">🌙 Pick a night</button>
+        <button class="btn alt" id="nightsBtn">🌙 Pick a night · 🧠 Big kids</button>
       </div>
     </div>
     <div class="ov" id="ovNights" hidden>
@@ -161,8 +161,16 @@ const NIGHTS=[
   {name:'Friend Night',icon:'👻',chomp:4.0,boo:4.4,smart:.75,friends:1,brave:5,
    tip:'A ghost friend is helping tonight. Corner Chompy together!'},
   {name:'Full Moon',icon:'🌕',chomp:4.5,boo:4.5,smart:.9,friends:2,brave:6,
-   tip:'Chompy is zippy under the full moon! Two friends help. Save BOO! for the right moment.'}
+   tip:'Chompy is zippy under the full moon! Two friends help. Save BOO! for the right moment.'},
+  // Big kids: find Chompy by the candy it eats
+  {name:'Big kids: Dark Night',icon:'🧠',chomp:3.5,boo:4.4,smart:.85,friends:0,brave:5,dark:true,
+   tip:"It's too dark to see Chompy! Watch for candy that vanishes and the crumbs it leaves. That's where Chompy is munching. Boo's glow shows Chompy up close."}
 ];
+const LITTLE=3;   // the three little nights; Dark Night is extra
+const SEE=3.2;    // Dark Night: Boo's glow, in tiles
+let crumbs=[],seenT=0;
+const darkOn=()=>night&&night.dark&&mode==='solo';
+const chompSeen=()=>!darkOn()||Math.hypot(boo.x-chomp.x,boo.y-chomp.y)<=SEE;
 const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 const KEY='cowork-boo-tag-stars';
 const $=id=>document.getElementById(id);
@@ -170,7 +178,7 @@ const cv=$('cv'),ctx=cv.getContext('2d');
 let W=300,H=300,T=16,OX=0,OY=0,DPR=1;
 let level=0,night=null,cells=[],candy=0,candyStart=0,playing=false,now=0,lastT=0,sound=true;
 let boo=null,chomp=null,friends=[],parts=[],braveT=0,frozenT=0,booCool=0,flash=0,msgT=0,booWho='';
-let stars=loadStars();
+let stars=loadStars();while(stars.length<NIGHTS.length)stars.push(0);
 /* mode: 'solo' (you are Boo), 'versus' (player 2 IS Chompy), 'team' (player 2 is a second ghost) */
 let mode='solo',p2=null,over=false;
 const ghostsAll=()=>[boo,...friends,...(p2?[p2]:[])];
@@ -280,9 +288,9 @@ function startNight(i){
   p2=null;chomp.player=false;over=false;
   if(mode==='versus'){friends=[];chomp.speed=night.boo*.95;chomp.player=true}   // fair race: no helpers
   if(mode==='team'){p2=mover({x:17,y:16},night.boo);p2.col='#ffe08a'}
-  braveT=0;frozenT=0;booCool=0;parts=[];flash=0;playing=true;updateCandy();
+  braveT=0;frozenT=0;booCool=0;parts=[];flash=0;playing=true;updateCandy();crumbs=[];seenT=0;
   say(mode==='versus'?'P1 Boo: tag Chompy! P2 Chompy: eat all the candy! 🍬':
-      mode==='team'?'Ghost team! Trap Chompy between you! 👻👻':'Find Chompy and tag it! 👻');
+      mode==='team'?'Ghost team! Trap Chompy between you! 👻👻':darkOn()?'Shh... where is Chompy munching? 👀':'Find Chompy and tag it! 👻');
   sharedToast();
 }
 function updateCandy(){$('candy').textContent='🍬 '+candy}
@@ -297,7 +305,8 @@ function tagged(){
     $('endStars').textContent='⭐'.repeat(n)+'☆'.repeat(3-n);
     $('endText').textContent=n===3?'Wow, super fast! Chompy hardly got any candy.':n===2?'Great tagging! Chompy only got some candy.':'You got it! Try tagging even sooner for more stars.';
     if(mode==='versus')$('endText').textContent='Swap seats and try being Chompy next!';
-    $('nextBtn').hidden=level>=NIGHTS.length-1;show('ovEnd');
+    if(darkOn()&&mode==='solo')$('endTitle').textContent='Found Chompy in the dark!';
+    $('nextBtn').hidden=level>=LITTLE-1;show('ovEnd');
   },900);
 }
 function allEaten(){
@@ -307,7 +316,8 @@ function allEaten(){
     $('endTitle').textContent=mode==='versus'?'Player 2 wins! Chompy ate it all!':'Chompy ate it all!';
     $('endText').textContent=mode==='versus'?'What a slimy speedster! Swap seats and try being Boo.':
       'Good try! Corner Chompy where the walls meet, and save BOO! for when it is close.';
-    $('nextBtn').hidden=mode!=='versus'||level>=NIGHTS.length-1;show('ovEnd');
+    if(darkOn())$('endText').textContent='Good try! Follow the crumbs to see where Chompy is heading, then float round to meet it.';
+    $('nextBtn').hidden=mode!=='versus'||level>=LITTLE-1;show('ovEnd');
   },700);
 }
 function booScare(){
@@ -329,11 +339,14 @@ function update(dt){
   if(p2)step(p2,dt,chooseBoo);
   for(const f of friends)step(f,dt,chooseFriend);
   if(braveT>0){braveT-=dt;if(braveT<=0)say('Chompy is not brave any more. Get it! 👻')}
+  for(const c of crumbs)c.t+=dt;crumbs=crumbs.filter(c=>c.t<3);
+  if(darkOn()){if(chompSeen())seenT=0;else{seenT+=dt;if(seenT>12){seenT=0;say('Which candy just vanished? 👀')}}}
   // Chompy eats
   const ci=Math.round(chomp.y)*COLS+Math.round(chomp.x);
   if(cells[ci]){
     if(cells[ci]==='o'){braveT=night.brave;sBrave();say('Uh oh! Chompy ate a power cookie and is brave! Float away! 🏃')}
     else sMunch();
+    if(darkOn())crumbs.push({x:Math.round(chomp.x),y:Math.round(chomp.y),t:0});
     cells[ci]='';candy--;updateCandy();
     if(candy<=0){allEaten();return}
   }
@@ -398,7 +411,13 @@ function draw(){
   if(night){
     for(const f of friends)drawGhost(f,f.col,'#ff9ecf');
     if(p2)drawGhost(p2,p2.col,'#ff9ecf','P2');
-    drawChomp();
+    if(darkOn()){   // Big kids: crumbs where candy just vanished, and Boo's glow
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      for(const c of crumbs){ctx.globalAlpha=Math.max(0,1-c.t/3);ctx.font=(T*.55)+'px system-ui,"Segoe UI Emoji",sans-serif';ctx.fillText('✨',px(c.x),py(c.y))}
+      ctx.globalAlpha=1;ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=2;ctx.setLineDash([4,6]);
+      ctx.beginPath();ctx.arc(px(boo.x),py(boo.y),SEE*T,0,7);ctx.stroke();ctx.setLineDash([]);
+    }
+    if(chompSeen())drawChomp();
     if(mode==='versus'){ctx.fillStyle='#fff';ctx.font='bold '+Math.max(10,T*.42)+'px sans-serif';ctx.textAlign='center';
       ctx.fillText('P2',px(chomp.x),py(chomp.y)-T*.75)}
     drawGhost(boo,'#ffffff','#ffb3dd',mode==='solo'?'Boo':'P1');
@@ -446,20 +465,20 @@ const OVS=['ovTitle','ovNights','ovIntro','ovEnd'];
 function show(id){OVS.forEach(o=>$(o).hidden=o!==id)}
 function hideAll(){OVS.forEach(o=>$(o).hidden=true)}
 function openIntro(i){
-  playing=false;const n=NIGHTS[i];$('inIcon').textContent=n.icon;$('inName').textContent='Night '+(i+1)+': '+n.name;$('inTip').textContent=mode==='versus'?'P1 (right pad or arrows) is Boo: tag Chompy! P2 (green pad or WASD) is Chompy: eat every candy first! Power cookies make Chompy brave.':
+  playing=false;const n=NIGHTS[i];$('inIcon').textContent=n.icon;$('inName').textContent=n.dark?n.name:'Night '+(i+1)+': '+n.name;$('inTip').textContent=mode==='versus'?'P1 (right pad or arrows) is Boo: tag Chompy! P2 (green pad or WASD) is Chompy: eat every candy first! Power cookies make Chompy brave.':
     mode==='team'?'Two ghosts! P1: right pad or arrows. P2: green pad or WASD. Trap Chompy between you!':n.tip;
   $('inPad').textContent=mode==='solo'?'🎮 Controller: stick moves, A = BOO!, Start = pause.':'🎮 Controllers: one each, or share one (left stick P1, right stick P2).';
   $('goBtn').onclick=()=>{ac();hideAll();startNight(i)};show('ovIntro');
 }
 function openNights(){
   playing=false;const box=$('nightList');box.innerHTML='';
-  NIGHTS.forEach((n,i)=>{const open=mode!=='solo'||i===0||stars[i-1]>0,b=document.createElement('button');b.className='nt';b.disabled=!open;
+  NIGHTS.forEach((n,i)=>{if(n.dark&&mode!=='solo')return;const open=mode!=='solo'||i===0||stars[i-1]>0||!!n.dark,b=document.createElement('button');b.className='nt';b.disabled=!open;
     b.setAttribute('aria-label',n.name+', night '+(i+1)+(open?', '+stars[i]+' stars':', locked'));
     b.innerHTML='<b>'+(open?n.icon:'🔒')+'</b><span>'+n.name+'</span><span>'+'⭐'.repeat(stars[i])+'</span>';
     if(open)b.onclick=()=>openIntro(i);box.appendChild(b)});
   show('ovNights');
 }
-function firstOpen(){for(let i=0;i<NIGHTS.length;i++)if(!stars[i])return i;return 0}
+function firstOpen(){for(let i=0;i<LITTLE;i++)if(!stars[i])return i;return 0}
 function setMode(m){
   mode=m;$('pad2').hidden=m==='solo';$('controls').classList.toggle('two',m!=='solo');
   booWho=m==='solo'?'':'player 1: ';$('booBtn').setAttribute('aria-label','BOO! '+$('booSub').textContent+', '+booWho+'scare Chompy');
@@ -469,7 +488,7 @@ $('vsBtn').onclick=()=>{ac();setMode('versus');openIntro(0)};
 $('teamBtn').onclick=()=>{ac();setMode('team');openIntro(0)};
 $('nightsBtn').onclick=openNights;$('menuBtn').onclick=openNights;
 $('nightsClose').onclick=()=>{if(night&&!over){hideAll();playing=true}else show('ovTitle')};   // back to the night in progress
-$('nextBtn').onclick=()=>openIntro(Math.min(NIGHTS.length-1,level+1));
+$('nextBtn').onclick=()=>openIntro(Math.min(LITTLE-1,level+1));
 $('againBtn').onclick=()=>openIntro(level);
 /* ---------- game controllers (Gamepad API, standard mapping) ----------
    1 player: left stick / D-pad moves Boo, A B X Y and the bumpers/triggers = BOO!, Start = pause (the nights menu).
