@@ -69,5 +69,10 @@ Learning games:
 Several already have hard top levels; check them first, and label the hardest honestly if it is
 already a 9-11 challenge rather than adding another.
 
-- [ ] Star Catcher, Beat Buddy Boogie, Garden Pop Pals, Dodge & Freeze, Pup Dash,
+- [x] Star Catcher, Beat Buddy Boogie, Garden Pop Pals, Dodge & Freeze, Pup Dash,
       Woolly Round-Up (six fields), Lumi's Lighthouse (six nights), Firefly Friends (five nights), Boo Tag
+
+18 Dec recount: 77 of 78 pass. Action games done (Woolly In Order, Lumi Captain's Call, Firefly
+Blink Code, Boo Tag Dark Night, Garden Pop Rule Garden, Pup Dash Number Trail, Beat Buddy Echo
+Beat, Dodge & Freeze Opposite Day, Star Catcher Star Sums). Only Amigo's Candy Math is left - a
+student's game, waiting for Lance's OK.
