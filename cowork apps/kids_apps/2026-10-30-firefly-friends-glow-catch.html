@@ -1,4 +1,4 @@
-<!-- CONCEPT: REACTION / TIMING - Firefly Friends: fireflies drift over a paper-cut night meadow blinking on and off, and kids tap each one only while its tail is glowing to scoop it into their jar (a dark one just giggles and zips away); five nights get trickier (faster blinks, zippy flyers, taking-turns glows, a blink party with golden fireflies), and every full jar is released so the fireflies float up and become stars that stay in the sky. No timer, no losing. Ages 4-11. [style: Paper Cutout / sound: Music Box] -->
+<!-- CONCEPT: REACTION / TIMING - Firefly Friends: fireflies drift over a paper-cut night meadow blinking on and off, and kids tap each one only while its tail is glowing to scoop it into their jar (a dark one just giggles and zips away); five nights get trickier (faster blinks, zippy flyers, taking-turns glows, a blink party with golden fireflies), and every full jar is released so the fireflies float up and become stars that stay in the sky. No timer, no losing. Ages 4-11. Big kids (18 Dec 2026): Blink Code, a sixth night where every firefly blinks its own number of times (1, 2 or 3) and then rests; the jar asks for one kind at a time ("Catch: 3 blinks") and changes after each catch, so the child has to watch and count before tapping. Big-kid hint: a lit firefly with the wrong count just giggles away with "That one blinks 2!" (what it did, never which one to catch); the end counts the wrong catches. [style: Paper Cutout / sound: Music Box] -->
 <!-- 15 Dec 2026 (controller check): the jar-full and night-done cards take the controller: catch keys only work while catching, so A reaches Let them go / Next Night. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -99,6 +99,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <div class="bar">
     <span class="chip" id="nightChip">Night 1: First Glow</span>
     <span class="chip" id="jarChip">Jar: 0 / 6</span>
+    <span class="chip" id="wantChip" hidden>Catch: 1 blink</span>
     <div class="bar-btns">
       <button class="btn" id="menuBtn">Nights</button>
       <button class="btn" id="soundBtn" aria-pressed="true">Sound: On</button>
@@ -144,8 +145,18 @@ const NIGHTS = [
   { name: 'Twinkle Time', target: 8,  pop: 6, on: 1.0, off: 1.3, speed: 26, tip: 'Quick blinks! Catch them while they twinkle.' },
   { name: 'Zippy Night',  target: 8,  pop: 6, on: 1.2, off: 1.1, speed: 52, zig: true, tip: 'These ones zoom about. Follow the glow!' },
   { name: 'One by One',   target: 8,  pop: 6, on: 1.3, off: 0.35, speed: 24, turns: true, tip: 'They take turns glowing. Watch for whose turn it is!' },
-  { name: 'Blink Party',  target: 10, pop: 8, on: 0.7, off: 0.9, speed: 32, gold: true, tip: 'Party time! Golden fireflies fill two spots.' }
+  { name: 'Blink Party',  target: 10, pop: 8, on: 0.7, off: 0.9, speed: 32, gold: true, tip: 'Party time! Golden fireflies fill two spots.' },
+  // Big kids: count the blinks
+  { name: 'Big kids: Blink Code', target: 6, pop: 6, on: 0.32, off: 0.32, rest: 1.8, speed: 16, big: true, tip: 'Count the blinks! Each firefly blinks 1, 2 or 3 times. Catch only the kind the jar asks for.' }
 ];
+const LITTLE = 5;   // the five little nights; Blink Code is extra
+let want = 0, wrongs = 0;
+function pickWant() {   // Big kids: ask for a blink count that a firefly in the meadow really has
+  const have = [...new Set(flies.map(f => f.n))];
+  const others = have.filter(n => n !== want);
+  want = (others.length ? others : have)[Math.floor(Math.random() * (others.length ? others : have).length)] || 1;
+  updateChips();
+}
 const SAVE_KEY = 'cowork-firefly-friends-done';
 
 const $ = id => document.getElementById(id);
@@ -241,13 +252,14 @@ function flyScale() { return Math.max(0.85, Math.min(1.3, Math.min(W, H) / 380))
 function makeFly(fromEdge) {
   const b = skyBounds(), d = nightDef;
   const gold = !!d.gold && Math.random() < 0.18;
+  const n = d.big ? 1 + Math.floor(Math.random() * 3) : 0;
   const x = fromEdge ? (Math.random() < 0.5 ? -10 : W + 10) : b.x0 + Math.random() * (b.x1 - b.x0);
   const y = b.y0 + Math.random() * (b.y1 - b.y0);
   return {
     x, y, a: fromEdge ? (x < 0 ? 0 : Math.PI) + (Math.random() - 0.5) : Math.random() * Math.PI * 2,
     t: Math.random() * (d.on + d.off), glow: 0, litAt: -9, gold,
     on: gold ? d.on * 1.6 : d.on, off: d.off, wig: 0, boost: 0, bob: Math.random() * 6,
-    hue: gold ? '#ffc93c' : '#ffe066'
+    hue: gold ? '#ffc93c' : '#ffe066', n
   };
 }
 
@@ -256,6 +268,8 @@ function startNight(i) {
   caught = 0; catchCount = 0; missStreak = 0; gameT = 0; turnT = 0; turnIdx = 0; spawnQueue = 0;
   flies = []; flying = []; jarDots = []; sparks = []; ripples = []; newStars = [];
   for (let k = 0; k < nightDef.pop; k++) flies.push(makeFly(false));
+  want = 0; wrongs = 0;
+  if (nightDef.big) { [1, 2, 3].forEach((n, k) => { flies[k].n = n; }); pickWant(); }   // all three kinds are out there
   phase = 'play';
   hideAll();
   updateChips();
@@ -265,8 +279,10 @@ function startNight(i) {
 }
 
 function updateChips() {
-  $('nightChip').textContent = `Night ${night + 1}: ${nightDef.name}`;
+  $('nightChip').textContent = nightDef.big ? '🧠 ' + nightDef.name : `Night ${night + 1}: ${nightDef.name}`;
   $('jarChip').textContent = `Jar: ${Math.min(caught, nightDef.target)} / ${nightDef.target}`;
+  $('wantChip').hidden = !nightDef.big;
+  if (nightDef.big) $('wantChip').textContent = `Catch: ${want} blink${want > 1 ? 's' : ''} ${'✨'.repeat(want)}`;
 }
 function say(msg, secs = 2) { const b = $('bubble'); b.textContent = msg; b.hidden = false; bubbleT = secs; }
 function hideAll() { ['menu', 'fullBox', 'nightDone'].forEach(id => $(id).hidden = true); }
@@ -277,7 +293,7 @@ function buildMenu() {
   NIGHTS.forEach((n, i) => {
     const b = document.createElement('button');
     b.className = 'btn night-btn' + (done[i] ? ' is-done' : '');
-    b.innerHTML = `<span>Night ${i + 1}: ${n.name}</span><span class="tag">${done[i] ? 'Jar filled' : n.target + ' fireflies'}</span>`;
+    b.innerHTML = `<span>${n.big ? '🧠 ' + n.name : 'Night ' + (i + 1) + ': ' + n.name}</span><span class="tag">${done[i] ? 'Jar filled' : n.big ? 'count the blinks' : n.target + ' fireflies'}</span>`;
     b.addEventListener('click', () => { audio(); sfx.tap(); startNight(i); });
     list.appendChild(b);
   });
@@ -305,9 +321,9 @@ $('releaseBtn').addEventListener('click', () => {
 });
 $('nextBtn').addEventListener('click', () => {
   sfx.tap();
-  const nxt = done.findIndex(d => !d);
-  if (night === NIGHTS.length - 1 || nxt === -1) { openMenu(); return; }
-  startNight(night + 1 < NIGHTS.length ? night + 1 : nxt);
+  const nxt = done.slice(0, LITTLE).findIndex(d => !d);
+  if (night >= LITTLE - 1 || nxt === -1) { openMenu(); return; }
+  startNight(night + 1 < LITTLE ? night + 1 : nxt);
 });
 $('againBtn').addEventListener('click', () => { sfx.tap(); startNight(night); });
 
@@ -327,7 +343,11 @@ function tapAt(x, y) {
     if (isLit(f)) { if (d < bestD) { bestD = d; best = f; } }
     else if (d < nearD) { nearD = d; nearDark = f; }
   }
-  if (best) {
+  if (best && nightDef.big && best.n !== want) {   // Big kids: lit, but not the kind the jar wants
+    best.wig = 0.6; best.boost = 0.6; best.a = Math.atan2(best.y - y, best.x - x);
+    wrongs++; sfx.dark();
+    say(`That one blinks ${best.n}! The jar wants ${want}.`, 2);
+  } else if (best) {
     flies.splice(flies.indexOf(best), 1);
     const val = best.gold ? 2 : 1;
     caught += val; missStreak = 0;
@@ -339,6 +359,7 @@ function tapAt(x, y) {
     if (caught >= nightDef.target) say('The jar is full!', 2);
     else say(best.gold ? 'A golden one! That fills two!' : cheers[Math.floor(Math.random() * cheers.length)], 1.2);
     if (caught < nightDef.target) spawnQueue++;
+    if (nightDef.big && caught < nightDef.target) pickWant();
     updateChips();
   } else if (nearDark) {
     nearDark.wig = 0.6; nearDark.boost = 0.6;
@@ -414,6 +435,10 @@ function update(dt) {
       // glow cycle
       let lit;
       if (nightDef.turns) lit = (i === turnIdx % flies.length) && turnT < nightDef.on;
+      else if (nightDef.big) {   // Big kids: n blinks, then a rest
+        f.t += dt; const step = f.on + f.off, ph = f.t % (f.n * step + nightDef.rest);
+        lit = ph < f.n * step && (ph % step) < f.on;
+      }
       else { f.t += dt; lit = (f.t % (f.on + f.off)) < f.on; }
       if (f.wig > 0) lit = false;
       if (lit) f.litAt = gameT;
@@ -477,7 +502,7 @@ function update(dt) {
 function finishNight() {
   phase = 'done';
   done[night] = true; saveDone();
-  const all = done.every(Boolean);
+  const all = done.slice(0, LITTLE).every(Boolean);
   if (all && !$('nightDone').dataset.festival) {
     $('doneTitle').textContent = 'Firefly Festival!';
     $('doneText').textContent = 'You filled every jar and let every firefly go. Look at all the stars you made!';
@@ -488,8 +513,13 @@ function finishNight() {
   } else {
     $('doneTitle').textContent = 'Goodnight, fireflies!';
     $('doneText').textContent = 'They floated up and left new stars in the sky.';
-    $('nextBtn').textContent = night === NIGHTS.length - 1 ? 'All Nights' : 'Next Night';
+    $('nextBtn').textContent = night >= LITTLE - 1 ? 'All Nights' : 'Next Night';
     sfx.motif();
+  }
+  if (nightDef.big) {
+    $('doneTitle').textContent = 'Blink Code cracked!';
+    $('doneText').textContent = wrongs ? `You counted the blinks and filled the jar. ${wrongs} wrong catch${wrongs > 1 ? 'es' : ''} giggled away.` : 'You counted every blink right and filled the jar!';
+    $('nextBtn').textContent = 'All Nights';
   }
   hideAll(); $('nightDone').hidden = false;
 }
