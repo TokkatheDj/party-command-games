@@ -1,4 +1,4 @@
-<!-- CONCEPT: Pup Dash Trail Runner - a one-button endless-style runner where a puppy hops logs, puddles and rocks while collecting bones along 3 short, cheerful trails. -->
+<!-- CONCEPT: Pup Dash Trail Runner - a one-button endless-style runner where a puppy hops logs, puddles and rocks while collecting bones along 3 short, cheerful trails. Big kids (18 Dec 2026): Number Trail, a fourth trail with six number signs (a sum like 3 + 4, or the missing number in a skip-count like 2, 4, 6, ?); two numbered bubbles float ahead of each sign, one high and one on the ground, so the child works out the answer while running and jumps for the high one or runs through the low one. Big-kid hint: a wrong pick says "Hmm, not that one. Next sign! 🤔" - never the answer - and stars come from right answers. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,6 +23,7 @@
   .btn.green{background:#36a44a;box-shadow:0 6px 0 #2b8a3e}.btn.green:active{box-shadow:0 1px 0 #2b8a3e}
   .btn.blue{background:#2995ef;box-shadow:0 6px 0 #1864ab}.btn.blue:active{box-shadow:0 1px 0 #1864ab}
   .btn.yellow{background:#fcc419;color:#5f3b00;box-shadow:0 6px 0 #e67700}.btn.yellow:active{box-shadow:0 1px 0 #e67700}
+  .btn.purple{background:#6741d9;box-shadow:0 6px 0 #4527a0}.btn.purple:active{box-shadow:0 1px 0 #4527a0}
   .small{position:absolute;top:50px;right:10px;font-size:clamp(14px,2.6vw,20px);padding:4px 14px;box-shadow:0 4px 0 #c92a2a;z-index:3}
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(255,248,220,.9);text-align:center;padding:10px;z-index:5}
   .overlay.hidden{display:none}
@@ -55,6 +56,7 @@
       <button class="btn yellow" data-trail="1">🏖️ Beach</button>
       <button class="btn blue" data-trail="2">🍭 Candy Hills</button>
     </div>
+    <div class="row"><button class="btn purple" data-trail="3">🧠 Big kids: Number Trail</button></div>
   </div>
 
   <div class="overlay hidden" id="win">
@@ -107,8 +109,12 @@ var sfx={
 var TRAILS=[
   {name:'Meadow',len:3600,speed:250,sky:['#8fd8ff','#e6f8ff'],ground:'#5fc94a',dirt:'#b9824a',hill:'#8be07a',hill2:'#6ccb5c',deco:'flower',obs:['log','puddle','rock']},
   {name:'Beach',len:4200,speed:275,sky:['#6ccfff','#fff3c4'],ground:'#ffe08a',dirt:'#e8b95a',hill:'#4dc9e6',hill2:'#2fb3d6',deco:'shell',obs:['crab','puddle','rock','log']},
-  {name:'Candy Hills',len:4800,speed:300,sky:['#ffc2e7','#fff0fa'],ground:'#ff9ed2',dirt:'#e46ab0',hill:'#c9a0ff',hill2:'#a97bff',deco:'candy',obs:['gum','log','puddle','rock']}
+  {name:'Candy Hills',len:4800,speed:300,sky:['#ffc2e7','#fff0fa'],ground:'#ff9ed2',dirt:'#e46ab0',hill:'#c9a0ff',hill2:'#a97bff',deco:'candy',obs:['gum','log','puddle','rock']},
+  // Big kids: solve the sign, then jump (high bubble) or run (low bubble)
+  {name:'Number Trail',len:7200,speed:230,sky:['#ffb88c','#fff1d6'],ground:'#7ccf6a',dirt:'#a8743f',hill:'#9fd88a',hill2:'#7fc46c',deco:'flower',obs:['log','rock','puddle'],big:true}
 ];
+var LITTLE=3;   // the three little trails; Number Trail is extra
+var HI=GROUND-55;   // Big kids: the pup counts as 'high' when its feet are 55px up
 var trailIdx=0,T=TRAILS[0];
 
 /* ---------- Game state ---------- */
@@ -117,7 +123,28 @@ var pup,world,items,boneCount,boneTotal,combo,dist,stumble,particles,confetti,cl
 
 function rand(a,b){return a+Math.random()*(b-a)}
 
+function makeQuestion(){   // Big kids: a sum, or the missing number in a skip-count
+  var q,ans,near;
+  if(Math.random()<.5){var a=2+Math.floor(Math.random()*8),c=2+Math.floor(Math.random()*8);q=a+' + '+c+' = ?';ans=a+c;near=[1,2,-1,-2,10,-10]}
+  else{var st=[2,5,10,3][Math.floor(Math.random()*4)],s0=st*(1+Math.floor(Math.random()*3));q=s0+', '+(s0+st)+', '+(s0+2*st)+', ?';ans=s0+3*st;near=[st,-st,1,-1]}
+  var wrong;do{wrong=ans+near[Math.floor(Math.random()*near.length)]}while(wrong<0||wrong===ans);
+  var hiOk=Math.random()<.5;
+  return {q:q,ans:ans,hi:hiOk?ans:wrong,lo:hiOk?wrong:ans};
+}
+function buildBig(){
+  items=[];boneTotal=0;gates=[];
+  for(var g=0;g<6;g++){
+    var gx=1100+g*1050,m=makeQuestion();
+    var gate={kind:'gate',x:gx,q:m.q,ans:m.ans,hi:m.hi,lo:m.lo,done:false,pick:null};
+    items.push(gate);gates.push(gate);boneTotal+=3;
+    var ox=gx+520,type=T.obs[g%T.obs.length],o={x:ox,type:type,w:46,h:40};   // one hop between signs
+    if(type==='log'){o.w=48;o.h=42}if(type==='puddle'){o.w=84;o.h=10}if(type==='rock'){o.w=44;o.h=38}
+    items.push({kind:'obs',o:o});
+  }
+}
+var gates=[],rightN=0;
 function buildLevel(){
+  if(T.big){buildBig();return}
   items=[];boneTotal=0;
   var x=900;
   while(x<T.len-500){
@@ -151,10 +178,11 @@ function startRun(idx){
   world=0;dist=0;boneCount=0;combo=0;stumble=0;particles=[];confetti=[];time=0;jumpsLeft=2;shake=0;msg='';msgT=0;
   clouds=[];for(var i=0;i<6;i++)clouds.push({x:rand(0,W),y:rand(30,150),s:rand(.6,1.2),v:rand(8,22)});
   hills=[];
+  rightN=0;gates=[];
   buildLevel();
   $('bones').textContent='0';$('prog').style.width='0%';
   $('menu').classList.add('hidden');$('win').classList.add('hidden');
-  $('tip').textContent='Tap or press Space to jump!';
+  $('tip').textContent=T.big?'Read the sign! Jump for the high answer, run for the low one.':'Tap or press Space to jump!';
   state='play';sfx.start();
 }
 
@@ -181,7 +209,7 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-trail]'),function(
   b.addEventListener('click',function(){sfx.click();startRun(+b.getAttribute('data-trail'))});
 });
 $('again').onclick=function(){sfx.click();startRun(trailIdx)};
-$('next').onclick=function(){sfx.click();startRun((trailIdx+1)%TRAILS.length)};
+$('next').onclick=function(){sfx.click();startRun((trailIdx+1)%LITTLE)};
 $('toMenu').onclick=function(){sfx.click();$('win').classList.add('hidden');$('menu').classList.remove('hidden');state='menu'};
 $('muteBtn').onclick=function(){muted=!muted;$('muteBtn').textContent=muted?'🔇':'🔊';if(!muted)sfx.click()};
 
@@ -220,6 +248,12 @@ function update(dt){
         $('bones').textContent=boneCount;
         for(var q=0;q<6;q++)particles.push({x:it.x-world,y:it.y,vx:rand(-90,90),vy:rand(-110,40),life:.5,c:'#ffd43b',r:4});
       }
+    } else if(it.kind==='gate'&&!it.done&&px>=it.x){   // Big kids: which bubble did the pup go through?
+      it.done=true;it.pick=pup.y<HI?'hi':'lo';
+      var got=it.pick==='hi'?it.hi:it.lo;
+      if(got===it.ans){rightN++;boneCount+=3;combo++;sfx.bone(combo+2);$('bones').textContent=boneCount;msg='Yes! '+got+' 🦴🦴🦴';msgT=1.4;
+        for(var gq=0;gq<12;gq++)particles.push({x:pup.x,y:pup.y-30,vx:rand(-120,120),vy:rand(-160,20),life:.6,c:'#ffd43b',r:5})}
+      else{combo=0;sfx.oops();msg='Hmm, not that one. Next sign! 🤔';msgT=1.6}
     } else if(it.kind==='obs'&&stumble<=0){
       var o=it.o;
       var ol=o.x+6,or=o.x+o.w-6,ot=GROUND-o.h+(o.type==='puddle'?0:6);
@@ -246,8 +280,10 @@ function finish(){
   state='win';sfx.win();
   var ratio=boneTotal?boneCount/boneTotal:1;
   var stars=ratio>=.85?3:ratio>=.5?2:1;
+  if(T.big)stars=rightN>=6?3:rightN>=4?2:1;
   $('winTitle').textContent=stars===3?'Superstar Pup!':stars===2?'Great running!':'Good job, pup!';
-  $('winText').textContent='You collected '+boneCount+' of '+boneTotal+' bones on the '+T.name+' trail!';
+  $('winText').textContent=T.big?'You answered '+rightN+' of '+gates.length+' number signs on the Number Trail!':'You collected '+boneCount+' of '+boneTotal+' bones on the '+T.name+' trail!';
+  $('next').style.display=T.big?'none':'';
   var sp=$('stars').children;
   for(var i=0;i<3;i++){sp[i].className='';}
   $('win').classList.remove('hidden');
@@ -340,6 +376,28 @@ function drawObstacle(o,sx){
 }
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 
+// Big kids: the two answer bubbles, and the sign for the next gate
+function bubble(x,y,n,col){
+  ctx.save();ctx.translate(x,y+Math.sin(time*3+x*.01)*3);
+  ctx.fillStyle=col;ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,40,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 40px "Comic Sans MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,0,2);
+  ctx.restore();
+}
+function drawGate(g,sx){
+  ctx.strokeStyle='rgba(120,80,40,.5)';ctx.lineWidth=4;ctx.setLineDash([6,8]);
+  ctx.beginPath();ctx.moveTo(sx,GROUND-200);ctx.lineTo(sx,GROUND);ctx.stroke();ctx.setLineDash([]);
+  bubble(sx,GROUND-160,g.hi,'#4c5ce0');bubble(sx,GROUND-42,g.lo,'#d9480f');
+}
+function drawSign(){
+  var px=world+pup.x,g=null;
+  for(var i=0;i<gates.length;i++)if(!gates[i].done){g=gates[i];break}
+  if(!g||g.x-px>1300)return;
+  ctx.save();ctx.font='bold 50px "Comic Sans MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  var tw=ctx.measureText(g.q).width+60,x=W/2-tw/2,y=88;   // below the bone count and progress bar
+  ctx.fillStyle='#fffdf3';ctx.strokeStyle='#8a5a2b';ctx.lineWidth=5;rr(x,y,tw,72,16);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#3a2a12';ctx.fillText(g.q,W/2,y+38);
+  ctx.restore();
+}
 function drawBone(x,y,spin){
   ctx.save();ctx.translate(x,y+Math.sin(time*4+spin)*3);ctx.rotate(Math.sin(time*3+spin)*.25);
   ctx.fillStyle='#fff';ctx.strokeStyle='#d9a441';ctx.lineWidth=2;
@@ -415,8 +473,10 @@ function draw(){
     drawFinish();
     items.forEach(function(it){
       if(it.kind==='obs'){var sx=it.o.x-world;if(sx>-120&&sx<W+60)drawObstacle(it.o,sx)}
+      else if(it.kind==='gate'){var gx=it.x-world;if(!it.done&&gx>-40&&gx<W+40)drawGate(it,gx)}
       else if(!it.got){var bx=it.x-world;if(bx>-30&&bx<W+30)drawBone(bx,it.y,it.spin)}
     });
+    if(T.big&&state==='play')drawSign();
     drawPup();
   } else {
     pup=pup||{x:170,y:GROUND,vy:0,onGround:true,run:0,spin:0};
@@ -427,7 +487,7 @@ function draw(){
   confetti.forEach(function(p){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillStyle=p.c;ctx.fillRect(-5,-3,10,6);ctx.restore()});
   if(msgT>0&&state==='play'){
     ctx.globalAlpha=Math.min(1,msgT*2);ctx.font='bold 34px "Comic Sans MS",sans-serif';ctx.textAlign='center';
-    ctx.lineWidth=6;ctx.strokeStyle='#fff';ctx.strokeText(msg,W/2,150);ctx.fillStyle='#e8590c';ctx.fillText(msg,W/2,150);
+    ctx.lineWidth=6;ctx.strokeStyle='#fff';var my=T.big?215:150;ctx.strokeText(msg,W/2,my);ctx.fillStyle='#e8590c';ctx.fillText(msg,W/2,my);
     ctx.globalAlpha=1;
   }
   if(combo>=3&&state==='play'){
@@ -448,6 +508,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+window.PUPDASH={get state(){return state},get gates(){return gates},get px(){return world+pup.x},get pupY(){return pup.y},get right(){return rightN},GROUND:GROUND,HI:HI};   // read-only, for the tests
 })();
 </script>
 </body>
