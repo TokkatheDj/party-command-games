@@ -76,3 +76,8 @@ already a 9-11 challenge rather than adding another.
 Blink Code, Boo Tag Dark Night, Garden Pop Rule Garden, Pup Dash Number Trail, Beat Buddy Echo
 Beat, Dodge & Freeze Opposite Day, Star Catcher Star Sums). Only Amigo's Candy Math is left - a
 student's game, waiting for Lance's OK.
+
+18 Dec, later: 78 of 78. Lance OK'd all three Candy Math ideas: 🧠 Big-kid questions (a switch),
+🎯 Target mode, 🧩 Puzzles (10 computer-checked boards). Tests in candy_math_big_kids/.
+Amigo lines to record at the desktop (device voice until then): "What number is missing?",
+"Can you add these up?", "Double it! What do you get?", "Count the groups! How many in all?"
