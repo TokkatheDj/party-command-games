@@ -1,4 +1,4 @@
-<!-- CONCEPT: kids math puzzle - chain matching candies that add up and double, with Amigo the coqui cheering you on. Big kids (18 Dec 2026): a 🧠 Big-kid questions switch on the title card (any mode with maths on) turns Amigo's picture questions into missing numbers (8 + ? = 13), sums to 20, doubles and times tables taken from the chain just made (4 × 3). Big-kid hint: no pictures to count and nothing lit up - a missed choice greys out and Amigo says a gentle try-again line, the same as for little kids. Also a 🎯 Target mode: a target number sits above the board (picked from chains really on the board, growing with the level) and a chain that adds up to exactly it earns a bullseye bonus and a new target - plan the chain before dragging it. Big-kid hint: the sum line counts how far off the chain is ("8 more", "too much"); it never lights up which candies to use. | Players: 1 | ~10 min -->
+<!-- CONCEPT: kids math puzzle - chain matching candies that add up and double, with Amigo the coqui cheering you on. Big kids (18 Dec 2026): a 🧠 Big-kid questions switch on the title card (any mode with maths on) turns Amigo's picture questions into missing numbers (8 + ? = 13), sums to 20, doubles and times tables taken from the chain just made (4 × 3). Big-kid hint: no pictures to count and nothing lit up - a missed choice greys out and Amigo says a gentle try-again line, the same as for little kids. Also a 🎯 Target mode: a target number sits above the board (picked from chains really on the board, growing with the level) and a chain that adds up to exactly it earns a bullseye bonus and a new target - plan the chain before dragging it. Big-kid hint: the sum line counts how far off the chain is ("8 more", "too much"); it never lights up which candies to use. And 🧩 Puzzles: ten fixed boards ("Make a 128 in 2 moves"), each solved by computer and checked that it can't be done in fewer; the candies that fall in are the same every time, so a puzzle is pure planning, with Undo in place of Shuffle. Big-kid hint: after two tries the card says "try making a 32 first" - a step toward the goal, never the move. | Players: 1 | ~10 min -->
 <!-- 14 Dec 2026: portrait tablets (iPad mini 744 wide) now get the stacked layout too - it used to switch only below 700px, so the board was squeezed beside the side panel. -->
 <!-- 15 Dec 2026: controller play - the D-pad moves a yellow box, A starts a chain, A again merges, B lets go; in a question A lights an answer and A again picks it. The question is much bigger: big sum, big answer buttons far apart, and a tap in the first half second after it pops up is ignored. -->
 <!doctype html>
@@ -153,6 +153,7 @@ canvas#cv{touch-action:none;background:rgba(0,0,0,.35);border:4px solid var(--ac
 #bubble.ask .choices{gap:clamp(16px,4vw,32px);margin-top:12px}
 #bubble.ask .choices button{font-size:clamp(32px,6vw,50px);min-height:clamp(76px,13vw,104px);border-radius:18px}
 #bubble.ask .qhint{text-align:center;font-size:18px}
+#bubble.ask .lead{display:block;font-size:.55em;letter-spacing:0}
 #bubble.ask .skip{margin-top:20px;font-size:16px;min-height:44px}
 #bubble .choices button.pick,#bubble .skip.pick{outline:6px solid #ffcc33;outline-offset:3px;transform:translateY(-3px) scale(1.06)}
 /* Overlay: title / help / game over */
@@ -177,6 +178,7 @@ canvas#cv{touch-action:none;background:rgba(0,0,0,.35);border:4px solid var(--ac
 /* Theme picker on the title card */
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
 .themes.modes{grid-template-columns:repeat(2,1fr);margin-top:12px}
+.themes.puzzles{grid-template-columns:repeat(5,1fr);gap:6px}.themes.puzzles button{padding:6px 0;min-height:48px;font-size:17px;letter-spacing:0}
 #mathBtn,#bigQBtn{font-size:15px;padding:6px 14px;min-height:48px;letter-spacing:0;margin:2px auto 0;display:block}
 .themes button{font-size:15px;padding:6px;min-height:52px;letter-spacing:0}
 .themes button[aria-pressed="true"]{outline:4px solid #fff;outline-offset:2px}
@@ -223,6 +225,16 @@ canvas#cv{touch-action:none;background:rgba(0,0,0,.35);border:4px solid var(--ac
   #amigoBox{left:8px;bottom:6px}
   #amigoBtn{width:70px;height:70px}
   #bubble{font-size:16px;margin-bottom:34px;max-width:calc(100vw - 100px)}
+}
+/* sideways phones: the question bubble ran off the top (even the little picture questions, 34px at 844x390) - compact it (18 Dec 2026) */
+@media (orientation:landscape) and (max-height:520px){
+  #bubble.ask{padding:8px 14px}
+  #bubble.ask>p:first-child{font-size:clamp(24px,8vh,34px)}
+  #bubble.ask .pics{font-size:20px;margin:2px 0;line-height:1.15}
+  #bubble.ask .choices{margin-top:6px}
+  #bubble.ask .choices button{font-size:28px;min-height:52px}
+  #bubble.ask .qhint{font-size:15px;min-height:1.1em;margin-top:2px}
+  #bubble.ask .skip{margin-top:6px;min-height:44px}
 }
 </style>
 </head>
@@ -311,8 +323,32 @@ const THEME_ORDER = ['sweet', 'spooky', 'ocean', 'volcano', 'forest', 'space'];
    left the board mixes itself, free (made for a three-year-old). Race: two minutes to score as
    much as you can; the clock waits while Amigo asks a question. Each keeps its own best score. */
 const MODES = { classic: { name: 'Classic', icon: '🍬' }, relax: { name: 'Relax', icon: '🌈' }, race: { name: 'Race', icon: '⏱️' },
-  target: { name: 'Target', icon: '🎯' } };   // Target: big kids, 18 Dec 2026
-const MODE_ORDER = ['classic', 'relax', 'race', 'target'];
+  target: { name: 'Target', icon: '🎯' }, puzzle: { name: 'Puzzles', icon: '🧩' } };   // Target and Puzzles: big kids, 18 Dec 2026
+const MODE_ORDER = ['classic', 'relax', 'race', 'target', 'puzzle'];
+/* PUZZLES (18 Dec 2026): t = the candy to make, m = moves allowed, s = the seed for the candies that fall in,
+   h = the first move's candy in the computer's solution (the hint), g = the board, row by row from the top.
+   Each was solved by computer and checked to need exactly m moves. Candies that fall in come from s, so
+   changing the merge, gravity or refill code changes the puzzles: re-check them if you do. */
+const PUZZLES = [
+  { t: 128, m: 2, s: 56, h: 8, g: [2,4,2,4,4,4,2,8,16,2,2,2,16,4,4,16,4,2,4,2,2,16,2,4,4,8,8,2,8,4] },
+  { t: 128, m: 2, s: 58, h: 8, g: [2,16,4,2,2,16,8,2,8,16,2,4,2,2,4,2,16,2,4,4,4,4,16,2,16,16,8,4,8,16] },
+  { t: 256, m: 2, s: 11, h: 32, g: [4,2,4,2,4,16,16,4,2,8,8,4,4,16,16,2,2,2,2,4,8,16,8,8,2,2,4,16,2,16] },
+  { t: 256, m: 2, s: 19, h: 32, g: [4,4,16,2,8,2,8,8,4,8,8,2,2,2,16,16,4,4,8,8,2,2,4,2,8,2,8,2,16,2] },
+  { t: 256, m: 3, s: 78, h: 32, g: [4,8,4,2,4,16,2,2,8,16,8,2,8,4,4,2,2,4,8,2,2,16,4,2,2,8,8,8,2,8] },
+  { t: 256, m: 3, s: 115, h: 32, g: [8,2,2,4,8,2,8,16,2,2,8,8,4,4,8,16,2,2,2,2,2,2,4,2,16,2,4,4,2,16] },
+  { t: 256, m: 3, s: 364, h: 32, g: [8,2,4,8,4,4,8,8,2,4,4,16,4,2,8,4,8,4,2,4,4,2,16,8,4,16,4,2,8,16] },
+  { t: 256, m: 3, s: 539, h: 64, g: [4,8,2,4,16,2,16,8,2,4,8,2,2,8,4,4,2,16,8,4,8,2,4,2,16,2,4,8,8,8] },
+  { t: 256, m: 3, s: 569, h: 32, g: [2,2,4,4,16,4,16,16,2,8,2,4,8,4,8,2,2,4,4,16,4,4,16,8,2,16,2,4,8,8] },
+  { t: 256, m: 3, s: 700, h: 32, g: [8,2,2,16,4,4,2,2,16,2,4,2,4,8,4,2,8,4,4,2,8,16,2,8,16,2,4,4,8,8] }
+];
+const PUZ_POOL = [2, 4, 8, 16];
+let puz = 0, puzSeed = 0, puzLeft = 0, puzHist = [], puzSolved = [], puzFails = 0, puzWon = false;
+function puzRand() {   // mulberry32: the same falling candies every time
+  puzSeed = (puzSeed + 0x6D2B79F5) >>> 0; let t = puzSeed;
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const anNum = n => (String(n)[0] === '8' ? 'an ' : 'a ') + n;
 const RACE_S = 120;
 let gameMode = 'classic', raceEnd = 0, raceCalls = {}, raceDone = false, clockShown = '';
 // Relax can be played with no maths at all (28 Oct 2026): no questions from Amigo and no sums
@@ -556,7 +592,7 @@ const QUIZ_EVERY = 5;          // a question every 5 moves, and at every level-u
 let coachTimer = null, coachAt = 0;   // coachAt: when the question popped up
 const rnd = n => Math.floor(Math.random() * n);
 function askCoach() {
-  if (state !== 'play' || coachOpen || helpOpen || !mathOn()) return;
+  if (state !== 'play' || coachOpen || helpOpen || !mathOn() || gameMode === 'puzzle') return;
   const big = level >= 3 ? 10 : 5, icon = T().q;
   let a, b, ans, kind, pics, q;
   if (bigQ) ({ a, b, ans, kind, q } = bigQuestion()), pics = '';
@@ -585,15 +621,15 @@ function askCoach() {
 const WORD = { 2: 'twos', 4: 'fours', 8: 'eights', 16: 'sixteens' };
 function bigQuestion() {
   const runs = []; for (let i = 0; i < lastVals.length;) { let j = i; while (j < lastVals.length && lastVals[j] === lastVals[i]) j++;
-    if (j - i >= 2 && lastVals[i] <= 16 && j - i <= 10) runs.push([lastVals[i], j - i]); i = j; }
+    if (j - i >= 2 && lastVals[i] <= 8 && j - i <= 6) runs.push([lastVals[i], j - i]); i = j; }   // 2s, 4s and 8s, up to 6 groups (48 at most)
   const pick = Math.random();
   if (runs.length && pick < 0.3) { const [v, k] = runs[rnd(runs.length)];
-    return { a: v, b: k, ans: v * k, kind: 'bigTimes', q: 'You made ' + k + ' ' + WORD[v] + '!<br>' + v + ' × ' + k + ' = ?' }; }
+    return { a: v, b: k, ans: v * k, kind: 'bigTimes', q: '<span class="lead">You made ' + k + ' ' + WORD[v] + '!</span>' + v + ' × ' + k + ' = ?' }; }
   if (pick < 0.55) { const s = 11 + rnd(10), a = 3 + rnd(s - 5);   // a + ? = s, sums 11 to 20
     return { a, b: s - a, ans: s - a, kind: 'bigMiss', q: a + ' + ? = ' + s }; }
   if (pick < 0.8) { const a = 4 + rnd(9), lo = Math.max(2, 11 - a), hi = Math.min(12, 20 - a), b = lo + rnd(hi - lo + 1);   // sums 11 to 20
     return { a, b, ans: a + b, kind: 'bigAdd', q: a + ' + ' + b + ' = ?' }; }
-  const v = 6 + rnd(7); return { a: v, b: v, ans: 2 * v, kind: 'bigDouble', q: 'Double ' + v + ':<br>' + v + ' + ' + v + ' = ?' };
+  const v = 6 + rnd(7); return { a: v, b: v, ans: 2 * v, kind: 'bigDouble', q: '<span class="lead">Double ' + v + ':</span>' + v + ' + ' + v + ' = ?' };
 }
 function closeCoach() { coachOpen = false; clearTimeout(coachTimer); $('wrap').classList.remove('quiz'); amigoAway(2800); }
 // Amigo slides up for a question, and back down a moment after (long enough to cheer the answer)
@@ -692,6 +728,7 @@ const roundUp2 = n => { let r = 2; while (r < n) r *= 2; return r; };
 const canStep = (from, to, len) => to === from || (len >= 2 && to === from * 2);
 // Higher levels spawn bigger candies, so the board gets trickier
 function randValue() {
+  if (gameMode === 'puzzle') return PUZ_POOL[Math.floor(puzRand() * PUZ_POOL.length)];
   const pool = [2,2,2,4,4,8];
   if (maxV >= 64 || level >= 3) pool.push(16);
   if (maxV >= 256 || level >= 5) pool.push(32);
@@ -719,7 +756,11 @@ function setMode(m) {
 function newGame() {
   score = 0; moves = 0; maxV = 2; shuffles = 3; level = 1; combo = 0; chain = []; particles = []; settling = false; checkOver = false;
   bestAtStart = best; cheeredBest = false; closeCoach();
-  do {
+  if (gameMode === 'puzzle') {   // a fixed board, and the same candies fall in every time
+    const P = PUZZLES[puz]; puzSeed = P.s; puzLeft = P.m; puzHist = []; puzWon = false;
+    grid = []; for (let r = 0; r < ROWS; r++) { grid.push([]); for (let c = 0; c < COLS; c++) grid[r].push(newTile(P.g[r * COLS + c], r - ROWS - 1)); }
+    maxV = Math.max(...P.g);
+  } else do {
     grid = [];
     for (let r = 0; r < ROWS; r++) { grid.push([]); for (let c = 0; c < COLS; c++) grid[r].push(newTile(randValue(), r - ROWS - 1)); }
   } while (!hasMove());
@@ -782,6 +823,7 @@ function sumText(vals) {
 function resolveChain() {
   const len = chain.length;
   if (len < 2) { chain = []; updatePreview(); return; }
+  if (gameMode === 'puzzle') { puzHist.push({ v: grid.map(row => row.map(t => t.v)), s: puzSeed, score, moves, maxV, left: puzLeft }); puzLeft--; }
   const vals = chain.map(q => grid[q.r][q.c].v); lastVals = vals;
   const sum = chainSum(), res = roundUp2(sum);       // total rounded UP to the next power of 2
   const last = chain[len - 1], oldMax = maxV, C = T().colors;
@@ -802,7 +844,7 @@ function resolveChain() {
   if (len >= 8) sfx.fanfare();   // (the theme shower replaces the old confetti for big chains)
   if (res > oldMax && res >= 32) starBurst(last.c, last.r);
   // Amigo reacts to the best thing that just happened (a level-up beats everything)
-  const leveled = checkLevel();
+  const leveled = gameMode === 'puzzle' ? false : checkLevel();   // no levels or questions in a puzzle
   if (hit && !leveled) cheer('right');
   else if (!leveled) {
     const quiet = performance.now() - lastCheer < 5000;   // small cheers wait their turn
@@ -837,7 +879,29 @@ function mix() {
   }
   if (gameMode === 'target' && goal && !chainSums().has(goal)) pickGoal('New target 🎯');
 }
+// Puzzles: solved, or out of moves (or pairs)?
+function puzCheck() {
+  const P = PUZZLES[puz], top = Math.max(...grid.flat().map(t => t.v));
+  if (top >= P.t) {
+    state = 'over'; puzWon = true; puzFails = 0;
+    if (!puzSolved.includes(puz)) { puzSolved.push(puz); store.set('puzSolved', puzSolved); }
+    sfx.fanfare(); throwConfetti(160); closeCoach(); cheer('right');
+    setTimeout(() => { if (!helpOpen) showOverlay('over'); }, 900);
+  } else if (puzLeft <= 0 || !hasMove()) {
+    state = 'over'; puzWon = false; puzFails++; sfx.over(); closeCoach(); cheer('again');
+    setTimeout(() => { if (!helpOpen) showOverlay('over'); }, 900);
+  }
+  updateStats();
+}
+function puzUndo() {
+  if (state !== 'play' || settling || helpOpen || !puzHist.length) return;
+  initAudio(); const h = puzHist.pop();
+  grid = h.v.map((row, r) => row.map(v => ({ v, y: r, s: 1.2 })));
+  puzSeed = h.s; score = h.score; moves = h.moves; maxV = h.maxV; puzLeft = h.left;
+  chain = []; sfx.back(); updateStats(); updatePreview();
+}
 function doShuffle() {
+  if (gameMode === 'puzzle') return puzUndo();   // Undo in place of Shuffle: a mix would spoil the puzzle
   if (state !== 'play' || settling || (shuffles <= 0 && gameMode !== 'relax') || helpOpen) return;
   initAudio(); if (gameMode !== 'relax') shuffles--; mix();   // free in Relax
   sfx.shuffle(); rumbleFx(1.5); checkOver = true; settling = true; updateStats();
@@ -982,6 +1046,10 @@ function updateStats() {
   const lo = level > 1 ? goalFor(level - 1) : 0, hi = goalFor(level);
   $('barFill').style.width = Math.max(0, Math.min(100, (score - lo) / (hi - lo) * 100)) + '%';
   $('lvlText').innerHTML = 'Level <b>' + level + '</b> · next at <b>' + hi + '</b>';
+  if (gameMode === 'puzzle') { const P = PUZZLES[puz];
+    $('btnShuffle').innerHTML = '↩️ Undo<small>' + (puzHist.length ? 'take back' : 'nothing yet') + '</small>'; $('btnShuffle').disabled = !puzHist.length;
+    $('lvlText').innerHTML = 'Puzzle <b>' + (puz + 1) + '</b> of ' + PUZZLES.length; $('barFill').style.width = (puzSolved.length / PUZZLES.length * 100) + '%';
+    $('clock').textContent = '🧩 Make ' + anNum(P.t) + ' · ' + puzLeft + (puzLeft === 1 ? ' move' : ' moves'); }
 }
 function updatePreview() {
   const p = $('preview');
@@ -999,13 +1067,13 @@ const HELP_HTML = '<ul><li>Press and <b>drag</b> through 2+ touching candies (di
   '<li>🐸 <b>Amigo</b> cheers you on and asks little <b>adding and taking-away</b> questions. Count the pictures, tap the answer, and get bonus points!</li>' +
   '<li>Stuck with no pairs? Amigo uses one of your shuffles for you.</li>' +
   '<li>🎨 <b>Theme</b> changes the world: Candy Shop, Spooky, Ocean, Volcano, Rainforest or Space. Every number keeps its colour in every world: 2 is yellow, 4 is blue, 8 is pink…</li>' +
-  '<li><b>Modes:</b> 🍬 Classic plays until no pairs are left. 🌈 Relax never ends: stuck boards mix themselves, and its 🙈 Math off switch turns off the sums and questions for just matching. ⏱️ Race gives you two minutes. 🎯 Target: make a chain that adds up to <b>exactly</b> the target number for a big bonus.</li>' +
+  '<li><b>Modes:</b> 🍬 Classic plays until no pairs are left. 🌈 Relax never ends: stuck boards mix themselves, and its 🙈 Math off switch turns off the sums and questions for just matching. ⏱️ Race gives you two minutes. 🎯 Target: make a chain that adds up to <b>exactly</b> the target number for a big bonus. 🧩 Puzzles: make the big candy in just a few moves; the same candies always fall in, and ↩️ Undo takes a move back.</li>' +
   '<li>🎮 Controller: the D-pad moves the yellow box. <b>A</b> picks a candy, the D-pad links its neighbours, <b>A</b> again adds them up, <b>B</b> lets go. In a question, <b>A</b> lights an answer and <b>A</b> again picks it.</li>' +
   '<li>Keys: arrows and <b>Space</b> work like the controller, <b>Esc</b> lets go. <b>S</b> shuffle, <b>A</b> Amigo voice, <b>T</b> theme, <b>M</b> mute, <b>V</b> rumble, <b>H</b> help, <b>R</b> restart.</li></ul>';
 const AMIGO_SVG = '<svg class="hero" viewBox="0 0 512 512" aria-hidden="true"><use href="#amigo"/></svg>';
 function showOverlay(mode) {
   const card = $('card');
-  const titles = { title: ["Amigo's", 'Candy Math'], over: raceDone ? ["Time's", 'Up!'] : T().over, help: ['How to', 'Play'] };
+  const titles = { title: ["Amigo's", 'Candy Math'], over: raceDone ? ["Time's", 'Up!'] : gameMode === 'puzzle' ? (puzWon ? ['Puzzle', 'Solved!'] : ['So', 'Close!']) : T().over, help: ['How to', 'Play'] };
   let h = (mode === 'title' ? AMIGO_SVG : '') + '<h2 class="big">' + titles[mode].map((w, wi) => '<span class="w">' +
     [...w].map((ch, i) => '<span class="l" style="animation-delay:' + ((wi * 8 + i) * 0.05) + 's">' + (ch === ' ' ? '&nbsp;' : ch) + '</span>').join('') + '</span>').join('') + '</h2>';
   if (mode === 'title') {
@@ -1015,13 +1083,21 @@ function showOverlay(mode) {
       '<div class="themes modes">' + MODE_ORDER.map(k => '<button class="alt" data-mode="' + k + '" aria-pressed="' + (k === gameMode) + '">' +
         MODES[k].icon + ' ' + MODES[k].name + '</button>').join('') + '</div>' +
       '<p class="credit">' + ({ classic: 'Classic: play until no pairs are left.', relax: 'Relax: no game over - the candies mix themselves when you\'re stuck.',
-        race: 'Race: two minutes - how high can you score?', target: 'Target: make a chain that adds up to exactly the 🎯 number!' })[gameMode] + '</p>' +
+        race: 'Race: two minutes - how high can you score?', target: 'Target: make a chain that adds up to exactly the 🎯 number!', puzzle: 'Puzzles: make the big candy before your moves run out. Pick one:' })[gameMode] + '</p>' +
+      (gameMode === 'puzzle' ? '<div class="themes puzzles">' + PUZZLES.map((P, i) => '<button class="alt" data-puz="' + i + '" aria-pressed="' + (i === puz) + '" aria-label="Puzzle ' + (i + 1) +
+        (puzSolved.includes(i) ? ', solved' : '') + '">' + (i + 1) + (puzSolved.includes(i) ? '⭐' : '') + '</button>').join('') + '</div>' : '') +
       (gameMode === 'relax' ? '<button id="mathBtn" class="alt" aria-pressed="' + !noMath + '">' +
         (noMath ? '🙈 Math off: just match' : '🧠 Math on: sums and questions') + '</button>' : '') +
-      (mathOn() ? '<button id="bigQBtn" class="alt" aria-pressed="' + bigQ + '">' +
+      (mathOn() && gameMode !== 'puzzle' ? '<button id="bigQBtn" class="alt" aria-pressed="' + bigQ + '">' +
         (bigQ ? '🧠 Big-kid questions: on' : '🧠 Big-kid questions: off') + '</button>' : '');
   } else if (mode === 'help') {
     h += HELP_HTML;
+  } else if (gameMode === 'puzzle') {
+    const P = PUZZLES[puz];
+    h += puzWon ? '<p>You made ' + anNum(P.t) + ' in ' + (P.m - puzLeft) + (P.m - puzLeft === 1 ? ' move' : ' moves') + '!</p>' +
+        (puzSolved.length === PUZZLES.length ? '<p style="font-size:20px">🏆 All ' + PUZZLES.length + ' puzzles solved!</p>' : '')
+      : '<p>The ' + P.t + ' is still hiding. Have another go!</p>' +
+        (puzFails >= 2 ? '<p style="font-size:20px">💡 Try making ' + anNum(P.h) + ' first.</p>' : '');
   } else {
     h += '<p>' + (raceDone ? 'You scored ' + score + ' in two minutes!' : T().overText) + '</p><p style="font-size:22px">Score: <b style="color:var(--goo)">' + score + '</b> · Level <b style="color:var(--goo)">' + level +
       '</b><br>Biggest: ' + maxV + (gameMode === 'target' ? '<br>🎯 Bullseyes: <b style="color:var(--goo)">' + bulls + '</b>' : '') + '</p>' +
@@ -1029,16 +1105,21 @@ function showOverlay(mode) {
   }
   h += '<div class="cardBtns">';
   if (mode === 'help') h += '<button id="ovBtn">👍 Got it!</button>';
-  else h += '<button id="ovBtn">' + (mode === 'title' ? T().icon + ' Play!' : '🍬 Play again') + '</button>' +
+  else h += '<button id="ovBtn">' + (mode === 'title' ? T().icon + ' Play!' : gameMode === 'puzzle' ? (puzWon ? (puz < PUZZLES.length - 1 ? '➡️ Next puzzle' : '🧩 Puzzles') : '🔁 Try again') : '🍬 Play again') + '</button>' +
             '<button id="helpBtn" class="alt">❓ How to play</button>';
   h += '</div>';
   if (mode === 'title') h += '<p class="credit">Game idea by a young game designer · made with the Amigo App Builder</p>';
   // 13 Dec 2026: a controller's highlight (pad.js) stays on the same button when the card is rebuilt (choosing a theme or mode)
-  const hl = card.querySelector('.amigo-pad-focus'), keep = hl && (hl.dataset.theme ? '[data-theme="' + hl.dataset.theme + '"]' : hl.dataset.mode ? '[data-mode="' + hl.dataset.mode + '"]' : hl.id ? '#' + hl.id : null);
+  const hl = card.querySelector('.amigo-pad-focus'), keep = hl && (hl.dataset.theme ? '[data-theme="' + hl.dataset.theme + '"]' : hl.dataset.mode ? '[data-mode="' + hl.dataset.mode + '"]' : hl.dataset.puz ? '[data-puz="' + hl.dataset.puz + '"]' : hl.id ? '#' + hl.id : null);
   card.innerHTML = h;
   const again = keep && card.querySelector(keep);
   if (again) { again.classList.add('amigo-pad-focus'); again.focus({ preventScroll: true }); }
-  $('ovBtn').onclick = mode === 'help' ? closeHelp : () => { if (state !== 'play') startGame(); };   // not again while the card fades out
+  $('ovBtn').onclick = mode === 'help' ? closeHelp : () => { if (state === 'play') return;
+    if (mode === 'over' && gameMode === 'puzzle' && puzWon) {   // on to the next puzzle (or back to the list after the last)
+      if (puz >= PUZZLES.length - 1) { showOverlay('title'); return; }
+      puz++; store.set('puz', puz); puzFails = 0; }
+    startGame(); };
+  card.querySelectorAll('.puzzles button').forEach(b => b.onclick = () => { puz = +b.dataset.puz; store.set('puz', puz); puzFails = 0; showOverlay('title'); });   // not again while the card fades out
   if ($('helpBtn')) $('helpBtn').onclick = openHelp;
   card.querySelectorAll('.themes button[data-theme]').forEach(b => b.onclick = () => { setTheme(b.dataset.theme); showOverlay('title'); });
   card.querySelectorAll('.modes button').forEach(b => b.onclick = () => { setMode(b.dataset.mode); showOverlay('title'); });
@@ -1066,6 +1147,7 @@ function startGame() {
   raceDone = false; raceCalls = {}; clockShown = '';
   raceEnd = performance.now() + RACE_S * 1000;
   $('clock').textContent = gameMode === 'race' ? '⏱ 2:00' : ''; showGoal();
+  if (gameMode === 'puzzle') updateStats();
   resize();
   setTimeout(() => { if (state === 'play') cheer('hello'); }, 900);
 }
@@ -1465,7 +1547,8 @@ function frame(ts) {
     if (settling && !moving) { // everything landed
       settling = false;
       if (checkOver && state === 'play') { checkOver = false;
-        if (!hasMove()) {
+        if (gameMode === 'puzzle') puzCheck();
+        else if (!hasMove()) {
           if (gameMode === 'relax' || shuffles > 0) {   // no pairs left: Amigo mixes them (free in Relax) instead of ending the game
             if (gameMode !== 'relax') shuffles--; mix(); sfx.shuffle(); rumbleFx(1.5); checkOver = true; settling = true; updateStats(); cheer('save');
           } else {
@@ -1514,6 +1597,8 @@ function frame(ts) {
 gameMode = MODES[store.get('mode', 'classic')] ? store.get('mode', 'classic') : 'classic';
 noMath = store.get('nomath', false) === true;
 bigQ = store.get('bigq', false) === true;
+puz = Math.min(PUZZLES.length - 1, Math.max(0, store.get('puz', 0) | 0));
+puzSolved = (() => { const s = store.get('puzSolved', []); return Array.isArray(s) ? s.filter(i => Number.isInteger(i) && i >= 0 && i < PUZZLES.length) : []; })();
 best = store.get(bestKey(), 0);
 voiceOn = store.get('voice', true); setVoice(voiceOn);
 resize(); setTheme(store.get('theme', 'sweet')); newGame(); showOverlay('title'); requestAnimationFrame(frame);
