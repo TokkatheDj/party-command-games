@@ -1,4 +1,4 @@
-<!-- CONCEPT: kids math puzzle - chain matching candies that add up and double, with Amigo the coqui cheering you on | Players: 1 | ~10 min -->
+<!-- CONCEPT: kids math puzzle - chain matching candies that add up and double, with Amigo the coqui cheering you on. Big kids (18 Dec 2026): a 🧠 Big-kid questions switch on the title card (any mode with maths on) turns Amigo's picture questions into missing numbers (8 + ? = 13), sums to 20, doubles and times tables taken from the chain just made (4 × 3). Big-kid hint: no pictures to count and nothing lit up - a missed choice greys out and Amigo says a gentle try-again line, the same as for little kids. | Players: 1 | ~10 min -->
 <!-- 14 Dec 2026: portrait tablets (iPad mini 744 wide) now get the stacked layout too - it used to switch only below 700px, so the board was squeezed beside the side panel. -->
 <!-- 15 Dec 2026: controller play - the D-pad moves a yellow box, A starts a chain, A again merges, B lets go; in a question A lights an answer and A again picks it. The question is much bigger: big sum, big answer buttons far apart, and a tap in the first half second after it pops up is ignored. -->
 <!doctype html>
@@ -177,7 +177,7 @@ canvas#cv{touch-action:none;background:rgba(0,0,0,.35);border:4px solid var(--ac
 /* Theme picker on the title card */
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
 .themes.modes{grid-template-columns:repeat(3,1fr);margin-top:12px}
-#mathBtn{font-size:15px;padding:6px 14px;min-height:48px;letter-spacing:0;margin:2px auto 0;display:block}
+#mathBtn,#bigQBtn{font-size:15px;padding:6px 14px;min-height:48px;letter-spacing:0;margin:2px auto 0;display:block}
 .themes button{font-size:15px;padding:6px;min-height:52px;letter-spacing:0}
 .themes button[aria-pressed="true"]{outline:4px solid #fff;outline-offset:2px}
 .themes button[aria-pressed="false"]{filter:brightness(.8)}
@@ -317,6 +317,7 @@ let gameMode = 'classic', raceEnd = 0, raceCalls = {}, raceDone = false, clockSh
 // Relax can be played with no maths at all (28 Oct 2026): no questions from Amigo and no sums
 // shown, just matching. Classic and Race always keep their questions.
 let noMath = false;
+let bigQ = false, lastVals = [];   // Big-kid questions switch; the last chain's candies (for times-table questions)
 const mathOn = () => !(gameMode === 'relax' && noMath);
 let theme = 'sweet';
 const T = () => THEMES[theme];
@@ -342,6 +343,11 @@ const LINES = {
   timeup: ["Time's up! Great job!", "Time's up! What a score!", "Time's up! You did amazing!"],
   quizAdd:["What's {a} plus {b}?"],
   quizSub:["What's {a} take away {b}?"],
+  // Big-kid questions (18 Dec 2026): fixed lines with no numbers, so four recordings cover them all; the bubble shows the sum
+  bigMiss:["What number is missing?"],
+  bigAdd: ["Can you add these up?"],
+  bigDouble:["Double it! What do you get?"],
+  bigTimes:["Count the groups! How many in all?"],
   right:  ["Yes! That's right! Great counting!", "Ko-KEE! You got it!", "Correct! You're so smart!", "Woo-hoo! Right answer!"],
   again:  ["Try again!", "Not quite. Let's count again!", "Ooh, so close! Try again!"],
   skip:   ["OK! Back to the game!", "Maybe next time!"]
@@ -550,8 +556,9 @@ const rnd = n => Math.floor(Math.random() * n);
 function askCoach() {
   if (state !== 'play' || coachOpen || helpOpen || !mathOn()) return;
   const big = level >= 3 ? 10 : 5, icon = T().q;
-  let a, b, ans, kind, pics;
-  if (Math.random() < 0.5) {   // adding: count them all
+  let a, b, ans, kind, pics, q;
+  if (bigQ) ({ a, b, ans, kind, q } = bigQuestion()), pics = '';
+  else if (Math.random() < 0.5) {   // adding: count them all
     kind = 'quizAdd'; a = 1 + rnd(big - 1); b = 1 + rnd(big - a); ans = a + b;
     pics = icon.repeat(a) + '<span class="op">+</span>' + icon.repeat(b);
   } else {                     // taking away: the faded ones are gone, count the rest
@@ -562,7 +569,8 @@ function askCoach() {
   for (const w of [ans + 1, ans - 1, ans + 2, ans - 2].sort(() => Math.random() - 0.5)) if (w >= 0 && opts.size < 3) opts.add(w);
   const list = [...opts].sort((x, y) => x - y);
   coachOpen = true; coachAt = performance.now(); $('wrap').classList.add('quiz'); amigoShow();
-  showBubble('<p>' + a + (kind === 'quizAdd' ? ' + ' : ' − ') + b + ' = ?</p><div class="pics" aria-hidden="true">' + pics + '</div><div class="choices">' +
+  if (!q) q = a + (kind === 'quizAdd' ? ' + ' : ' − ') + b + ' = ?';
+  showBubble('<p>' + q + '</p>' + (pics ? '<div class="pics" aria-hidden="true">' + pics + '</div>' : '') + '<div class="choices">' +
     list.map(o => '<button data-v="' + o + '" aria-label="' + o + '">' + o + '</button>').join('') +
     '</div><p class="qhint"></p><button class="skip">Skip</button>');
   $('bubble').querySelectorAll('.choices button').forEach(btn => btn.onclick = () => answerCoach(btn, +btn.dataset.v, ans));
@@ -570,6 +578,20 @@ function askCoach() {
   const fa = document.activeElement; if (fa && fa.blur && !$('bubble').contains(fa)) fa.blur();   // a controller's A can't press a panel button now
   hop(); sfx.chirp(); setTimeout(() => say(fill(LINES[kind][0], { a, b })), 250);
   clearTimeout(coachTimer); coachTimer = setTimeout(() => { if (coachOpen) { closeCoach(); $('bubble').classList.remove('show'); } }, 60000);
+}
+// Big-kid questions: no pictures, bigger numbers. Times tables come from the chain they just made.
+const WORD = { 2: 'twos', 4: 'fours', 8: 'eights', 16: 'sixteens' };
+function bigQuestion() {
+  const runs = []; for (let i = 0; i < lastVals.length;) { let j = i; while (j < lastVals.length && lastVals[j] === lastVals[i]) j++;
+    if (j - i >= 2 && lastVals[i] <= 16 && j - i <= 10) runs.push([lastVals[i], j - i]); i = j; }
+  const pick = Math.random();
+  if (runs.length && pick < 0.3) { const [v, k] = runs[rnd(runs.length)];
+    return { a: v, b: k, ans: v * k, kind: 'bigTimes', q: 'You made ' + k + ' ' + WORD[v] + '!<br>' + v + ' × ' + k + ' = ?' }; }
+  if (pick < 0.55) { const s = 11 + rnd(10), a = 3 + rnd(s - 5);   // a + ? = s, sums 11 to 20
+    return { a, b: s - a, ans: s - a, kind: 'bigMiss', q: a + ' + ? = ' + s }; }
+  if (pick < 0.8) { const a = 4 + rnd(9), lo = Math.max(2, 11 - a), hi = Math.min(12, 20 - a), b = lo + rnd(hi - lo + 1);   // sums 11 to 20
+    return { a, b, ans: a + b, kind: 'bigAdd', q: a + ' + ' + b + ' = ?' }; }
+  const v = 6 + rnd(7); return { a: v, b: v, ans: 2 * v, kind: 'bigDouble', q: 'Double ' + v + ':<br>' + v + ' + ' + v + ' = ?' };
 }
 function closeCoach() { coachOpen = false; clearTimeout(coachTimer); $('wrap').classList.remove('quiz'); amigoAway(2800); }
 // Amigo slides up for a question, and back down a moment after (long enough to cheer the answer)
@@ -728,7 +750,7 @@ function sumText(vals) {
 function resolveChain() {
   const len = chain.length;
   if (len < 2) { chain = []; updatePreview(); return; }
-  const vals = chain.map(q => grid[q.r][q.c].v);
+  const vals = chain.map(q => grid[q.r][q.c].v); lastVals = vals;
   const sum = chainSum(), res = roundUp2(sum);       // total rounded UP to the next power of 2
   const last = chain[len - 1], oldMax = maxV, C = T().colors;
   chain.forEach(p => { if (p !== last) { burst(p.c, p.r, C[lvl(grid[p.r][p.c].v) % C.length], len >= 8 ? 16 : 8); grid[p.r][p.c] = null; } });
@@ -956,7 +978,9 @@ function showOverlay(mode) {
       '<p class="credit">' + ({ classic: 'Classic: play until no pairs are left.', relax: 'Relax: no game over - the candies mix themselves when you\'re stuck.',
         race: 'Race: two minutes - how high can you score?' })[gameMode] + '</p>' +
       (gameMode === 'relax' ? '<button id="mathBtn" class="alt" aria-pressed="' + !noMath + '">' +
-        (noMath ? '🙈 Math off: just match' : '🧠 Math on: sums and questions') + '</button>' : '');
+        (noMath ? '🙈 Math off: just match' : '🧠 Math on: sums and questions') + '</button>' : '') +
+      (mathOn() ? '<button id="bigQBtn" class="alt" aria-pressed="' + bigQ + '">' +
+        (bigQ ? '🧠 Big-kid questions: on' : '🧠 Big-kid questions: off') + '</button>' : '');
   } else if (mode === 'help') {
     h += HELP_HTML;
   } else {
@@ -980,6 +1004,7 @@ function showOverlay(mode) {
   card.querySelectorAll('.themes button[data-theme]').forEach(b => b.onclick = () => { setTheme(b.dataset.theme); showOverlay('title'); });
   card.querySelectorAll('.modes button').forEach(b => b.onclick = () => { setMode(b.dataset.mode); showOverlay('title'); });
   if ($('mathBtn')) $('mathBtn').onclick = () => { noMath = !noMath; store.set('nomath', noMath); showOverlay('title'); };
+  if ($('bigQBtn')) $('bigQBtn').onclick = () => { bigQ = !bigQ; store.set('bigq', bigQ); showOverlay('title'); };
   $('overlay').classList.remove('hide');
 }
 function openHelp() {
@@ -1449,6 +1474,7 @@ function frame(ts) {
 /* ================= BOOT ================= */
 gameMode = MODES[store.get('mode', 'classic')] ? store.get('mode', 'classic') : 'classic';
 noMath = store.get('nomath', false) === true;
+bigQ = store.get('bigq', false) === true;
 best = store.get(bestKey(), 0);
 voiceOn = store.get('voice', true); setVoice(voiceOn);
 resize(); setTheme(store.get('theme', 'sweet')); newGame(); showOverlay('title'); requestAnimationFrame(frame);

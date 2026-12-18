@@ -202,7 +202,7 @@ const SECTIONS = {
   const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SECTIONS);
   const unknown = want.filter(w => !SECTIONS[w]);
   if (unknown.length) { console.log("unknown section(s): " + unknown.join(", ") + " - try: " + Object.keys(SECTIONS).join(" ")); process.exit(2); }
-  const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });   // muted: tests must never play through the speakers (18 Dec 2026)
   for (const w of want) { console.log("\n" + w); await SECTIONS[w](b); }
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
