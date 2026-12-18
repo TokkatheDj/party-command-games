@@ -1,4 +1,4 @@
-<!-- CONCEPT: ARCADE / ACTION (beam tracking) - Lumi's Lighthouse: little boats are lost in the dark sea, and kids drag the lighthouse beam onto each one and keep it there until its lantern lights up, then the captain toots and sails home to the pier; six nights add rocks, drifting fog, shy boats that scoot out of the light, a friendly whale and a stormy night lit by lightning, plus a Free Sail sea and a saved Harbour Book of every captain met. No timer, no losing - a lost boat that bumps a rock just goes "bonk" and keeps bobbing. Ages 4-11. -->
+<!-- CONCEPT: ARCADE / ACTION (beam tracking) - Lumi's Lighthouse: little boats are lost in the dark sea, and kids drag the lighthouse beam onto each one and keep it there until its lantern lights up, then the captain toots and sails home to the pier; six nights add rocks, drifting fog, shy boats that scoot out of the light, a friendly whale and a stormy night lit by lightning, plus a Free Sail sea and a saved Harbour Book of every captain met. No timer, no losing - a lost boat that bumps a rock just goes "bonk" and keeps bobbing. Ages 4-11. Big kids (18 Dec 2026): Captain's Call, a seventh night where the harbour radio calls one boat at a time by captain AND boat colour ("Captain 🐸 · 🟦 blue boat"); every boat shares its colour or its captain with another, so the child sweeps the light, checks both clues on each boat and holds the beam only on the right one - other boats will not fill. Big-kid hint: no glowing boat; holding the light on a wrong boat just says who it is ("That's 🐰🟨. Find 🐸 · 🟦 blue") and the idle nudge repeats the call. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -52,6 +52,21 @@ h1{margin:0;font-size:clamp(17px,4.8vw,28px);line-height:1.05;
 .nt.locked{opacity:.4;cursor:default}
 .book{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;font-size:clamp(24px,7vw,32px);margin:6px 0}
 .book span{background:#0f1a48;border-radius:10px;padding:4px 0}
+/* Free Sail and Big kids share a row, so the title card is no taller than before (18 Dec 2026) */
+#ovTitle .card{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;align-content:start}
+#ovTitle .card>*{grid-column:1/-1}
+#ovTitle .card p{margin:0 0 2px}   /* grid does not collapse margins; keep the card its old height */
+#ovTitle #freeBtn,#ovTitle #bigBtn{grid-column:auto;white-space:nowrap;font-size:clamp(17px,4.8vw,24px);padding:0 4px}
+/* sideways phone: all buttons side by side so all four fit */
+@media (orientation:landscape) and (max-height:520px){
+  #ovTitle .card{width:min(96%,620px);padding:10px 14px}
+  #ovTitle .card>.btn{grid-column:auto}
+  #ovTitle .big{font-size:34px}
+  #ovTitle h2{margin:0 0 2px;font-size:26px}
+  #ovTitle .card p{margin:0 0 2px;font-size:15px}
+  #ovTitle .btn{min-height:50px;margin:8px 0 0;font-size:20px}
+}
+@media (orientation:landscape) and (max-height:340px){ #ovTitle .card p,#ovTitle .big{display:none} }
 </style>
 </head>
 <body>
@@ -72,6 +87,7 @@ h1{margin:0;font-size:clamp(17px,4.8vw,28px);line-height:1.05;
         <p>Little boats are lost in the dark!<br>Shine the light on a boat until its lantern glows, and it sails home.</p>
         <button class="btn" id="playBtn">▶ Play</button>
         <button class="btn alt" id="freeBtn">🌊 Free Sail</button>
+        <button class="btn alt" id="bigBtn">🧠 Big kids</button>
         <button class="btn small" id="bookBtn2">📖 Harbour Book</button>
       </div>
     </div>
@@ -115,8 +131,31 @@ const NIGHTS=[
   {name:'Foggy Night',icon:'🌫️',boats:5,speed:24,rocks:2,fog:3,shy:0,tip:'Fog is rolling in. Boats in the fog need the light a little longer.'},
   {name:'Shy Boats',icon:'🙈',boats:5,speed:22,rocks:2,fog:0,shy:3,tip:'Some boats are shy and scoot out of the light. Follow them!'},
   {name:'Whale Night',icon:'🐋',boats:6,speed:32,rocks:2,fog:1,shy:1,whale:true,tip:'The boats are zippy tonight, and a friendly whale says hi. Tap the whale!'},
-  {name:'Stormy Night',icon:'⛈️',boats:6,speed:28,rocks:3,fog:2,shy:2,storm:true,tip:'A storm! Lightning lights up the whole sea for a moment. Look quick!'}
+  {name:'Stormy Night',icon:'⛈️',boats:6,speed:28,rocks:3,fog:2,shy:2,storm:true,tip:'A storm! Lightning lights up the whole sea for a moment. Look quick!'},
+  {name:"Big kids: Captain's Call",icon:'🧠',boats:5,speed:18,rocks:2,fog:0,shy:0,big:true,tip:'The harbour radio calls one boat at a time: its captain AND its colour. Sweep the light to see each boat, then hold it on the right one!'}
 ];
+const LITTLE=6; // the six little nights; Captain's Call is extra
+// Big kids: boat colours with names, and captains that look nothing alike
+const BIGCOL=[['#ff5a5f','🟥','red'],['#4cc3ff','🟦','blue'],['#ffe14d','🟨','yellow'],['#b57bff','🟪','purple']];
+const BIGCAP=['🐸','🐰','🐷','🐧','🦊','🐙','🐢','🦆'];
+let callBoat=null;
+function shuf(a){return a.slice().sort(()=>Math.random()-.5)}
+function boatName(b){return b.cap+' · '+b.sq+' '+b.cname}
+function callText(){return callBoat?'📻 Captain '+boatName(callBoat)+' boat':''}
+function setupBig(){ // 5 boats = 5 different cells of a 3x3 grid, so every call has one answer and shares a clue with a decoy
+  const cols=shuf(BIGCOL).slice(0,3),caps=shuf(BIGCAP).slice(0,3);
+  let cells;
+  do{cells=shuf([0,1,2,3,4,5,6,7,8]).slice(0,boats.length)}   // re-pick until every boat shares a colour or a captain with another
+  while(!cells.every(c=>cells.some(d=>d!==c&&(d%3===c%3||Math.floor(d/3)===Math.floor(c/3)))));
+  boats.forEach((b,i)=>{const c=cols[cells[i]%3];b.col=c[0];b.sq=c[1];b.cname=c[2];b.cap=caps[Math.floor(cells[i]/3)];});
+  callNext();
+}
+function callNext(){
+  const lost=boats.filter(b=>b.state==='lost');
+  callBoat=lost.length?lost[Math.floor(Math.random()*lost.length)]:null;
+  for(const b of boats){b.peek=0;b.told=false}
+  if(callBoat)setMsg(callText());
+}
 const FREE={name:'Free Sail',icon:'🌊',boats:6,speed:24,rocks:2,fog:1,shy:1,whale:true,endless:true,tip:'Boats keep coming all night. Bring home as many as you like!'};
 const CAPTAINS=['🐻','🐰','🐸','🐱','🐶','🐼','🦊','🐧','🐷','🐵','🐨','🦁','🐯','🐮','🐭','🐹','🦒','🐢','🦆','🐙','🦦','🐳','🦭','🐊'];
 const COLORS=['#ff5a5f','#ffb02e','#4fe08a','#4cc3ff','#b57bff','#ff7ad9','#ffe14d','#5ef0d0'];
@@ -193,8 +232,9 @@ function startNight(cfg,idx){
   for(let i=0;i<cfg.fog;i++){const nr=rnd(3,4.2);fogs.push({x:rnd(0,W),y:rnd(A.y0+BR*2,A.y1-BR*2),nr,r:nr*BR,v:rnd(8,16)*(Math.random()<.5?-1:1)})}
   const n=cfg.endless?3:cfg.boats;
   for(let i=0;i<n;i++)boats.push(makeBoat(i<cfg.shy));
-  lastFind=now;playing=true;updateCount();
+  lastFind=now;playing=true;updateCount();callBoat=null;
   setMsg(cfg.endless?'Free Sail! Bring the boats home.':'Drag the light onto a boat!');
+  if(cfg.big)setupBig();
 }
 function updateCount(){
   if(!night)return;
@@ -261,7 +301,9 @@ function update(dt){
         const side=(((bm.a-aim+Math.PI*3)%(Math.PI*2))-Math.PI)>=0?1:-1;
         const pa=aim+side*Math.PI/2;b.x+=Math.cos(pa)*sp*1.3*dt;b.y+=Math.sin(pa)*sp*1.3*dt;v*=.4;
       }
-      if(lit){v*=.35;const rate=inFog(b)?1/2:1/0.95;b.fill=Math.min(1,b.fill+dt*rate);
+      if(lit&&night.big&&b!==callBoat){ // Big kids: a wrong boat only says who it is
+        b.peek+=dt;if(b.peek>.7&&!b.told){b.told=true;setMsg("That's "+b.cap+b.sq+'. Find '+callBoat.cap+' · '+callBoat.sq+' '+callBoat.cname)}
+      }else if(lit){v*=.35;const rate=inFog(b)?1/2:1/0.95;b.fill=Math.min(1,b.fill+dt*rate);
         b.tick-=dt;if(b.tick<=0){b.tick=.16;sTick(400+b.fill*600)}}
       else b.fill=Math.max(0,b.fill-dt*.45);
       b.x+=Math.cos(b.h)*v*dt;b.y+=Math.sin(b.h)*v*dt;
@@ -287,7 +329,8 @@ function update(dt){
   hintBoat=null;
   if(playing&&lost>0&&now-lastFind>9){
     let best=null,bd=1e9;for(const b of boats)if(b.state==='lost'){const m=inBeam(b);if(m.df<bd){bd=m.df;best=b}}
-    hintBoat=best;if(Math.floor(now*2)%14===0)setMsg('Look for the twinkly lantern! ✨');
+    if(night.big){if(Math.floor(now*2)%14===0)setMsg('🔦 '+callText())}
+    else{hintBoat=best;if(Math.floor(now*2)%14===0)setMsg('Look for the twinkly lantern! ✨');}
   }
   // storm
   if(night.storm){
@@ -322,11 +365,13 @@ function findBoat(b){
   const p=slotPos(b.slot,n);b.tx=p.x;b.ty=p.y;
   sFound();burst(b.x,b.y,['✨','⭐','💛'],10);
   setMsg('You found Captain '+b.cap+'! Sailing home...');
+  if(night.big)setTimeout(()=>{if(night&&night.big&&playing)callNext()},1400);
   if(!prog.caps.includes(b.cap)){prog.caps.push(b.cap);saveProg()}
 }
 function dockBoat(b){
   homeCount++;updateCount();sToot();burst(b.x,b.y-BR,['🎈','✨'],6);
   const left=night.endless?0:night.boats-homeCount;
+  if(night.big&&left>0)return;   // Big kids: the radio's next call stays up
   setMsg(night.endless?'Toot toot! '+homeCount+' boats home!':left>0?'Toot toot! '+left+' more to find!':'Every boat is home! 🎉');
 }
 function finishNight(){
@@ -335,7 +380,7 @@ function finishNight(){
   setTimeout(()=>{
     $('dnName').textContent=NIGHTS[nightIdx].name+' done!';
     $('dnCaps').textContent=boats.filter(b=>b.state==='docked').map(b=>b.cap).join(' ');
-    $('nextBtn').style.display=nightIdx<NIGHTS.length-1?'block':'none';
+    $('nextBtn').style.display=nightIdx<LITTLE-1?'block':'none';
     show('ovDone');
   },1600);
 }
@@ -463,11 +508,11 @@ function openIntro(idx){
   $('goBtn').onclick=()=>{ac();hideAll();startNight(cfg,idx)};
   playing=false;show('ovIntro');
 }
-function nextUnplayed(){for(let i=0;i<NIGHTS.length;i++)if(!prog.done.includes(i))return i;return 0}
+function nextUnplayed(){for(let i=0;i<LITTLE;i++)if(!prog.done.includes(i))return i;return 0}
 function openBook(){
   playing=false;
   const nb=$('bkNights');nb.innerHTML='';
-  NIGHTS.forEach((n,i)=>{const done=prog.done.includes(i),open=done||i===0||prog.done.includes(i-1);
+  NIGHTS.forEach((n,i)=>{const done=prog.done.includes(i),open=done||i===0||prog.done.includes(i-1)||!!n.big;
     const b=document.createElement('button');b.className='nt'+(done?' done':'')+(open?'':' locked');
     b.innerHTML='<b>'+(open?n.icon:'🔒')+'</b><span>'+(i+1)+'. '+n.name+'</span><span>'+(done?'⭐':'')+'</span>';
     if(open)b.onclick=()=>openIntro(i);nb.appendChild(b)});
@@ -477,14 +522,15 @@ function openBook(){
 }
 $('playBtn').onclick=()=>{ac();openIntro(nextUnplayed())};
 $('freeBtn').onclick=()=>{ac();openIntro(-1)};
+$('bigBtn').onclick=()=>{ac();openIntro(LITTLE)};
 $('bookBtn').onclick=openBook;$('bookBtn2').onclick=openBook;$('bookBtn3').onclick=openBook;
 $('bkFree').onclick=()=>openIntro(-1);
 $('bkClose').onclick=()=>{if(night&&homeCount<(night.endless?1e9:night.boats)&&sunrise===0){hideAll();playing=true}else show('ovTitle')};
 $('bkReset').onclick=()=>{if(confirm('Start the Harbour Book over?')){prog={done:[],caps:[]};saveProg();openBook()}};
 $('againBtn').onclick=()=>{ac();openIntro(night?nightIdx:nextUnplayed())};
-$('nextBtn').onclick=()=>openIntro(Math.min(NIGHTS.length-1,nightIdx+1));
+$('nextBtn').onclick=()=>openIntro(Math.min(LITTLE-1,nightIdx+1));
 $('replayBtn').onclick=()=>openIntro(nightIdx);
-window.LUMI={get boats(){return boats},get night(){return night},get home(){return homeCount},get aim(){return aim},lamp,get playing(){return playing},prog:()=>prog};
+window.LUMI={get call(){return callBoat},get boats(){return boats},get night(){return night},get home(){return homeCount},get aim(){return aim},lamp,get playing(){return playing},prog:()=>prog};
 </script>
 </body>
 </html>
