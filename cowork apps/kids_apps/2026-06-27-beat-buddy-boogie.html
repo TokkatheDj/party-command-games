@@ -1,4 +1,4 @@
-<!-- CONCEPT: Beat Buddy Boogie - a tap-to-the-beat rhythm game where kids tap a big glowing pad in time with a bouncing star to keep a dancing animal grooving, earning stars and combos. -->
+<!-- CONCEPT: Beat Buddy Boogie - a tap-to-the-beat rhythm game where kids tap a big glowing pad in time with a bouncing star to keep a dancing animal grooving, earning stars and combos. Big kids (18 Dec 2026): Echo Beat - call and response. In each 8-beat round Buddy plays a 4-beat rhythm with rests while four dots show it, then the dots go grey and the child taps the same rhythm back from memory (6 rounds, a new rhythm each). Big-kid hint: a tap on a rest says "That was a rest 🤫" and a tap while Buddy plays says "Listen first 👂" - never the pattern; stars come from echo beats right (taps on the notes, quiet on the rests). Off-beat taps now make a soft tock, not a buzz. -->
 <!-- 15 Dec 2026 (controller check): Play Again can be reached with a controller: tap keys only count during a song (with a short pause after the end, so mashed taps don't restart it). -->
 <!DOCTYPE html>
 <html lang="en">
@@ -37,6 +37,15 @@
   #buddy { font-size:clamp(80px,26vw,150px); line-height:1; filter:drop-shadow(0 8px 12px #0004);
     transition:transform .08s; }
   #buddyName { font-size:18px; margin-top:2px; opacity:.95; height:22px; }
+  /* Big kids: Echo Beat dots */
+  #pattern { display:flex; gap:12px; justify-content:center; margin:4px auto 2px; width:max-content; padding:5px 12px;
+    border-radius:22px; background:#2a0848e6; position:relative; z-index:5; }
+  body.echo #buddyName { position:relative; z-index:5; text-shadow:0 2px 4px #000a; }
+  #pattern[hidden] { display:none; }
+  #pattern i { width:26px; height:26px; border-radius:50%; border:3px solid #ffffffaa; background:transparent; transition:background .1s; }
+  #pattern i.on { background:#ffd84d; border-color:#fff; }
+  #pattern i.rest { background:transparent; border-style:dashed; border-color:#ffffff66; }
+  #pattern i.hide { background:#ffffff22; border-color:#ffffff55; border-style:solid; }
 
   /* Beat track */
   #track { position:relative; width:min(90%,440px); height:120px; margin-top:6px; }
@@ -89,6 +98,15 @@
     animation:fall linear forwards; }
   @keyframes fall { to{ transform:translateY(110vh) rotate(720deg); opacity:.9; } }
   @keyframes bop { 0%{transform:scale(1) rotate(0);} 100%{transform:scale(1.18) rotate(var(--r));} }
+  /* sideways phone: Let's Boogie used to sit 36px below the screen at 844x390; buttons side by side now */
+  @media (orientation:landscape) and (max-height:520px){
+    .overlay { flex-direction:row; flex-wrap:wrap; align-content:center; gap:6px 14px; padding:8px 16px; }
+    .overlay > h2, .overlay > p, .overlay > .songs, .overlay > .stars { flex-basis:100%; margin:0; text-align:center; }
+    .overlay h2 { font-size:28px; }
+    .overlay p { font-size:14px; max-width:none; line-height:1.3; }
+    .songs { margin-top:0; }
+    .btn { padding:10px 24px; font-size:20px; margin-top:2px; }
+  }
 </style>
 </head>
 <body>
@@ -105,6 +123,7 @@
   <div id="stage">
     <div id="buddy">🐱</div>
     <div id="buddyName">Get ready…</div>
+    <div id="pattern" hidden><i></i><i></i><i></i><i></i></div>
     <div id="track">
       <div id="ringTarget"><div class="dot"></div></div>
       <div id="pulse"></div>
@@ -120,6 +139,7 @@
     <p>Pick your buddy &amp; tune:</p>
     <div class="songs" id="songPick"></div>
     <button class="btn" id="startBtn">▶ Let's Boogie!</button>
+    <button class="btn alt" id="bigBtn">🧠 Big kids: Echo Beat</button>
   </div>
 
   <!-- END overlay -->
@@ -155,7 +175,7 @@
     g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.18);
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.2); }
   function sparkle(){ tone(880,0.12,"triangle",0.3); tone(1320,0.16,"sine",0.22, audio()?audio().currentTime+0.05:0); }
-  function buzz(){ tone(180,0.18,"sawtooth",0.18); }
+  function buzz(){ tone(330,0.08,"sine",0.12); }   // a soft tock, not a buzzer (18 Dec 2026)
   function cheer(){ var n=[523,659,784,1046,1318]; n.forEach(function(f,i){ var ac=audio(); tone(f,0.25,"triangle",0.28, ac?ac.currentTime+i*0.12:0); }); }
 
   // ---------- Songs / buddies ----------
@@ -185,6 +205,16 @@
 
   // ---------- Game state ----------
   var TOTAL_BEATS = 28;
+  // Big kids: Echo Beat - 6 rounds of 8 beats: Buddy plays 4, you echo 4
+  var big = false, ROUNDS = 6, patterns = [], tapped = {}, echoRight = 0, restTaps = 0;
+  var patEl = $("pattern"), dots = patEl.querySelectorAll("i"), padLab = pad.querySelector(".lab");
+  function totalBeats(){ return big ? ROUNDS*8 : TOTAL_BEATS; }
+  function posOf(b){ return (b-1)%8; }                  // 0-3 Buddy plays, 4-7 you echo
+  function patOf(b){ return patterns[Math.floor((b-1)/8)] || [true,false,true,false]; }
+  function newPattern(){
+    var p; do{ p=[0,1,2,3].map(function(){ return Math.random()<.55; }); var n=p.filter(Boolean).length; }while(n<2||n>3);
+    return p;
+  }
   var state = null;
   var raf = null;
 
@@ -195,7 +225,11 @@
       started:0, running:false };
     buddyEl.textContent = s.emoji;
     nameEl.textContent = s.name+" is ready!";
-    scoreEl.textContent="0"; comboEl.textContent="0"; beatsEl.textContent="0/"+TOTAL_BEATS;
+    scoreEl.textContent="0"; comboEl.textContent="0"; beatsEl.textContent="0/"+totalBeats();
+    patterns=[]; tapped={}; echoRight=0; restTaps=0;
+    if(big){ for(var k=0;k<ROUNDS;k++) patterns.push(newPattern()); }
+    patEl.hidden=!big; padLab.textContent="TAP!"; document.body.classList.toggle("echo",big);
+    Array.prototype.forEach.call(dots,function(d){ d.className="hide"; });
     fb.textContent="";
   }
 
@@ -240,6 +274,7 @@
   }
 
   function onBeat(){
+    if(big){ bigBeat(); return; }
     // if previous beat wasn't tapped, it's a miss (break combo gently, no shaming)
     if(state.beat>0 && !state.judged){
       state.combo = 0; comboEl.textContent="0";
@@ -256,6 +291,45 @@
     if(state.beat > TOTAL_BEATS){ finish(); }
   }
 
+  function bigBeat(){   // Big kids: one beat of Echo Beat
+    var pb=state.beat;
+    if(pb>0 && posOf(pb)>=4){                           // judge the echo beat that just went by
+      var want=patOf(pb)[posOf(pb)-4];
+      if(want && !tapped[pb]){ state.combo=0; comboEl.textContent="0"; flash("Keep going! 🎵","#9be7ff"); }
+      else if(!want && !tapped[pb]){ echoRight++; }
+    }
+    state.beat++; var b=state.beat;
+    beatsEl.textContent=Math.min(b,totalBeats())+"/"+totalBeats();
+    if(b>totalBeats()){ finish(); return; }
+    var pos=posOf(b), pat=patOf(b), s=state.song;
+    if(pos===0){ Array.prototype.forEach.call(dots,function(d){ d.className="hide"; }); nameEl.textContent="👂 Listen to "+s.name+"…"; padLab.textContent="👂"; }
+    if(pos===4){ Array.prototype.forEach.call(dots,function(d){ d.className="hide"; }); nameEl.textContent="🔁 Your turn! Echo it"; padLab.textContent="TAP!"; }
+    if(pos<4){
+      dots[pos].className=pat[pos]?"on":"rest";
+      if(pat[pos]){ kick(); tone(s.notes[pos%s.notes.length],0.2,"triangle",0.24); bopBuddy(); }
+      else tone(1500,0.03,"sine",0.05);                // a quiet tick keeps the beat on a rest
+    } else tone(1500,0.03,"sine",0.05);
+  }
+  function bigTap(){   // Big kids: snap the tap to the nearest beat
+    var now=performance.now(), dl=Math.abs(now-state.lastBeat), dn=Math.abs(state.nextBeat-now);
+    var nb=dn<dl?state.beat+1:state.beat, off=Math.min(dl,dn);
+    if(nb<1 || nb>totalBeats()){ return; }
+    var pos=posOf(nb);
+    if(pos<4){ flash("Listen first 👂","#ffd0e8"); return; }
+    if(tapped[nb]){ buzz(); flash("Wait for it…","#ffd0e8"); return; }
+    tapped[nb]=true;
+    var want=patOf(nb)[pos-4];
+    dots[pos-4].className=want?"on":"rest";
+    if(!want){ restTaps++; state.combo=0; comboEl.textContent="0"; buzz(); flash("That was a rest 🤫","#ffd0e8"); return; }
+    echoRight++; state.hits++;
+    tone(state.song.notes[(pos-4)%state.song.notes.length],0.18,"triangle",0.24); bopBuddy();
+    var pts = off<130?100:off<260?60:30;
+    if(off<130){ state.perfect++; flash("PERFECT! ✨","#fff300"); confettiBurst(4); } else flash(off<260?"Great! 🎉":"Good! 👍", off<260?"#9bffb0":"#9be7ff");
+    state.combo++; if(state.combo>state.bestCombo) state.bestCombo=state.combo;
+    var total=pts+Math.floor(state.combo/4)*10; state.score+=total;
+    scoreEl.textContent=state.score; comboEl.textContent=state.combo; popScore("+"+total);
+  }
+
   function bopBuddy(){
     var r = (Math.random()*30-15).toFixed(0)+"deg";
     buddyEl.style.setProperty("--r", r);
@@ -268,6 +342,7 @@
   function tap(){
     if(!state || !state.running) return;
     pad.classList.add("hit"); setTimeout(function(){pad.classList.remove("hit");},90);
+    if(big){ bigTap(); return; }
     if(state.judged){
       // tapped between beats / double tap — gentle nudge, small off-beat sound
       buzz();
@@ -322,7 +397,7 @@
     state.running=false; cancelAnimationFrame(raf); endAt=Date.now();
     pulse.style.opacity="0";
     // star rating from accuracy
-    var acc = state.hits/TOTAL_BEATS;
+    var acc = big ? echoRight/(ROUNDS*4) : state.hits/TOTAL_BEATS;
     var stars = acc>=0.85?3 : acc>=0.55?2 : acc>0?1 : 0;
     var starStr = ["💫","⭐","⭐⭐","⭐⭐⭐"][stars];
     $("endStars").textContent = starStr;
@@ -331,6 +406,8 @@
     $("endMsg").innerHTML = "Score: <b>"+state.score+"</b> &nbsp;•&nbsp; Best combo: <b>"+state.bestCombo+
       "</b> &nbsp;•&nbsp; Perfect taps: <b>"+state.perfect+"</b><br>"+
       (stars>=3?"You and "+state.song.name+" are unstoppable!":"Tap right when the rings line up to get more ⭐!");
+    if(big) $("endMsg").innerHTML = "Echo beats right: <b>"+echoRight+" of "+(ROUNDS*4)+"</b> &nbsp;•&nbsp; Taps on a rest: <b>"+restTaps+"</b><br>"+
+      (stars>=3?"What a memory! You echoed "+state.song.name+" perfectly.":"Listen for the rests, then tap only on the notes.");
     cheer(); confettiBurst(30);
     endOverlay.classList.remove("hidden");
   }
@@ -347,12 +424,14 @@
     }
   });
 
-  $("startBtn").onclick=function(){ sparkle(); start(); };
+  $("startBtn").onclick=function(){ sparkle(); big=false; start(); };
+  $("bigBtn").onclick=function(){ sparkle(); big=true; start(); };
   $("againBtn").onclick=function(){ sparkle(); start(); };
   $("menuBtn").onclick=function(){ endOverlay.classList.add("hidden"); startOverlay.classList.remove("hidden"); };
 
   // init view
   reset();
+  window.BEATBUDDY={ get state(){ return state; }, get patterns(){ return patterns; }, get echoRight(){ return echoRight; }, get restTaps(){ return restTaps; } };   // read-only, for the tests
 })();
 </script>
 </body>
