@@ -105,7 +105,9 @@ const SECTIONS = {
     const p = await open(b, PHONE);
     const cols = await p.evaluate(() => THEME_ORDER.map(t => THEMES[t].colors.slice(0, 8).join()));
     ok(new Set(cols).size === 1, "every theme gives each number the same colour");
-    ok(await p.locator(".modes button").count() === 3, "three mode buttons on the title card");
+    ok(await p.locator(".modes button").count() === await p.evaluate(() => MODE_ORDER.length) &&
+       await p.locator('.modes button[data-mode="classic"], .modes button[data-mode="relax"], .modes button[data-mode="race"]').count() === 3,
+       "a button per mode on the title card, Classic, Relax and Race among them");   // big-kid modes added 18 Dec 2026
     await p.evaluate(() => { setMode("relax"); startGame(); }); await p.waitForTimeout(1500);
     await p.evaluate(() => { window.__said = []; const sc = sayClips; sayClips = async k => { const r = await sc(k); __said.push([k.join("|"), r]); return r; }; });
     await p.evaluate(() => { shuffles = 0; grid.forEach((row, r) => row.forEach((t, c) => t.v = Math.pow(2, 1 + ((r * 2 + c * 3) % 9)))); checkOver = true; settling = true; });
