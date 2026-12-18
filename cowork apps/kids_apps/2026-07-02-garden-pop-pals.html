@@ -1,4 +1,4 @@
-<!-- CONCEPT: Whack-a-mole style reflex game — tap the garden critters as they pop out of their holes before they duck back down, but let the sleepy bear nap! -->
+<!-- CONCEPT: Whack-a-mole style reflex game — tap the garden critters as they pop out of their holes before they duck back down, but let the sleepy bear nap! Big kids (18 Dec 2026): Rule Garden - a sign shows a sorting rule that changes every 15 seconds (critters that FLY, that HOP, with 4 LEGS, anyone but the bunny), so the child sorts each critter in a blink before tapping; half the pop-ups fit the rule and they stay up a little longer to think. Big-kid hint: a tap that breaks the rule says "Oops! Check the sign 🪧" (the rule, never which critter) and counts against the stars. -->
 <!-- 15 Dec 2026 (controller check): controller play like Boop-a-Critter: the D-pad moves a ring between the holes and A (or Space / Enter) taps. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -281,6 +281,25 @@
     color: rgba(60,40,20,0.35);
     z-index: 5;
   }
+  /* 18 Dec 2026: Big kids - the rule sign and the second start button */
+  #ruleSign { margin: 6px auto 0; max-width: 520px; width: calc(100% - 24px); padding: 6px 12px; border-radius: 14px;
+    background: #fffdf3; color: #3a2a12; border: 3px solid #8a5a2b; font-weight: 800; text-align: center;
+    font-size: clamp(16px, 4.4vw, 22px); box-shadow: 0 3px 0 #8a5a2b; }
+  #ruleSign[hidden] { display: none; }
+  #ruleSign.new { animation: rulePop .6s ease-out; }
+  @keyframes rulePop { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  button.chunky.alt { margin-top: 10px; background: linear-gradient(180deg, #7e8cff, #5363e6); color: #fff; box-shadow: 0 6px 0 #343fa8; }
+  /* sideways phone: the start card used to push Start 18px off the bottom; buttons side by side now */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #startScreen { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 0 14px; padding: 8px 16px; }
+    #startScreen > .big-emoji, #startScreen > .panel-title, #startScreen > .panel-text { flex-basis: 100%; }
+    #endScreen { padding: 8px 16px; }
+    .big-emoji { font-size: 38px; margin: 0; }
+    .panel-title { font-size: 24px; margin: 0; }
+    .panel-text { margin: 4px auto 10px; max-width: 720px; font-size: 15px; line-height: 1.3; }
+    button.chunky { padding: 12px 28px; font-size: 20px; }
+    button.chunky.alt { margin-top: 0; }
+  }
   /* 15 Dec 2026: the hole the controller / keyboard is on */
   .hole-slot.kbsel::after{content:"";position:absolute;inset:-6px;border:5px solid #ffcc33;border-radius:22px;pointer-events:none;box-shadow:0 0 0 4px rgba(20,26,51,.55)}
 </style>
@@ -299,6 +318,7 @@
     <div class="pill">⏱️ <span id="timeVal">60</span>s</div>
   </div>
   <div id="timerBarWrap"><div id="timerBar"></div></div>
+  <div id="ruleSign" hidden>🪧 Rule</div>
 
   <div id="field"></div>
 
@@ -310,12 +330,13 @@
       🐻💤 The sleepy bear needs his nap — don't tap him, just let him be!
     </div>
     <button class="chunky" id="startBtn">▶ Start Playing!</button>
+    <button class="chunky alt" id="bigBtn">🧠 Big kids: Rule Garden</button>
   </div>
 
   <div id="endScreen">
     <div class="big-emoji" id="endEmoji">🎉</div>
     <div class="panel-title">Great Job!</div>
-    <div class="panel-text">You tapped <span id="finalScore">0</span> critters!</div>
+    <div class="panel-text" id="endText">You tapped <span id="finalScore">0</span> critters!</div>
     <div id="stars">☆☆☆</div>
     <button class="chunky" id="restartBtn">🔁 Play Again</button>
   </div>
@@ -369,6 +390,21 @@
   const SLEEPY = '🐻';
   const HOLE_COUNT = 6;
   const GAME_LENGTH = 60; // seconds
+  // Big kids: sorting rules, one every 15 seconds
+  const RULES = [
+    { t: 'Tap the ones that FLY 🪽', ok: ['🐞', '🐤'] },
+    { t: 'Tap the ones that HOP', ok: ['🐰', '🐸'] },
+    { t: 'Tap the ones with 4 LEGS', ok: ['🐰', '🐸', '🐭', '🦔'] },
+    { t: 'Tap anyone but the bunny 🐰', ok: ['🐸', '🐞', '🐭', '🐤', '🦔'] }
+  ];
+  const RULE_SECS = 15;
+  let big = false, rule = null, ruleOrder = [], wrongs = 0;
+  const ruleSign = document.getElementById('ruleSign');
+  function setRule(k) {
+    rule = RULES[ruleOrder[k % ruleOrder.length]];
+    ruleSign.textContent = '🪧 ' + rule.t;
+    ruleSign.classList.remove('new'); void ruleSign.offsetWidth; ruleSign.classList.add('new');
+  }
 
   let score = 0;
   let timeLeft = GAME_LENGTH;
@@ -439,13 +475,18 @@
 
     const isSleepy = Math.random() < 0.22;
     hole.isSleepy = isSleepy;
-    hole.critter.textContent = isSleepy ? SLEEPY : GOOD_CRITTERS[Math.floor(Math.random() * GOOD_CRITTERS.length)];
+    let pool = GOOD_CRITTERS;
+    if (big && rule) {   // Big kids: half the pop-ups fit the rule
+      const fits = Math.random() < 0.5, other = GOOD_CRITTERS.filter(c => !rule.ok.includes(c));
+      pool = fits || !other.length ? rule.ok : other;
+    }
+    hole.critter.textContent = isSleepy ? SLEEPY : pool[Math.floor(Math.random() * pool.length)];
     hole.occupied = true;
     hole.critter.classList.remove('bonk');
     requestAnimationFrame(() => hole.critter.classList.add('up'));
 
     const df = difficultyFactor();
-    const stayTime = randRange(700, 1500) * df + 300;
+    const stayTime = randRange(700, 1500) * df + 300 + (big ? 450 : 0);   // big kids get a moment to sort
 
     hole.hideTimeout = setTimeout(() => {
       hideHole(hole);
@@ -502,6 +543,10 @@
       playShh();
       hole.critter.classList.add('bonk');
       spawnFlashMsg(hole.slot, 'Shh, let him nap! 💤');
+    } else if (big && rule && !rule.ok.includes(hole.critter.textContent)) {   // Big kids: breaks the rule
+      playShh(); wrongs++;
+      hole.critter.classList.add('bonk');
+      spawnFlashMsg(hole.slot, 'Oops! Check the sign 🪧');
     } else {
       playPop();
       score++;
@@ -532,7 +577,10 @@
     }
   }
 
-  function startGame() {
+  function startGame(isBig) {
+    big = !!isBig; wrongs = 0;
+    ruleSign.hidden = !big;
+    if (big) { ruleOrder = [0, 1, 2, 3].sort(() => Math.random() - 0.5); setRule(0); }
     score = 0;
     timeLeft = GAME_LENGTH;
     scoreVal.textContent = score;
@@ -551,6 +599,11 @@
       timeVal.textContent = Math.max(0, timeLeft);
       updateTimerBar();
       if (timeLeft <= 10 && timeLeft > 0) playTick();
+      if (big && timeLeft > 0 && timeLeft < GAME_LENGTH && timeLeft % RULE_SECS === 0) {   // new rule: clear the garden first
+        holes.forEach(h => hideHole(h));
+        setRule((GAME_LENGTH - timeLeft) / RULE_SECS);
+        playTick();
+      }
       if (timeLeft <= 0) {
         endGame();
       }
@@ -565,20 +618,27 @@
 
     playFanfare();
 
-    finalScoreEl.textContent = score;
     let starCount = 1;
     let emoji = '🙂';
-    if (score >= 25) { starCount = 3; emoji = '🏆'; }
-    else if (score >= 15) { starCount = 2; emoji = '🎉'; }
-    else { starCount = 1; emoji = '🌟'; }
+    if (big) {   // Big kids: right taps minus rule-breaking taps
+      const net = score - wrongs;
+      document.getElementById('endText').innerHTML = `You followed the rules ${score} times!<br>Rule-breaking taps: ${wrongs}`;
+      if (net >= 14) { starCount = 3; emoji = '🏆'; } else if (net >= 8) { starCount = 2; emoji = '🎉'; } else { starCount = 1; emoji = '🌟'; }
+    } else {
+      document.getElementById('endText').innerHTML = `You tapped <span id="finalScore">${score}</span> critters!`;
+      if (score >= 25) { starCount = 3; emoji = '🏆'; }
+      else if (score >= 15) { starCount = 2; emoji = '🎉'; }
+      else { starCount = 1; emoji = '🌟'; }
+    }
     starsEl.textContent = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
     endEmoji.textContent = emoji;
 
     endScreen.style.display = 'flex';
   }
 
-  startBtn.addEventListener('click', () => { ensureAudio(); startGame(); });
-  restartBtn.addEventListener('click', () => { ensureAudio(); startGame(); });
+  startBtn.addEventListener('click', () => { ensureAudio(); startGame(false); });
+  document.getElementById('bigBtn').addEventListener('click', () => { ensureAudio(); startGame(true); });
+  restartBtn.addEventListener('click', () => { ensureAudio(); startGame(big); });
 
   // Build an initial (idle) field behind the start screen for visual appeal
   buildField();
