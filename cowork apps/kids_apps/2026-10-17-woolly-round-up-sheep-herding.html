@@ -1,4 +1,4 @@
-<!-- CONCEPT: ARCADE / ACTION (herding) - Woolly Round-Up: drag Pip the puppy around a sunny field and the fluffy sheep scoot away from him, so kids steer the whole flock through the gate into the pen; six fields add bushes, a duck pond, sleepy sheep that only a big WOOF! wakes, and bouncy lambs that hop off in silly directions. Sheep that reach the pen baa, bounce and stay home. No timer, no losing. Ages 4-11. -->
+<!-- CONCEPT: ARCADE / ACTION (herding) - Woolly Round-Up: drag Pip the puppy around a sunny field and the fluffy sheep scoot away from him, so kids steer the whole flock through the gate into the pen; six fields add bushes, a duck pond, sleepy sheep that only a big WOOF! wakes, and bouncy lambs that hop off in silly directions. Sheep that reach the pen baa, bounce and stay home. No timer, no losing. Ages 4-11. Big kids (18 Dec 2026): a seventh field, In Order, has five numbered sheep that must go into the pen 1, 2, 3, 4, 5 - so the child has to plan how to split the right sheep off from the flock and keep the others back, around a bush and a pond. Big-kid hint: a sheep that arrives early trots straight back out with a "2 first!" bubble (the rule, never which way to push); the tally shows the numbers and the end counts how many sneaked in early. -->
 <!-- 15 Dec 2026 (controller check): controller play: the D-pad or arrow keys run the puppy, A or Space woofs, and off the field the keys are left to the menu and win buttons. -->
 <!DOCTYPE html>
 <html lang="en">
@@ -116,7 +116,12 @@ const LEVELS = [
     obs:[{t:'bush',x:.16,y:.42,r:.07},{t:'bush',x:.84,y:.42,r:.07}] },
   { name:'Big Round-Up', icon:'🏆', sheep:5, lambs:2, sleepy:1, pen:{x:.62,y:.04,w:.34,h:.27,gate:'bottom'},
     obs:[{t:'pond',x:.30,y:.64,r:.13},{t:'bush',x:.74,y:.62,r:.07}] },
+  // Big kids: numbered sheep go in 1, 2, 3, 4, 5
+  { name:'In Order · 🧠 Big kids', icon:'🔢', sheep:5, big:true, pen:{x:.30,y:.70,w:.40,h:.26,gate:'top'},
+    obs:[{t:'bush',x:.22,y:.40,r:.07},{t:'pond',x:.72,y:.36,r:.11}] },
 ];
+const LITTLE = 6;   // the six little fields; In Order is extra
+let nextNum = 1, sneaks = 0;
 const KEY = 'cowork-woollyroundup-';
 let done = {};
 try { done = JSON.parse(localStorage.getItem(KEY+'done')||'{}') || {}; } catch(e){ done = {}; }
@@ -314,6 +319,8 @@ function startLevel(i){
   px = Math.min(W*.85,Math.max(W*.15,px)); py = Math.min(H*.85,Math.max(H*.15,py));
   for (const o of obs){ const d=Math.hypot(px-o.x,py-o.y); if (d<o.r+30*S){ px=o.x+(px-o.x)/(d||1)*(o.r+34*S); py=o.y+(py-o.y)/(d||1)*(o.r+34*S);} }
   puppy = {x:px,y:py,vx:0,vy:0,r:16*S,face:1,wag:0};
+  nextNum = 1; sneaks = 0;
+  if (L.big){ const nums = [1,2,3,4,5].sort(()=>Math.random()-.5); sheep.forEach((s,k)=>{ s.num = nums[k]; }); }
   target = null; hasDragged = false;
   document.getElementById('lvlName').textContent = L.icon+' '+L.name;
   renderTally(-1);
@@ -322,9 +329,10 @@ function startLevel(i){
 function renderTally(popIdx){
   const t = document.getElementById('tally');
   t.innerHTML = '';
-  sheep.forEach((s,i)=>{
+  const order = sheep.map((s,i)=>i).sort((a,c)=>(sheep[a].num||0)-(sheep[c].num||0));   // Big kids: numbers read 1 2 3 4 5
+  order.forEach(i=>{ const s = sheep[i];
     const sp = document.createElement('span');
-    sp.textContent = '🐑';
+    sp.textContent = s.num ? (s.home ? '🐑' : s.num) : '🐑';
     sp.className = s.home ? 'in' : 'out';
     if (s.kind==='lamb') sp.style.fontSize='.75em';
     t.appendChild(sp);
@@ -371,7 +379,7 @@ window.addEventListener('blur', ()=>{ for (const k in held) held[k] = false; });
 document.getElementById('againBtn').addEventListener('click', ()=>{ ac(); startLevel(level); });
 document.getElementById('mapBtn').addEventListener('click', ()=>showMenu());
 document.getElementById('winMap').addEventListener('click', ()=>showMenu());
-document.getElementById('winNext').addEventListener('click', ()=>startLevel((level+1)%LEVELS.length));
+document.getElementById('winNext').addEventListener('click', ()=>startLevel(LEVELS[level].big ? level : (level+1)%LITTLE));
 const soundBtn = document.getElementById('soundBtn');
 function paintSound(){ soundBtn.textContent = muted ? '🔇' : '🔊'; }
 soundBtn.addEventListener('click', ()=>{ muted=!muted; localStorage.setItem(KEY+'muted', muted?'1':'0'); paintSound(); if(!muted){ac(); chime(2);} });
@@ -520,7 +528,15 @@ function update(dt){
     s.hop = Math.max(0,s.hop-dt);
     if (Math.abs(s.vx)>6) s.face = s.vx>0?1:-1;
     // made it home?
+    if (insidePen(s.x,s.y,s.r*.8) && s.num && s.num !== nextNum){   // Big kids: too early - trot back out
+      s.x = pen.gx - pen.nx*s.r*2.6; s.y = pen.gy - pen.ny*s.r*2.6;
+      s.vx = -pen.nx*260*S; s.vy = -pen.ny*260*S; s.alarm = 0;
+      sneaks++; boing();
+      pops.push({x:s.x,y:s.y-s.r*1.8,txt:nextNum+' first!',t:0});
+      continue;
+    }
     if (insidePen(s.x,s.y,s.r*.8)){
+      if (s.num) nextNum++;
       s.home = true; s.asleep = false; s.joy = 1.2;
       const homeCount = sheep.filter(o=>o.home).length;
       baa(s.pitch*1.15); chime(homeCount-1);
@@ -551,11 +567,17 @@ function win(){
   done[level] = true; try { localStorage.setItem(KEY+'done', JSON.stringify(done)); } catch(e){}
   fanfare();
   for (let k=0;k<120;k++) confetti.push(spark(W*Math.random(), H*.25, true));
-  const last = level===LEVELS.length-1, all = LEVELS.every((_,i)=>done[i]);
+  const last = level===LITTLE-1, all = LEVELS.slice(0,LITTLE).every((_,i)=>done[i]);
   document.getElementById('winEmoji').textContent = last ? '🏆🐑🐶🐑🏆' : '🎉🐑🎉';
   document.getElementById('winTitle').textContent = last ? 'Champion herder!' : 'All home!';
   document.getElementById('winText').textContent = all ? 'You rounded up every field! ⭐⭐⭐⭐⭐⭐' : 'Every sheep is safe and snug. Good job, Pip!';
   document.getElementById('winNext').textContent = last ? 'Play again ▶' : 'Next ▶';
+  if (LEVELS[level].big){   // Big kids
+    document.getElementById('winEmoji').textContent = '🧠🐑🔢🐑🧠';
+    document.getElementById('winTitle').textContent = 'In order!';
+    document.getElementById('winText').textContent = sneaks ? `All five home in order! ${sneaks} tried to sneak in early.` : 'All five home in order, and nobody sneaked in early!';
+    document.getElementById('winNext').textContent = 'Play again ▶';
+  }
   setTimeout(()=>{ if (state==='won') document.getElementById('win').hidden = false; }, 1300);
 }
 
@@ -644,6 +666,12 @@ function drawSheep(s){
     ctx.fillStyle='#ff9fb6'; ctx.beginPath(); ctx.arc(r*1.02,r*.05+hb,r*.07,0,7); ctx.fill();
   }
   ctx.restore();
+  if (s.num){   // Big kids: the sheep's number on its wool
+    ctx.save(); ctx.fillStyle = s.home ? '#2fbf71' : (s.num===nextNum ? '#1f5fbf' : '#3a3340');
+    ctx.font = `bold ${Math.round(r*1.05)}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s.num, s.x - r*.08*s.face, y + r*.02);
+    ctx.restore();
+  }
   if (s.asleep){
     ctx.save(); ctx.fillStyle='#2f2a3a';
     ctx.font=`bold ${Math.round(r*.9)}px ${getComputedStyle(document.body).fontFamily}`;
