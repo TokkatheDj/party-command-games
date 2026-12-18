@@ -1,4 +1,4 @@
-<!-- CONCEPT: Dodge & Freeze - A fast-paced reflex arcade game for kids where players dodge moving obstacles and freeze in place during red alerts to score points. -->
+<!-- CONCEPT: Dodge & Freeze - A fast-paced reflex arcade game for kids where players dodge moving obstacles and freeze in place during red alerts to score points. Big kids (18 Dec 2026): Opposite Day, a switch under the modes (works with Free Play or Challenge) - the coach still calls DUCK, JUMP, LEFT, RIGHT, WIGGLE and FREEZE, but the child must do the opposite (duck when it says jump, go right on left, wiggle on freeze and freeze on wiggle; SPIN is left out), so every call has to be flipped in their head before they move. Big-kid hint: a "🙃 Opposite Day: do the OPPOSITE!" strip stays on screen - the rule, never the move. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -272,6 +272,11 @@ body {
     animation: pop 0.35s ease;
     filter: drop-shadow(0 6px 0 rgba(0,0,0,0.25));
 }
+/* Big kids: Opposite Day */
+#opp-btn { width: 100%; margin-top: 0.6rem; }
+#opp-strip { position: relative; z-index: 3; margin: 0.3rem auto 0; width: fit-content; max-width: 92%; padding: 0.25rem 0.8rem;
+    border-radius: 999px; background: rgba(20, 10, 40, 0.75); color: #fff; font-weight: 800; font-size: 1rem; text-align: center; }
+#opp-strip[hidden] { display: none; }
 #command-text {
     font-family: var(--font-heading);
     font-size: 3rem;
@@ -415,6 +420,7 @@ body {
                 <button class="btn-action mode-btn selected" data-mode="free">🎉 Free Play</button>
                 <button class="btn-action mode-btn" data-mode="challenge">🏆 Challenge Mode</button>
             </div>
+            <button class="btn-action" id="opp-btn" aria-pressed="false">🧠 Big kids: Opposite Day 🙃 (off)</button>
             <div id="round-limit-group">
                 <div class="section-title" style="margin-top:0.6rem;">How Many Rounds?</div>
                 <div class="limit-grid" id="limit-grid">
@@ -451,6 +457,7 @@ body {
             </div>
         </div>
         <div id="hud-round">Round 1</div>
+        <div id="opp-strip" hidden>🙃 Opposite Day: do the OPPOSITE!</div>
 
         <div class="game-main">
             <div class="speech-bubble">
@@ -535,6 +542,7 @@ body {
     var selectedCoachId = 'fox';
     var selectedMode = 'free';
     var selectedRoundLimit = null;
+    var selectedOpp = false, opposite = false;   // Big kids: Opposite Day
 
     var currentCoach = COACHES[0];
     var mode = 'free';
@@ -801,6 +809,7 @@ body {
         hideParentButtons();
 
         hudChallenge.style.display = mode === 'challenge' ? 'flex' : 'none';
+        $('opp-strip').hidden = !opposite;
         coachAvatar.textContent = currentCoach.emoji;
         coachNameLabel.textContent = currentCoach.name;
         countdownEmoji.textContent = currentCoach.emoji;
@@ -842,17 +851,17 @@ body {
     function beginGame() {
         showScreen('game-screen');
         gameActive = true;
-        commandText.textContent = 'GET READY!';
-        commandIcon.textContent = currentCoach.emoji;
+        commandText.textContent = opposite ? 'DO THE OPPOSITE!' : 'GET READY!';
+        commandIcon.textContent = opposite ? '🙃' : currentCoach.emoji;
         updateHUD();
         playRound();
     }
 
     function pickCommand() {
-        var choice;
+        var choice, pool = opposite ? COMMANDS.filter(function (c) { return c.id !== 'SPIN'; }) : COMMANDS;   // spin has no opposite
         do {
-            choice = COMMANDS[Math.floor(Math.random() * COMMANDS.length)];
-        } while (COMMANDS.length > 1 && choice.id === lastCommandId);
+            choice = pool[Math.floor(Math.random() * pool.length)];
+        } while (pool.length > 1 && choice.id === lastCommandId);
         lastCommandId = choice.id;
         return choice;
     }
@@ -913,7 +922,7 @@ body {
         speakCommand(cmd);
         playCommandSound(cmd.id);
 
-        if (cmd.id === 'FREEZE') {
+        if (cmd.id === 'FREEZE' && !opposite) {   // on Opposite Day FREEZE means wiggle: no 'don't move' overlay
             isFrozenHold = true;
             showFreezeOverlay();
             showParentButtons();
@@ -1050,6 +1059,7 @@ body {
             gameoverHeading.textContent = 'Great Job!';
             gameoverEmoji.textContent = '🎉';
         }
+        if (opposite) { gameoverHeading.textContent = gameoverHeading.textContent.replace('!', '') + ', Opposite Day!'; gameoverEmoji.textContent = '🙃'; }
 
         showScreen('gameover-screen');
     }
@@ -1057,6 +1067,12 @@ body {
     /* ---------------- Event wiring ---------------- */
 
     buildCoachGrid();
+    $('opp-btn').addEventListener('click', function () {
+        selectedOpp = !selectedOpp;
+        this.classList.toggle('selected', selectedOpp);
+        this.setAttribute('aria-pressed', String(selectedOpp));
+        this.textContent = '🧠 Big kids: Opposite Day 🙃 (' + (selectedOpp ? 'on' : 'off') + ')';
+    });
     setupModeButtons();
     setupLimitButtons();
     refreshStartScreenBestStreak();
@@ -1066,6 +1082,7 @@ body {
         currentCoach = COACHES.filter(function (c) { return c.id === selectedCoachId; })[0] || COACHES[0];
         mode = selectedMode;
         roundLimit = selectedRoundLimit;
+        opposite = selectedOpp;
         resetGameState();
         startCountdown();
     });
