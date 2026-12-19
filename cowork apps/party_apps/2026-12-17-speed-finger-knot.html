@@ -85,7 +85,8 @@ tr.top td{background:#fff3b0}
   font-weight:900;text-align:center;line-height:1;border-bottom:7px solid;}
 .dot .e{font-size:1.1em}
 .dot .n{font-size:.55em;max-width:86%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dot.cand{animation:pulse 1.1s ease-in-out infinite;outline:4px dashed var(--line);outline-offset:4px}
+.dot .n.c{font-size:.4em;max-width:96%;letter-spacing:-.02em}
+.dot.cand,.dot.decoy{animation:pulse 1.1s ease-in-out infinite;outline:4px dashed var(--line);outline-offset:4px}
 .dot.held{box-shadow:0 0 0 4px #fff,0 0 0 7px var(--line)}
 .dot.slipping{animation:shake .12s linear infinite;outline:4px solid var(--red);outline-offset:3px}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
@@ -124,6 +125,7 @@ tr.top td{background:#fff3b0}
       <li>Lift a finger, slide off, or miss the clock and you're <b>out</b> (you get a split second to slap it back down).</li>
       <li>Hand full? The call becomes <b>MOVE</b>: lift one of your fingers and land on the new dot.</li>
       <li>Last hand on the board wins the heat: <b>+3 points</b>, runner-up <b>+1</b> (you must have grabbed at least one dot to score). The final round counts double.</li>
+      <li><b>Big-kid mode:</b> wrong-colour dots pop up too. Touch only the colour that was called — touch a wrong one and you're out.</li>
     </ol>
   </div>
   <h2 class="sub">Players</h2>
@@ -134,6 +136,7 @@ tr.top td{background:#fff3b0}
     <label>Players per heat<select id="setHeat" aria-label="Players per heat"><option value="2">2 (small phone)</option><option value="3">3 (phone)</option><option value="4">4 (big phone / tablet)</option><option value="5">5 (tablet)</option><option value="6">6 (big tablet)</option></select></label>
     <label>Rounds<select id="setRounds" aria-label="Rounds"><option value="2">2 rounds</option><option value="3">3 rounds</option><option value="4">4 rounds</option><option value="5">5 rounds</option></select></label>
     <label>Call speed<select id="setSpeed" aria-label="Call speed"><option value="chill">Chill</option><option value="normal">Normal</option><option value="frantic">Frantic</option></select></label>
+    <label>Big-kid mode<select id="setBig" aria-label="Big-kid mode"><option value="0">Off — easy dots</option><option value="1">On — wrong-colour dots too</option></select></label>
   </div>
   <p class="muted" id="heatPlan"></p>
   <div class="big-row"><button id="startBtn" class="btn green">Start game</button></div>
@@ -325,7 +328,7 @@ function confirmBtn(btn, label, armedLabel, action) {
 /* ---------- setup ---------- */
 let draft = load(KEY + 'players', null);
 if (!Array.isArray(draft) || draft.length < 2) draft = ['', '', ''];
-const settings = Object.assign({heat: 3, rounds: 3, speed: 'normal'}, load(KEY + 'settings', {}));
+const settings = Object.assign({heat: 3, rounds: 3, speed: 'normal', bigKid: 0}, load(KEY + 'settings', {}));
 
 function renderPlayers() {
   const box = $('plist'); box.innerHTML = '';
@@ -369,7 +372,7 @@ function newGame(names) {
   G = {
     id: Date.now() + Math.random(),
     players: nm.map((n, i) => ({name: n, emoji: EMOJI[i], score: 0, wins: 0, calls: 0, times: [], maxFingers: 0, heats: 0})),
-    heatSize: settings.heat, rounds: settings.rounds, speed: settings.speed,
+    heatSize: settings.heat, rounds: settings.rounds, speed: settings.speed, bigKid: +settings.bigKid === 1,
     round: 1, heatIdx: 0, schedule: [], usedTwists: []
   };
   planRound();
@@ -457,7 +460,7 @@ function callDuration(type) {
 }
 function findSpot(p, avoid) {
   const D = dia(), m = D / 2 + 6;
-  const own = H.dots.filter(d => d.owner === p && d.state !== 'cand').map(px);
+  const own = H.dots.filter(d => d.owner === p && d.state !== 'cand' && d.state !== 'decoy').map(px);
   const cx = own.length ? own.reduce((s, q) => s + q.x, 0) / own.length : null;
   const cy = own.length ? own.reduce((s, q) => s + q.y, 0) / own.length : null;
   const others = H.dots.map(px).concat(avoid);
@@ -493,11 +496,18 @@ function nextCall() {
   if (!cands.length) { // board jammed: fall back to a forced spot on top of the emptiest area
     cands.push({id: Math.random(), fx: 0.1 + Math.random() * 0.8, fy: 0.1 + Math.random() * 0.8, col, owner: p, state: 'cand', call: id, ptr: null});
   }
+  if (G.bigKid) {   // big-kid mode: other-colour dots that look just like real ones
+    const others = shuffle(COLORS.filter(k => k !== col)).slice(0, 2);
+    others.forEach(oc => {
+      const s = findSpot(p, cands.map(c => ({x: c.fx * BW, y: c.fy * BH})));
+      if (s) cands.push({id: Math.random(), fx: s.x / BW, fy: s.y / BH, col: oc, owner: p, state: 'decoy', call: id, ptr: null});
+    });
+  }
   H.dots.push(...cands);
   H.call = {id, p, type, col, start: performance.now(), dur: callDuration(type), lifted: false, placed: null, lastTick: 0};
   const P = G.players[p];
   $('call').innerHTML = `<span>${P.emoji}</span><span>${esc(P.name)}${type === 'move' ? ': MOVE' : ''}</span><span class="swatch" style="background:${col.fill};color:${col.ink};border-color:${col.dark}">${col.name}</span>`;
-  setMsg(type === 'move' ? `Lift one of your fingers and land on a ${col.name.toLowerCase()} dot` : `${plural(cands.length, 'dot')} to choose from — grab one!`);
+  setMsg(type === 'move' ? `Lift one of your fingers and land on a ${col.name.toLowerCase()} dot` : (G.bigKid ? `Find a ${col.name.toLowerCase()} dot — not the other colours!` : `${plural(cands.length, 'dot')} to choose from — grab one!`));
   say(`${P.name}, ${type === 'move' ? 'move a finger to' : ''} ${col.name}`);
   SFX.call();
   renderDots();
@@ -536,7 +546,7 @@ function eliminate(p, why) {
   if (wasCaller) H.call = null;
   renderDots();
   const tok = H.token;
-  if (H.alive.size <= 1) { H.call = null; H.dots = H.dots.filter(d => d.state !== 'cand'); renderDots(); setTimeout(() => { if (H && H.token === tok) endHeat(); }, 1000); }
+  if (H.alive.size <= 1) { H.call = null; H.dots = H.dots.filter(d => d.state !== 'cand' && d.state !== 'decoy'); renderDots(); setTimeout(() => { if (H && H.token === tok) endHeat(); }, 1000); }
   else if (wasCaller) setTimeout(() => { if (H && H.token === tok && !H.call) nextCall(); }, 800);
 }
 
@@ -556,7 +566,8 @@ function renderDots() {
     el.style.background = d.col.fill; el.style.color = d.col.ink; el.style.borderBottomColor = d.col.dark;
     el.className = 'dot ' + d.state;
     const P = G.players[d.owner];
-    const html = `<span class="e">${P.emoji}</span><span class="n">${esc(P.name)}</span>`;
+    const label = G.bigKid && (d.state === 'cand' || d.state === 'decoy') ? d.col.name : P.name;
+    const html = `<span class="e">${P.emoji}</span><span class="n${label === P.name ? '' : ' c'}">${esc(label)}</span>`;
     if (el._h !== html) { el.innerHTML = html; el._h = html; }
   });
   board.querySelectorAll('.dot').forEach(el => { if (!keep.has(+el.dataset.id)) el.remove(); });
@@ -571,7 +582,7 @@ function loop(now) {
     const sec = Math.ceil(left / (left < 1500 ? 250 : 1000));
     if (sec !== c.lastTick) { c.lastTick = sec; SFX.tick(left < 1500); }
     if (left <= 0) {   // eliminate() clears the call and schedules the next one
-      H.dots = H.dots.filter(d => !(d.state === 'cand' && d.call === c.id));
+      H.dots = H.dots.filter(d => !((d.state === 'cand' || d.state === 'decoy') && d.call === c.id));
       eliminate(c.p, c.type === 'move' && c.placed ? 'kept every finger down' : 'too slow');
     }
   } else $('timerBar').style.width = '0%';
@@ -607,9 +618,16 @@ board.addEventListener('pointerdown', e => {
   if (sl) { sl.state = 'held'; sl.ptr = e.pointerId; sl.slipTok = null; SFX.regrab(); setMsg(`${G.players[sl.owner].emoji} Phew — saved it!`); renderDots(); return; }
   if (!c) return;
   const cd = hitDot(pos, d => d.state === 'cand' && d.call === c.id);
-  if (!cd) return;
+  if (!cd) {
+    const dk = hitDot(pos, d => d.state === 'decoy' && d.call === c.id);
+    if (dk) {
+      H.dots = H.dots.filter(d => !((d.state === 'cand' || d.state === 'decoy') && d.call === c.id));
+      eliminate(c.p, `touched ${dk.col.name} instead of ${c.col.name}`);
+    }
+    return;
+  }
   cd.state = 'held'; cd.ptr = e.pointerId; c.placed = cd;
-  H.dots = H.dots.filter(d => !(d.state === 'cand' && d.call === c.id));
+  H.dots = H.dots.filter(d => !((d.state === 'cand' || d.state === 'decoy') && d.call === c.id));
   if (c.type === 'add' || c.lifted) completeCall();
   else { SFX.tap(); setMsg(`${G.players[c.p].emoji} Now lift ONE of your other fingers!`); renderDots(); }
 });
@@ -732,9 +750,9 @@ function showFinal() {
 }
 
 /* ---------- wiring ---------- */
-function syncSettings() { $('setHeat').value = settings.heat; $('setRounds').value = settings.rounds; $('setSpeed').value = settings.speed; }
-['setHeat', 'setRounds', 'setSpeed'].forEach(id => $(id).addEventListener('change', () => {
-  settings.heat = +$('setHeat').value; settings.rounds = +$('setRounds').value; settings.speed = $('setSpeed').value;
+function syncSettings() { $('setHeat').value = settings.heat; $('setRounds').value = settings.rounds; $('setSpeed').value = settings.speed; $('setBig').value = String(+settings.bigKid || 0); }
+['setHeat', 'setRounds', 'setSpeed', 'setBig'].forEach(id => $(id).addEventListener('change', () => {
+  settings.heat = +$('setHeat').value; settings.rounds = +$('setRounds').value; settings.speed = $('setSpeed').value; settings.bigKid = +$('setBig').value;
   save(KEY + 'settings', settings); heatPlan();
 }));
 $('addBtn').addEventListener('click', () => { if (draft.length >= 12) return; draft.push(''); save(KEY + 'players', draft); renderPlayers();
