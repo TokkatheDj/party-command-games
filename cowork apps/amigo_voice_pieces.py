@@ -1,21 +1,25 @@
-"""amigo_voice_pieces.py - SAMPLE (22 Dec 2026): Poppy's Flower Stall in Amigo's voice, joined from recorded pieces.
+"""amigo_voice_pieces.py - Amigo's recorded voice for games that make up their sentences as they go (22 Dec 2026).
 
-The game makes up thousands of different orders, so whole sentences cannot all be recorded. Each piece is spoken
-inside a full order (so it keeps the right tune), cut out at the pauses, and checked with speech recognition.
-    py -3.13 amigo_voice_pieces.py part I N FOLDER ; py -3.13 amigo_voice_pieces.py apply FOLDER
+amigo_voice_joined.js lists every line such a game can say, with | where a sentence may be cut. Each piece is spoken
+inside a sentence (so it keeps the right tune), cut out at the pauses, and checked with speech recognition; the player
+joins the pieces again. Sentences without a | are recorded whole.
+    py -3.13 amigo_voice_pieces.py part I N FOLDER [part of a file name]    record share I of N; run again to retry unclear ones
+    py -3.13 amigo_voice_pieces.py apply FOLDER [part of a file name]       put them into the games
 """
 import base64, difflib, io, json, re, subprocess, sys, time, wave
 from pathlib import Path
 
 from amigo_voice_clips import AMIGO, FFMPEG
-from amigo_voice_games import END, HERE, START, key
+from amigo_voice_games import END, HERE, START, clips_in, key, parts, spoken
 from amigo_voice_retake import flat
 
 GAME = HERE / "kids_apps" / "2026-11-10-poppy-flower-stall-bouquets.html"
+CARRY = "I would like a big sunflower, "        # never end this in s: that leaves a hiss on the front of the piece
+DAY = dict(Mon="Monday", Tue="Tuesday", Wed="Wednesday", Thu="Thursday", Fri="Friday", Sat="Saturday", Sun="Sunday")
 NUMW = "zero one two three four five".split()
 
 
-def pieces():
+def flower_pieces():
     """The words before a piece never end in s: that leaves a hiss on its front.
     {piece: (words before it, words after it)}; commas mark where a cut may fall."""
     src = GAME.read_text(encoding="utf-8")
@@ -49,16 +53,42 @@ def pieces():
     return p
 
 
-def part(i, n, folder, limit=500):
+
+def wanted(want=""):
+    """[(game file, name of the clip, words, words before, words after)] for every game whose name contains want"""
+    out = []
+    if want and want in GAME.name:                        # only when asked for: its takes are approved
+        out += [(GAME.name, key(t), t, *c) for t, c in flower_pieces().items()]
+    lines = json.loads(subprocess.run(["node", str(HERE / "amigo_voice_joined.js"), want], capture_output=True, check=True).stdout)
+    for game, said in lines.items():
+        mid, end = {}, {}
+        for s in (s for line in said for s in parts(line)):
+            p = [x.strip() for x in s.split("|")]
+            for i, x in enumerate(p[:-1]):
+                mid.setdefault(key(x), (x, ("" if len(x.split()) > 2 else "Hello there my friend, ") if i == 0 else CARRY, ", " + spoken(p[i + 1])))
+            if key(p[-1]) not in ("", "?"):
+                short = "And then the little frog said, " if len(p[0].split()) < 4 else ""
+                end.setdefault(key(p[-1]), (p[-1], CARRY if len(p) > 1 else short, ""))
+        for k, (x, pre, post) in [*mid.items(), *((k + " ." if k in mid else k, v) for k, v in end.items())]:
+            x = re.sub(r"for (%s)!" % "|".join(DAY), lambda m: "for " + DAY[m.group(1)] + "!", spoken(x))
+            out.append((Path(game).name, k, x, pre, post))
+    return out
+
+
+def part(i, n, folder, want="", limit=3000):
     import numpy as np
+    import onnxruntime as ort
     from faster_whisper import WhisperModel
     from piper import PiperVoice, SynthesisConfig
     t0 = time.time()
-    voice = PiperVoice.load(str(AMIGO / "voices" / (json.loads((AMIGO / "amigo-speech.json").read_text(encoding="utf-8"))["voice"] + ".onnx")))
+    model = str(AMIGO / "voices" / (json.loads((AMIGO / "amigo-speech.json").read_text(encoding="utf-8"))["voice"] + ".onnx"))
+    voice, few = PiperVoice.load(model), ort.SessionOptions()
+    few.intra_op_num_threads = 2                          # by default every worker grabs every processor and they all crawl
+    voice.session = ort.InferenceSession(model, sess_options=few, providers=["CPUExecutionProvider"])
     ear = WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=4)
 
     def hear(a16, words=False):
-        seg, _ = ear.transcribe(a16, beam_size=2, language="en", condition_on_previous_text=False, word_timestamps=words)
+        seg, _ = ear.transcribe(a16, beam_size=2, language="en", temperature=0, condition_on_previous_text=False, word_timestamps=words)
         seg = list(seg)
         return [w for s in seg for w in s.words] if words else " ".join(s.text for s in seg).strip()
 
@@ -67,13 +97,17 @@ def part(i, n, folder, limit=500):
 
 
     old = {k: v for q in Path(folder).glob("pc_*.json") for k, v in json.loads(q.read_text()).items()}       # keep good takes, redo the rest
-    todo = [(t, c) for t, c in pieces().items() if old.get(key(t), [0])[0] <= .9]
+    todo = [(g + "|" + k, *r) for g, k, *r in wanted(want)[i::n] if old.get(g + "|" + k, [0])[0] <= .9]
     out = {}
-    for text, (pre, post) in todo[i::n]:
+    for name, text, pre0, post0 in todo:                                              # shared out by place in the list: other workers are ticking things off
         best = (-1, "", None)
-        for j in range(14):
-            if best[0] > .999 or (best[2] and time.time() - t0 > limit):
+        for j in range(12):
+            if best[0] > (.999 if j < 5 else .97) or (best[2] and time.time() - t0 > limit):
                 break
+            pre, post = pre0, post0
+            if j > 2:                                     # no clean pause so far: try stronger ones, and other words in front
+                pre = [pre0, "Now, look over there, ", "Well my friend, "][j % 3] if pre0 or post0 else pre0
+                post = post0.replace(", ", (", ", "; ", ": ", "... ")[j % 4], 1)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
                 voice.synthesize_wav(pre + text + post, w, syn_config=SynthesisConfig(length_scale=1.15, noise_scale=.4 + .06 * j, noise_w_scale=.5))
@@ -95,50 +129,55 @@ def part(i, n, folder, limit=500):
             whole = len((pre + text + post).replace(" ", ""))
             a0, a1 = len(pre.replace(" ", "")) / whole, 1 - len(post.replace(" ", "")) / whole
             span = on[-1] - on[0]
-            near = lambda frac, side: sorted(gaps, key=lambda g: abs((g[side] - on[0]) / span - frac))[:2]
-            starts = [g[1] for g in near(a0, 1)] if pre else [on[0]]
-            ends = [g[0] for g in near(a1, 0)] if post else [on[-1] + 1]
-            for s in starts:
-                for e in ends:
-                    if e - s < 12:
-                        continue
-                    c = a[max(0, s - 3) * f:min(len(a), (e + 4) * f)].copy()
-                    r = min(len(c) // 4, 2 * f)
-                    c[:r] *= np.linspace(0, 1, r); c[-r:] *= np.linspace(1, 0, r)
-                    v = c[np.abs(c) > 300]
-                    c *= min(3000 / max(1, np.sqrt((v ** 2).mean())), 30000 / max(1, np.abs(c).max()))    # same loudness for every piece
-                    b = io.BytesIO()
-                    with wave.open(b, "wb") as w:
-                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(c.astype(np.int16).tobytes())
-                    mp3 = ff(b.getvalue(), "-ac", "1", "-ar", "22050", "-b:a", "40k", "-f", "mp3")
-                    back = np.frombuffer(ff(mp3, "-f", "f32le", "-ar", "16000", "-ac", "1"), np.float32)
-                    t = hear(np.concatenate([np.zeros(6400, np.float32), back, np.zeros(8000, np.float32)]))
-                    q = difflib.SequenceMatcher(None, flat(text), flat(t)).ratio()
-                    if q > best[0]:
-                        best = (q, t, base64.b64encode(mp3).decode("ascii"))
-                    if q > .999:
-                        break
-                if best[0] > .999:
+            starts = [(abs((g[1] - on[0]) / span - a0), g[1]) for g in gaps] if pre else [(0, on[0])]
+            ends = [(abs((g[0] - on[0]) / span - a1), g[0]) for g in gaps] if post else [(0, on[-1] + 1)]
+            pairs = sorted((x + y, s, e) for x, s in starts for y, e in ends if e - s >= 12)
+            for _, s, e in pairs[:1 if j < 3 else 3 if j < 8 else 6]:
+                c = a[max(0, s - 3) * f:min(len(a), (e + 4) * f)].copy()
+                r = min(len(c) // 4, 2 * f)
+                c[:r] *= np.linspace(0, 1, r); c[-r:] *= np.linspace(1, 0, r)
+                v = c[np.abs(c) > 300]
+                c *= min(3000 / max(1, np.sqrt((v ** 2).mean())), 30000 / max(1, np.abs(c).max()))    # same loudness for every piece
+                if not post:
+                    c = np.concatenate([c, np.zeros(int(rate * .16), np.float32)])                  # a breath before the next sentence
+                b = io.BytesIO()
+                with wave.open(b, "wb") as w:
+                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(c.astype(np.int16).tobytes())
+                mp3 = ff(b.getvalue(), "-ac", "1", "-ar", "22050", "-b:a", "32k", "-f", "mp3")
+                back = np.frombuffer(ff(mp3, "-f", "f32le", "-ar", "16000", "-ac", "1"), np.float32)
+                t = hear(np.concatenate([np.zeros(6400, np.float32), back, np.zeros(8000, np.float32)]))
+                q = difflib.SequenceMatcher(None, flat(text), flat(t)).ratio()
+                if q > best[0]:
+                    best = (q, t, base64.b64encode(mp3).decode("ascii"))
+                if q > .999:
                     break
-        out[key(text)] = best
-        (Path(folder) / ("pc_%d.json" % i)).write_text(json.dumps(out))
+        out[name] = best
+        (Path(folder) / ("pc_%s_%d.json" % (want or "all", i))).write_text(json.dumps(out))
 
 
-def apply(folder):
-    clips = {}
+def apply(folder, want=""):
+    got, games = {}, {}
     for p in Path(folder).glob("pc_*.json"):
-        clips.update({k: v[2] for k, v in json.loads(p.read_text()).items()})
-    assert set(clips) == {key(t) for t in pieces()} and all(clips.values()), "some pieces are not recorded yet"
-    html = GAME.read_bytes().decode("utf-8")
-    nl = "\r\n" if "\r\n" in html else "\n"
-    html = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\r?\n", "", html, flags=re.S)
-    html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
+        for k, v in json.loads(p.read_text()).items():
+            if v[0] > got.get(k, [-2])[0]:
+                got[k] = v
+    for g, k, *_ in wanted(want):
+        assert (g + "|" + k) in got or g == GAME.name, "not recorded yet: " + g + " " + k
+        games.setdefault(g, {})[k] = got.get(g + "|" + k, [0, 0, None])[2]
     player = (HERE / "amigo_voice_player.js").read_text(encoding="utf-8").rstrip()
-    block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player, "</script>", END, ""])
-    at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
-    GAME.write_bytes((html[:at] + block.replace("\n", nl) + html[at:]).encode("utf-8"))
-    print(len(clips), "pieces,", sum(map(len, clips.values())) // 1024, "KB")
+    for name, clips in games.items():
+        game = HERE / "kids_apps" / name
+        html = game.read_bytes().decode("utf-8")
+        have = clips_in(html)
+        clips = {k: v or have[k] for k, v in clips.items()}
+        nl = "\r\n" if html.count("\r\n") > html.count("\n") / 2 else "\n"
+        html = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\r?\n", "", html, flags=re.S)
+        html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
+        block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player, "</script>", END, ""])
+        at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
+        game.write_bytes((html[:at] + block.replace("\n", nl) + html[at:]).encode("utf-8"))
+        print("%4d recordings %5d KB  %s" % (len(clips), sum(map(len, clips.values())) // 1024, name))
 
 
 if __name__ == "__main__":
-    part(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]) if sys.argv[1] == "part" else apply(sys.argv[2])
+    part(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:]) if sys.argv[1] == "part" else apply(*sys.argv[2:])
