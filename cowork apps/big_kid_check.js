@@ -20,10 +20,11 @@
    Exemption (17 Dec 2026): a hand-reviewed creative toy with nothing to win or solve says
    "No big-kid level: <reason>" in its CONCEPT line; the result carries that reason as `exempt`.
 
-   Usage: node big_kid_check.js <file.html> [more files]     -> JSON, exit 1 if any fails
+   Usage: node big_kid_check.js [--voiced] <file.html> [more files]     -> JSON, exit 1 if any fails
 */
 const fs = require("fs"), path = require("path");
 
+const VOICED = process.argv.includes('--voiced');      // the nightly check on the desktop: recordings must be in
 const BIG = /\bbig\s*:\s*(true|!0)\b|big[\s-]?kids?\b|\bbigKid/i;
 const HINT_FN = /(function\s+(show)?(hint|tip)\s*\([^)]*\)\s*\{|(\bshow)?(hint|tip)\s*=\s*(function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*\{)/i;
 
@@ -88,11 +89,18 @@ function check(file) {
     const msg = "CONCEPT line doesn't say how the big-kid Hint nudges (\"Big-kid hint: ...\")";
     (made >= "2026-12-17" ? problems : warnings).push(msg);
   }
+  // 22 Dec 2026: kids games speak in Amigo's recorded voice, never the browser's robot voice
+  if (/speechSynthesis|SpeechSynthesisUtterance/.test(src))
+    (made >= "2026-12-24" ? problems : warnings).push("uses the browser's robot voice; hand every line to AmigoVoice (AMIGO'S VOICE in the kids-game routine)");
+  else if (/AmigoVoice/.test(src) && !/const AMIGO_CLIPS = /.test(src)) {
+    if (!/AMIGO_LINES/.test(src)) problems.push("speaks through AmigoVoice but has no window.AMIGO_LINES list, so its lines can't be recorded");
+    else (VOICED ? problems : warnings).push("still waiting for Amigo's voice (amigo_voice_new.py records it on the desktop each evening)");
+  }
   return { app: file, ok: problems.length === 0, problems, warnings };
 }
 
 if (require.main === module) {
-  const files = process.argv.slice(2);
+  const files = process.argv.slice(2).filter(a => a !== '--voiced');
   if (!files.length) { console.error("usage: node big_kid_check.js <file.html> ..."); process.exit(2); }
   const results = files.map(check);
   console.log(JSON.stringify({ ok: results.every(r => r.ok), results }, null, 1));
