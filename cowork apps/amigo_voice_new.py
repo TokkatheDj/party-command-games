@@ -82,12 +82,14 @@ def voice(game):
     if len(bad) > max(2, len(want) // 25):
         return ["%d recordings are unclear: %s" % (len(bad), ", ".join(bad[:6]))]
     draft = game.with_name("_voicing-" + name)             # never leave a half-made game behind; _ names are not apps
-    before = game.read_bytes()
+    before, aside = game.read_bytes(), folder / "original.html"
+    aside.write_bytes(before)
     try:
         r = py313("amigo_voice_pieces.py", "apply", str(folder), name, timeout=120)
         if r.returncode:
             raise RuntimeError("could not put the recordings in: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         shutil.copyfile(game, draft)
+        game.write_bytes(before)                           # only the draft is tested; the game changes after every check passes
         r = subprocess.run(["node", "amigo_voice_play.cjs", str(draft)], cwd=HERE, capture_output=True, text=True, encoding="utf-8", timeout=120, **QUIET)
         if r.returncode:
             raise RuntimeError("the test player failed: " + r.stderr.strip()[-200:])
@@ -104,17 +106,33 @@ def voice(game):
             raise RuntimeError("a joined sentence can sound rude, someone must listen: " + "; ".join(rude[:4]))
         if not res["said"]:
             raise RuntimeError("never spoke while it was being played")
-    except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
-        game.write_bytes(before)
-        return [str(e)]
+        os.replace(draft, game)
+        before = None
+    except Exception as e:
+        return ["%s: %s" % (type(e).__name__, str(e)[:300])]
     finally:
+        if before is not None and game.read_bytes() != before:
+            game.write_bytes(before)
+        aside.unlink(missing_ok=True)
         draft.unlink(missing_ok=True)
     print("%s speaks: %d recordings, %d unclear, said %d lines in the test" % (name, len(want), len(bad), res["said"]))
     return []
 
 
+def tidy():
+    """A run that was cut off (shutdown, time limit) may leave a half-made game: put the original back."""
+    for aside in TAKES.glob("*/original.html"):
+        game = HERE / "kids_apps" / (aside.parent.name + ".html")
+        if game.exists():
+            game.write_bytes(aside.read_bytes())
+        aside.unlink()
+    for draft in (HERE / "kids_apps").glob("_voicing-*.html"):
+        draft.unlink()
+
+
 def main(games=()):
     left = {}
+    tidy()
     for g in [Path(x).resolve() for x in games] or waiting():
         try:
             problems = voice(g)

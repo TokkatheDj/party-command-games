@@ -20,6 +20,7 @@ and the same SMTP settings as the AppVerse note emails (email_config.json, gitig
 import argparse
 import datetime
 import os
+import re
 import smtplib
 import subprocess
 import sys
@@ -52,6 +53,19 @@ def classify(warn):
                 "On the Surface, in Claude Local: `git status`, then commit or stash the edits and pull.")
     return (False, "git pull was refused or failed (see the line below)",
             "On the Surface, in Claude Local: `git status -sb` and `git pull --ff-only` to see the full message.")
+
+
+def only_voiced(warn, repo=REPO):
+    """22 Dec 2026: the desktop puts Amigo's voice into every new kids game, so GitHub's copy always differs from the
+    Surface's own. True when that is all that happened: each game listed is now here with his recordings in it."""
+    games = re.findall(r"cowork apps/[^/\\]+/\d{4}-\d{2}-\d{2}-[^/\\,]+?\.html", (warn or "").split("kept aside", 1)[-1])
+    def voiced(g):
+        try:
+            with open(os.path.join(repo, *g.split("/")), encoding="utf-8", errors="replace") as f:
+                return "/kids_apps/" in g and "const AMIGO_CLIPS = " in f.read()
+        except OSError:
+            return False
+    return bool(games) and all(voiced(g) for g in games)
 
 
 def kept_aside(warn):
@@ -123,6 +137,9 @@ def main(argv=None):
             print(f"pull_alert: not sent ({cause})")
             return 0
         today = datetime.date.today().isoformat()
+        if kept_aside(a.warn) and only_voiced(a.warn, a.repo):
+            print("pull_alert: not sent (GitHub's copy only adds Amigo's voice)")
+            return 0
         aside = kept_aside(a.warn)        # happens once per game, so the daily limit does not apply
         if not aside and already_sent_today(a.state, today):
             print(f"pull_alert: not sent (already sent today, {a.state})")
