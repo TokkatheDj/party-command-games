@@ -184,5 +184,20 @@ def apply(folder, want=""):
         print("%4d recordings %5d KB  %s" % (len(clips), sum(map(len, clips.values())) // 1024, name))
 
 
+def listen(game, lines):
+    """Hear whole sentences the way the player joins them. "Seat 6" was clear alone and a rude word after "Fox sits"."""
+    import numpy as np
+    from faster_whisper import WhisperModel
+    clips, ear, out = clips_in(Path(game).read_text(encoding="utf-8")), WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=6), []
+    pcm = lambda k: np.frombuffer(subprocess.run([FFMPEG, "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ar", "16000", "-ac", "1", "pipe:1"],
+                                                 input=base64.b64decode(clips[k]), capture_output=True, check=True).stdout, np.float32)
+    for text, keys in json.loads(Path(lines).read_text(encoding="utf-8")):
+        a = np.concatenate([np.zeros(3000, np.float32)] + [x for k in keys for x in (pcm(k), np.zeros(500, np.float32))] + [np.zeros(6000, np.float32)])
+        out.append((text, " ".join(s.text for s in ear.transcribe(a, beam_size=2, language="en", temperature=0)[0]).strip()))
+    print(json.dumps(out))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "listen":
+        sys.exit(listen(*sys.argv[2:]))
     part(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:]) if sys.argv[1] == "part" else apply(*sys.argv[2:])
