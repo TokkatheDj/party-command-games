@@ -21,7 +21,7 @@ NUM = {str(i): w for i, w in enumerate("zero one two three four five six seven e
 def flat(s):
     s = " ".join(NUM.get(w, w) for w in re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ").replace("’", "")).split())
     s = re.sub(r"\b(hum|ham|hm+|um)\b", "hmm", s)                    # the listener spells these many ways
-    for a, c in (("coco monkeyz?", "cocomonkey"), ("cocomunkey", "cocomonkey"), ("fenn", "fen"), ("beau", "bo"), ("momo s", "momos"), ("mrs mu", "mrs moo"), ("missus", "mrs"), ("grey", "gray"), ("toby s", "tobys")):
+    for a, c in (("coco monkeyz?", "cocomonkey"), ("cocomunkey", "cocomonkey"), ("fenn", "fen"), ("beau", "bo"), ("high", "hi"), ("bunnies", "bunnys"), ("momo s", "momos"), ("mrs mu", "mrs moo"), ("missus", "mrs"), ("grey", "gray"), ("toby s", "tobys")):
         s = re.sub(r"\b%s\b" % a, c, s)
     return s.replace("cosy", "cozy").replace("coloured", "colored").replace("aluminium", "aluminum").replace(" ", "")
 
