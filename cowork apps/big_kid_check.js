@@ -47,9 +47,9 @@ function check(file) {
   // "No big-kid level: <reason>". Only that exact marker counts, and the reason is reported.
   const exempt = concept.match(/no big-kid level\s*:\s*([^.\n]{4,})/i);
   if (exempt) return { app: file, ok: true, exempt: exempt[1].trim().slice(0, 120), problems, warnings };
-  // games already on the Arcade before the rule (7 Dec 2026) are not failed for it when something else in them changes
-  let live = ""; try { live = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8"); } catch (e) {}
-  const old = made && made < "2026-12-07" && live.includes("kids_apps/" + path.basename(file));
+  // games already in the public repo from before the rule (7 Dec 2026) are not failed for it when something else in them changes
+  const old = made && made < "2026-12-07" && require("child_process").spawnSync("git", ["ls-files", "--error-unmatch", "--", path.basename(file)],
+    { cwd: path.dirname(path.resolve(file)), windowsHide: true }).status === 0;
   if (!BIG.test(src)) (old ? warnings : problems).push("no big-kid level or mode (every kids game ends with one)");
   const m = src.match(HINT_FN);
   const hasHintBtn = /hint/i.test(src.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/gi, ""));
