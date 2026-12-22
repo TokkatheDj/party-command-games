@@ -19,7 +19,7 @@ START, END = "<!--AMIGO VOICE-->", "<!--/AMIGO VOICE-->"
 
 
 def parts(text):
-    return re.findall(r"[^.!?…]+[.!?…]*", text)
+    return re.findall(r"[^.!?…]+[.!?…]*", re.sub(r"\b(Mrs?|Dr)\.", r"\1", text))
 
 
 def key(s):                                    # must match key() in amigo_voice_player.js
@@ -28,6 +28,7 @@ def key(s):                                    # must match key() in amigo_voice
 
 
 def spoken(s):
+    s = s.replace("+", " plus ").replace("=", " equals ")
     s = re.sub(r"[^\w\s.,!?'’:;&…-]", " ", s).replace("’", "'").replace("&", "and").replace("…", ".").replace("_", " ")
     s = re.sub(r"\b[A-Z]{2,}\b", lambda m: m.group().lower(), s)            # "PUSH" is a word, not letters
     s = re.sub(r"\s+-\s+", ", ", s)

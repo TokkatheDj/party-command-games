@@ -15,11 +15,14 @@ from amigo_voice_games import HERE, clips_in, key
 
 GAMES = [f for f in sorted((HERE / "kids_apps").glob("*.html")) if "const AMIGO_CLIPS = " in f.read_text(encoding="utf-8")]
 CARRIERS = ["Okay, listen to this, {}.", "Now I will say it for you, {}.", "And then the little frog said, {}.", "Here it comes, my friend, {}!"]
-NUM = {str(i): w for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen".split())}
+NUM = {str(i): w for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())} | {"21": "twenty one", "22": "twenty two", "23": "twenty three", "24": "twenty four", "25": "twenty five"}
 
 
 def flat(s):
     s = " ".join(NUM.get(w, w) for w in re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ").replace("’", "")).split())
+    s = re.sub(r"\b(hum|ham|hm+|um)\b", "hmm", s)                    # the listener spells these many ways
+    for a, c in (("coco monkeyz?", "cocomonkey"), ("cocomunkey", "cocomonkey"), ("fenn", "fen"), ("beau", "bo"), ("momo s", "momos"), ("mrs mu", "mrs moo"), ("missus", "mrs"), ("grey", "gray"), ("toby s", "tobys")):
+        s = re.sub(r"\b%s\b" % a, c, s)
     return s.replace("cosy", "cozy").replace("coloured", "colored").replace("aluminium", "aluminum").replace(" ", "")
 
 
