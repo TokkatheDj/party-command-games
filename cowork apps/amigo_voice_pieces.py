@@ -107,6 +107,8 @@ def part(i, n, folder, want="", limit=3000):
             pre, post = pre0, post0
             if j > 2:                                     # no clean pause so far: try stronger ones, and other words in front
                 pre = [pre0, "Now, look over there, ", "Well my friend, "][j % 3] if pre0 or post0 else pre0
+                if j > 7 and not post0:                # a whole short sentence that keeps losing its first word: say it on its own
+                    pre = ""
                 post = post0.replace(", ", (", ", "; ", ": ", "... ")[j % 4], 1)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
@@ -133,7 +135,10 @@ def part(i, n, folder, want="", limit=3000):
             ends = [(abs((g[0] - on[0]) / span - a1), g[0]) for g in gaps] if post else [(0, on[-1] + 1)]
             pairs = sorted((x + y, s, e) for x, s in starts for y, e in ends if e - s >= 12)
             for _, s, e in pairs[:1 if j < 3 else 3 if j < 8 else 6]:
-                c = a[max(0, s - 3) * f:min(len(a), (e + 4) * f)].copy()
+                lead = 0                                  # soft first sounds (g, th, h, squ) sit below the loudness line: reach back into the pause
+                while lead < 9 and s - lead > 0 and quiet[s - lead - 1]:
+                    lead += 1
+                c = a[max(0, s - max(3, lead - 2)) * f:min(len(a), (e + 4) * f)].copy()
                 r = min(len(c) // 4, 2 * f)
                 c[:r] *= np.linspace(0, 1, r); c[-r:] *= np.linspace(1, 0, r)
                 v = c[np.abs(c) > 300]
