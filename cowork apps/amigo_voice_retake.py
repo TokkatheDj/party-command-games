@@ -19,6 +19,8 @@ NUM = {str(i): w for i, w in enumerate("zero one two three four five six seven e
 
 
 def flat(s):
+    s = re.sub(r"\$0?\.(\d\d)\b", lambda m: str(int(m.group(1))) + " cents", s)      # the listener writes "$0.27" and "$5"
+    s = re.sub(r"\$(\d+)\b", lambda m: m.group(1) + (" dollar" if m.group(1) == "1" else " dollars"), s)
     s = " ".join(NUM.get(w, w) for w in re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ").replace("’", "")).split())
     s = re.sub(r"\b(hum|ham|hm+|um)\b", "hmm", s)                    # the listener spells these many ways
     for a, c in (("coco monkeyz?", "cocomonkey"), ("cocomunkey", "cocomonkey"), ("fenn", "fen"), ("beau", "bo"), ("high", "hi"), ("bunnies", "bunnys"), ("momo s", "momos"), ("mrs mu", "mrs moo"), ("missus", "mrs"), ("grey", "gray"), ("toby s", "tobys")):
