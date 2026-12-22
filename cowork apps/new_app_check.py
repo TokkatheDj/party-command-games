@@ -159,6 +159,20 @@ def play(apps):
     return out
 
 
+def give_voices():
+    """22 Dec 2026: record Amigo's voice for new kids games before they are played (amigo_voice_new.py). A game that
+    still waits is kept off the Arcade by kid_rules, and is tried again tomorrow."""
+    try:
+        r = subprocess.run([sys.executable, os.path.join(HERE, "amigo_voice_new.py")], cwd=HERE, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=2700, creationflags=NO_WINDOW)
+        for line in r.stdout.strip().splitlines():
+            log("voice: " + line[:300])
+        if r.returncode and not r.stdout.strip():
+            log("voice: failed: " + r.stderr.strip()[-200:])
+    except (subprocess.SubprocessError, OSError) as e:
+        log("voice: skipped: %s" % type(e).__name__)
+
+
 def kid_rules(out):
     """16 Dec 2026: Lance's kids-game rules (big_kid_check.js). A kids game needs a big-kid level, and on that
     level its Hint must nudge the thinking, never glow or name the answer; from 17 Dec its CONCEPT line must
@@ -168,7 +182,7 @@ def kid_rules(out):
     if not kids:
         return
     try:
-        r = subprocess.run([NODE, os.path.join(HERE, "big_kid_check.js")] + kids, cwd=HERE,
+        r = subprocess.run([NODE, os.path.join(HERE, "big_kid_check.js"), "--voiced"] + kids, cwd=HERE,
                            capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=NO_WINDOW)
         res = {x["app"]: x for x in json.loads(r.stdout)["results"]}
         for a in out.get("apps", []):
@@ -282,6 +296,7 @@ def main():
     except (OSError, ValueError):
         state = {"apps": {}}
     known = state.get("apps", {})
+    give_voices()
     try:
         waiting = waiting_apps()
     except (OSError, RuntimeError) as e:

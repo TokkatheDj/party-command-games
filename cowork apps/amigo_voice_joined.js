@@ -92,6 +92,10 @@ const GAMES = {
       if (k) o.push(capFirst(x) + '|that is frozen food.'); for (const b of k ? ['the cold bag'] : ['the bag', 'paper bag 1', 'paper bag 2']) o.push('Hint: next, put the ' + x + '|' + WNAME[w] + '|in ' + b + '!'); } return o; })()`,
 };
 (async () => {
+  const want0 = process.argv[2] || '';
+  // games from the kids routine carry their own list (window.AMIGO_LINES); see amigo_voice_new.py
+  if (want0) for (const f of fs.readdirSync(path.join(__dirname, 'kids_apps'))) if (f.endsWith('.html') && f.includes(want0) && !GAMES[K + f] && fs.readFileSync(path.join(__dirname, K, f), 'utf8').includes('AMIGO_LINES'))
+    GAMES[K + f] = '(typeof AMIGO_LINES === "function" ? AMIGO_LINES() : AMIGO_LINES)';
   const out = {}, b = await chromium.launch({ args: ['--mute-audio'] }), want = process.argv[2] || '';
   await Promise.all(Object.entries(GAMES).filter(([f]) => f.includes(want)).map(async ([f, how]) => {
     // the list is worked out inside the game's own script, so tables it keeps private can be read
