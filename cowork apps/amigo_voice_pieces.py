@@ -135,7 +135,7 @@ def apply(folder):
     html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
     player = (HERE / "amigo_voice_player.js").read_text(encoding="utf-8").rstrip()
     block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player, "</script>", END, ""])
-    at = re.search(r"^[ \t]*<script\b", html, re.M).start()
+    at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
     GAME.write_bytes((html[:at] + block.replace("\n", nl) + html[at:]).encode("utf-8"))
     print(len(clips), "pieces,", sum(map(len, clips.values())) // 1024, "KB")
 
