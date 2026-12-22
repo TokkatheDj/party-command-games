@@ -47,6 +47,49 @@ const GAMES = {
         if (r.big) { const g = positions(r).filter(x => x !== p); for (const y of g) { const z = w(y.w) + ' ' + anchorPhrase(r, y.a); o.push('The ' + f + ' is|not ' + z + '|not ' + q + '|and not ' + z + '.');
           if (p.a !== 'AB') o.push('The ' + f + ' is somewhere by ' + anchorPhrase(r, p.a) + '|but not ' + w(p.w) + ' it.', 'The ' + f + ' is somewhere by ' + anchorPhrase(r, p.a) + '|but not ' + w(p.w) + ' it|and not ' + w(y.w) + ' it|and not ' + w(p.w) + ' it.'); } } } }
     return o; })()`,
+  [K + '2026-11-29-hazel-turning-key-doors.html']: `(() => { const src = [...document.scripts].map(s => s.textContent.split(';window.__lines')[0]).join('\\n'), o = ['Turn the key to match the keyhole.', 'Click! It fits! The door is opening...'];
+    for (const l of src.split('\\n')) if (/\\bsay\\(|h === [0-4]/.test(l)) for (const m of l.matchAll(/'((?:[^'\\\\]|\\\\.)*)'/g)) if (m[1].length > 11 && /^[A-Z][^<>=$]*[.!?]$/.test(m[1])) o.push(m[1]);
+    for (const f of FRIENDS) o.push("It's " + f[1] + '!'); for (const n of [1, 2, 3]) o.push('Only ' + plural(n, 'turn') + ' for this door! Find the right key by looking, then turn it.'); return o; })()`,
+  [K + '2026-12-08-pip-hedgehog-picnic-bench-seating.html']: `(() => { const o = ['Hooray! Lunch time!', 'Everyone is in the right seat - tap Lunch time!', 'Find a clue that fits only one seat and start there.'], A = Object.values(ANIMALS).map(a => a[1]);
+    for (const n of [6, 7]) for (let r = 0; r < n; r++) o.push(r + ' of ' + n + ' friends are in the right seat.');
+    for (const a of A) { o.push(a + ' sits at one end of the bench.'); for (let s = 1; s <= 7; s++) o.push(a + ' sits|in seat ' + s + '.', a + ' does not sit|in seat ' + s + '.', a + ' goes|in seat ' + s + '!');
+      for (const b of A) if (a !== b) o.push(a + ' sits|next to ' + b + '.', a + ' does not sit|next to ' + b + '.', a + ' sits|just to the left of ' + b + '|in this order.'); } return o; })()`,
+  [K + '2026-12-16-sadie-seal-lost-and-found-desk.html']: `(() => { const o = ['Everyone is waiting! Tap a friend, then tap their thing.'], N = FRIENDS.map(f => f[1]), cut = s => s.replace(/ (with |that is plain)/, '|$1'), nots = new Set(), shapes = new Set(), items = new Set();
+    // every mix of clue kinds a card could hold, straight from the four kinds, not from sampled puzzles
+    for (let m = 1; m < 16; m++) shapes.add(['c', 'p', 's', 't'].filter((k, i) => m >> i & 1).join(''));
+    const all = f => { let r = [[]]; for (const k of f) r = r.flatMap(x => VALS[k].map(v => [...x, { k, v }])); return r; };
+    const lost = new Set([...shapes].flatMap(s => all(s)).map(cs => cut(describe('@', cs).slice(7)))); for (const t of TYPES) lost.add('a ' + t + '.');
+    for (const lv of LEVELS) for (const t of TYPES) for (const c of VALS.c) for (const p of lv.pats ? PATS : ['plain']) for (const s of lv.size ? SIZES : ['big']) items.add('the ' + cut(itemName({ t, c, p, s }, lv)));
+    N.forEach((n, i) => { for (const l of lost) o.push(n + ' lost|' + l); for (const t of items) o.push('Hooray! ' + n + ' got back|' + t + '!', 'Hint: give ' + n + '|' + t + '|the other things that fit are needed by friends.', 'Hint: ' + n + "'s clues fit only one thing|" + t + '.');
+      o.push('That fits ' + n + "'s clues|but then another friend would have nothing left.", 'Hint: ' + n + "'s clues fit only one thing in the box. Which one is it?"); for (let k = 2; k <= 6; k++) o.push('Hint: ' + k + ' things|fit ' + n + "'s clues. Which of them does another friend need?");
+      for (const k in VALS) for (const v of VALS[k]) { const w = k === 'p' ? patPhrase(v) : 'is ' + v; o.push('That one ' + w + '|and ' + n + "'s card|says NOT " + v + '.', 'That one ' + w + '.', n + "'s|" + w + '.'); } });
+    for (const t of items) o.push('Hint: look for|' + t + '.'); for (const t of TYPES) o.push('That is a ' + t + '.');
+    for (const k in VALS) for (const v of VALS[k]) o.push(k === 'p' ? (v === 'plain' ? 'It is not plain.' : 'It has no ' + v + '.') : 'It is not ' + v + '.');
+    return o.concat('All found!', 'You won 1 star!', 'You won 2 stars!', 'You won 3 stars!'); })()`,
+  [K + '2026-12-02-juno-moose-boardwalk-planks.html']: `(() => { const o = LEVELS.filter(l => l.say).map(l => l.say).concat('That hole is full! Now the next one.', 'No planks to take back yet.', 'Juno and Fig each need a path.', 'Try another plank.', 'It has a red frame.', 'You know that pair already!', 'A new pair!', 'That fits too! Now try just two planks.',
+      "Hint: these planks can't finish every hole now. Which plank on the path would you take back?", 'Pick another number, or build just for fun.', 'Path finished! You earned 1 star. You earned 2 stars. You earned 3 stars.');
+    for (const c of [3, 4]) o.push(capLine(c, 1), capLine(c, 2), 'Remember: exactly ' + planks(c) + ' in each hole. Use exactly ' + planks(c) + '!');
+    for (let p = 1; p <= 4; p++) o.push('Fill it with ' + planks(p) + '. That fills it with only ' + planks(p) + '.');
+    for (let n = 4; n <= 10; n++) o.push('You found every pair that makes ' + n + '! How many ways can two planks make ' + n + '?');
+    for (let n = 1; n <= 9; n++) o.push('Too long! It sticks out by ' + steps(n) + '. Try the ' + n + ' plank. Tap the ' + n + ' plank on the path to take it back.');
+    for (let n = 1; n <= 16; n++) { o.push(steps(n) + ' of mud left to fill. ' + steps(n) + ' of mud left. ' + steps(n) + ' of mud to fill. Which planks add up to ' + n + '?');
+      for (let p = 1; p <= 4; p++) o.push(steps(n) + ' of mud to fill|with ' + planks(p) + '.', 'That makes ' + planks(p) + '|with ' + steps(n) + ' of mud left.', 'Hint: one hole still needs ' + n + '|using exactly ' + planks(p) + '.'); }
+    const E = [], F = []; for (let a = 1; a <= 9; a++) { E.push(a + ' fits ' + a); for (let b = 1; b <= 9; b++) if (a + b <= 15) { const s = a + ' plus ' + b; F.push(s); } }
+    for (const s of F) { const n = s.split(' plus ').reduce((x, y) => x + +y, 0); E.push(s + '|equals ' + n); for (let c = 1; c <= 9 && c + n <= 16; c++) { E.push(s + '|plus ' + c + '|equals ' + (n + c)); for (let d = 1; d <= 9 && d + c + n <= 16; d++) o.push('It fits! ' + s + '|plus ' + c + '|plus ' + d + '|equals ' + (n + c + d) + '.'); } }
+    for (let n = 5; n <= 16; n++) o.push('It fits! All those planks make ' + n + '.', '4 plus 6|equals 10|and all those planks make ' + n + '.', 'It fits! All those planks make ' + n + '|and 1 fits 1.');
+    for (const e of E) o.push('It fits! ' + e + '.'); for (const e of E) { const n = +e.match(/\\d+$/)[0]; if (n <= 13) o.push(E[0] + '|and ' + e + '.', '4 plus 6|equals 10|and ' + e + '.', '2 plus 3|equals ' + n + '|and ' + e + '.'); } return o; })()`,
+  [K + '2026-12-04-dilly-duck-grocery-bag-packing.html']: `(() => { const o = ['Read aloud is on.', 'Tap a food first, then tap a bag.', 'The cold bag is just for frozen food.', 'That is frozen food. Frozen food goes in the blue cold bag!', 'That bag is full! Try another bag. Try the other bag.', 'Try another bag.', 'Heavy things go underneath.', 'Now tap Put here on a bag.', 'Tap it, then tap Put here.',
+      'Same weight, so that is fine! Thump! Nice and heavy at the bottom. Good packing! Soft and safe on top!', 'Thank you, Dilly!', 'New best!', 'You are a Packer Champ!', 'You are a Master Packer!', 'Pack with no squishes to get 3 stars.', 'Pack with no squishes and no ripped bags to get 3 stars.', 'Brrr!', 'Rrrip!', 'SQUISH!',
+      'Hint: packed like this, the rest will not all fit. Count the points left in each bag: which bag needs something taken back out?', 'Which bag should the heaviest food go in, so the lighter ones still fit on top?'], D = 'You packed shopping for 3 customers|';
+    for (const s of SHOPS) o.push(s.intro, s.name + ' is closed!'); for (const n of [1, 2, 3]) o.push('You earned ' + plural(n, 'star', 'stars') + '.');
+    for (const [, a] of ANIMALS) { for (const g of GREET) o.push(a + ': ' + g); o.push(a + ': Hooray, nothing squished!', a + ': All packed!'); }
+    o.push(D + 'with no squishes at all!', D + 'with no squishes and no ripped bags!');
+    for (let n = 1; n <= 13; n++) o.push(D + 'with ' + oopses(n, 'squish', 'squishes') + '.', D + 'with ' + oopses(n, 'ripped bag', 'ripped bags') + '.', D + 'with ' + oopses(n, 'squish', 'squishes') + '|and ' + oopses(n, 'ripped bag', 'ripped bags') + '.');
+    for (let n = 1; n <= 18; n++) o.push('Hint: ' + plural(n, 'point', 'points') + ' of food are left|and the bags have room for ' + plural(n, 'point', 'points') + '.');
+    for (const l of [...new Set(SHOPS.flatMap(s => s.orders).flatMap(d => (d.big || []).map(b => b[1])))]) for (const b of [1, 2, 3]) for (let h = 1; h <= l; h++) o.push('Paper bag ' + b + ' holds ' + l + ' points|and has ' + h + ' already.');
+    for (const w of [3, 2, 1]) for (const [k, x] of [...POOL[w].map(p => [0, p[1]]), [1, FROZEN[w][1]]]) { o.push('Put the ' + x + ' in a paper bag! ' + capFirst(x) + ' in the bag. ' + capFirst(x) + ' back on the counter. Got the ' + x + '! Put the ' + x + ' back down.', 'The ' + x + ' is ' + WNAME[w] + '|' + plural(w, 'point', 'points') + '.',
+        'Phew, the ' + x + ' popped back into shape! Hint: tap ' + x + ' in the bag to take it back out. The ' + x + ' weighs more, so it has to go underneath.', 'Tip: tap ' + x + ' in the bag to take it back out|then put the ' + x + ' in first.', 'The ' + x + '|squashed the ' + x + '!');
+      if (k) o.push(capFirst(x) + '|that is frozen food.'); for (const b of k ? ['the cold bag'] : ['the bag', 'paper bag 1', 'paper bag 2']) o.push('Hint: next, put the ' + x + '|' + WNAME[w] + '|in ' + b + '!'); } return o; })()`,
 };
 (async () => {
   const out = {}, b = await chromium.launch({ args: ['--mute-audio'] }), want = process.argv[2] || '';
