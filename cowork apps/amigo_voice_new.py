@@ -93,6 +93,14 @@ def voice(game):
         res = json.loads(r.stdout)
         if res["missing"]:
             raise RuntimeError("says %d lines that are not on its list: %s" % (len(res["missing"]), "; ".join(res["missing"][:5])))
+        lines = folder / "listen.json"
+        lines.write_text(json.dumps(res["listen"]), encoding="utf-8")
+        r = py313("amigo_voice_pieces.py", "listen", str(draft), str(lines), timeout=400)
+        if r.returncode:
+            raise RuntimeError("the listening test failed: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        rude = [t for t, h in json.loads(r.stdout.strip().splitlines()[-1]) if RUDE.search(h) and not RUDE.search(t)]
+        if rude:
+            raise RuntimeError("a joined sentence can sound rude, someone must listen: " + "; ".join(rude[:4]))
         if not res["said"]:
             raise RuntimeError("never spoke while it was being played")
     except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
