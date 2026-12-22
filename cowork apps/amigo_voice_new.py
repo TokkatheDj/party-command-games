@@ -13,6 +13,7 @@ import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+os.environ["PATH"] = r"C:\Program Files\nodejs;C:\Windows;" + os.environ.get("PATH", "")      # a scheduled task starts with a short PATH
 TAKES = Path(os.environ.get("LOCALAPPDATA", str(HERE))) / "amigo-voice-takes"
 WORKERS, MAX_PIECES, LIMIT, GOOD = 4, 350, 900, .8
 QUIET = {"creationflags": 0x08000000 | 0x00004000} if os.name == "nt" else {}          # no window, below-normal priority
