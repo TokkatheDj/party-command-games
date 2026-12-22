@@ -1,0 +1,538 @@
+<!-- CONCEPT: SIZE & ORDERING (prefix-flip sorting puzzle, like the "pancake problem") - Shelby's Turtle Tower: baby turtles want to sunbathe in a tidy tower on Shelby's rock, biggest at the bottom and smallest on top, but the only way to move them is to tap a turtle - it and every turtle on top of it flip over together as one bunch, so their order turns upside down; kids plan which turtle to flip from within a flip limit. Every tower is generated fresh and its fewest-flips answer found by a breadth-first search over every possible tower; a flip that doesn't get closer is a "wobble" that costs stars (0 wobbles = 3 stars, 1-2 = 2, more = 1), and running out of flips hops the tower back to try again. Five levels grow from 3 turtles with 2 spare flips and green "home" ticks, to 6 turtles with only 1 spare flip, then two Big kids levels (ages 9-11): Shell Up! (4 turtles) and Grand Tower (5 turtles) where every flip also turns the turtles over, so each must finish shell-up too; no home ticks, 1 spare flip, and towers are rejected if the simple "biggest to the top, then down" plan would fit. Hint points an arrow at the next useful turtle on levels 1-5 and caps stars at 2; stars saved when earned; run score (level x 10 x stars, + level x 10 for fewest flips) adds up until Home, best run saved as the high score the moment it's beaten; read-aloud; arrow keys + Enter. No timer, no losing. Ages 4-11. Big-kid hint: says how many flips the tower still needs against the flips left and asks which biggest turtle isn't home yet and where (and which way up) it must be before it can go down; never points at a turtle. [style: Clay / sound: Cartoon FX] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Shelby's Turtle Tower</title>
+<style>
+:root{
+  --bg:#e9e4f5; --panel:#f4f1fb; --text:#2a2340; --muted:#5b5470;
+  --btn:#6b4fd8; --btnText:#ffffff; --dark:#2a2340; --gold:#7a4e00;
+  --green:#2ec27e; --skin:#9ad17a; --belly:#f3dd8a; --rock:#b9b2c9;
+  --r:24px; --font:'Nunito','Trebuchet MS',sans-serif;
+  --clay: -4px -4px 10px rgba(255,255,255,.85), 6px 6px 14px rgba(70,50,140,.30);
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);
+  touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button{font-family:var(--font);cursor:pointer}
+.cbtn{background:var(--btn);color:var(--btnText);border:none;border-radius:var(--r);min-height:48px;padding:8px 18px;
+  font-size:clamp(15px,4vw,19px);font-weight:800;box-shadow:var(--clay);transition:transform .12s}
+.cbtn:active{transform:scale(.93)}
+.cbtn.soft{background:var(--panel);color:var(--text)}
+.cbtn:focus-visible,.turtle:focus-visible{outline:4px solid var(--dark);outline-offset:3px}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column}
+/* ---------- home ---------- */
+#home{overflow-y:auto;align-items:center;padding:16px 14px 28px}
+.homeIn{width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
+h1{margin:4px 0 0;font-weight:800;font-size:clamp(28px,8vw,44px);line-height:1.05;text-align:center;color:var(--text)}
+.mascot{font-size:clamp(44px,12vw,64px);text-align:center;line-height:1}
+.card{background:var(--panel);border-radius:var(--r);box-shadow:var(--clay);padding:12px 16px}
+.card p{margin:4px 0;font-size:clamp(15px,3.9vw,18px);line-height:1.35}
+.muted{color:var(--muted)}
+.levels{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:74px}
+.lv .num{font-size:13px;font-weight:700}
+.lv .stars{letter-spacing:2px;font-size:18px}
+.lv.big{background:var(--dark);grid-column:span 1}
+.badge{display:inline-block;background:#ffd23f;color:#1b1030;border-radius:12px;padding:1px 8px;font-size:12px;font-weight:800}
+.row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+/* ---------- game ---------- */
+#game{padding:8px 10px 10px;gap:6px}
+.top{display:flex;gap:8px;align-items:center}
+.top .ttl{flex:1;min-width:0;text-align:center;font-weight:800;font-size:clamp(16px,4.4vw,22px);overflow-wrap:anywhere}
+.top .cbtn{padding:6px 12px;min-width:48px}
+.info{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:space-between;font-weight:700;font-size:clamp(14px,3.8vw,17px)}
+.pill{background:var(--panel);border-radius:16px;padding:4px 12px;box-shadow:var(--clay)}
+#msg{background:var(--panel);border-radius:18px;padding:6px 12px;min-height:44px;display:flex;align-items:center;
+  font-size:clamp(14px,3.8vw,17px);line-height:1.25;box-shadow:var(--clay)}
+#msg span{display:block}
+#towerWrap{flex:1;min-height:0;position:relative;background:#cfe6f0;border-radius:var(--r);box-shadow:inset 4px 4px 10px rgba(40,60,90,.18);
+  overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:6px 8px 0}
+#tower{width:min(440px,92%);display:flex;flex-direction:column;align-items:center;gap:2px;--th:52px}
+.rockEl{width:min(480px,98%);height:22px;background:var(--rock);border-radius:30px 30px 0 0;box-shadow:inset -5px -5px 0 rgba(0,0,0,.08),inset 5px 5px 0 rgba(255,255,255,.45);flex:none}
+.turtle{position:relative;width:var(--w);height:var(--th);min-height:26px;background:none;border:none;padding:0;margin:0;flex:none}
+.tb{position:absolute;inset:0;transition:transform .2s}
+.belly .tb{transform:scaleY(-1)}
+.shell{position:absolute;left:8%;right:15%;top:6%;bottom:24%;background:var(--c);border:3px solid var(--dark);
+  border-radius:50% 50% 14px 14px / 100% 100% 14px 14px;box-shadow:inset -6px -5px 0 rgba(0,0,0,.14),inset 5px 4px 0 rgba(255,255,255,.35)}
+.shell::after{content:"";position:absolute;left:30%;right:30%;top:28%;bottom:22%;border:2px solid rgba(42,35,64,.35);border-radius:40%}
+.belly .shell::after{left:12%;right:12%;top:22%;bottom:14%;background:var(--belly);border:2px solid var(--dark)}
+.head{position:absolute;left:calc(85% - 6px);top:22%;height:48%;aspect-ratio:1;border-radius:50%;background:var(--skin);border:3px solid var(--dark)}
+.head::after{content:"";position:absolute;right:22%;top:26%;width:20%;height:20%;border-radius:50%;background:var(--dark)}
+.leg{position:absolute;bottom:2%;width:11%;height:30%;background:var(--skin);border:3px solid var(--dark);border-radius:0 0 10px 10px}
+.l1{left:18%}.l2{right:28%}
+.belly .leg{animation:wave .5s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.home .shell::before{content:"\2713";position:absolute;left:-14px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;
+  background:var(--green);color:#1b1030;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid var(--dark)}
+.hintme .shell{outline:4px dashed var(--btn);outline-offset:3px}
+.hintme::before{content:"\1F449";position:absolute;left:-34px;top:50%;font-size:26px;transform:translateY(-50%);animation:poke .6s ease-in-out infinite alternate}
+@keyframes poke{from{margin-left:-6px}to{margin-left:4px}}
+.happy .tb{animation:hop .45s ease-in-out 3 alternate}
+@keyframes hop{to{transform:translateY(-8px)}}
+.bottom{display:flex;gap:10px}
+.bottom .cbtn{flex:1;min-width:0}
+/* ---------- win ---------- */
+#win{position:absolute;inset:0;background:rgba(42,35,64,.55);display:flex;align-items:center;justify-content:center;padding:14px;overflow-y:auto}
+.winBox{background:var(--panel);border-radius:var(--r);box-shadow:var(--clay);padding:18px;width:min(420px,100%);text-align:center;display:flex;flex-direction:column;gap:10px}
+.winBox h2{margin:0;font-size:clamp(24px,7vw,34px);font-weight:800}
+.bigStars{font-size:44px;color:var(--gold);letter-spacing:6px}
+.hiCard{text-align:center;font-weight:800;font-size:clamp(16px,4.4vw,20px)}
+.newHi{display:inline-block;background:#ffd23f;color:#1b1030;border-radius:14px;padding:2px 12px;font-weight:800}
+.scoreLine{margin:0;font-size:18px;font-weight:800}
+@media (prefers-reduced-motion: reduce){ .belly .leg,.hintme::before,.happy .tb{animation:none} }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <div class="homeIn">
+      <div class="mascot" aria-hidden="true">🐢</div>
+      <h1>Shelby's Turtle Tower</h1>
+      <div class="card">
+        <p>The baby turtles want to sunbathe in a tidy tower: <b>biggest at the bottom, smallest on top</b>.</p>
+        <p class="muted">Tap a turtle: it and every turtle on top of it flip over together, so their order turns upside down. Plan your flips before you run out!</p>
+      </div>
+      <div class="card"><p class="hiCard" id="hiHome">High score: 0</p>
+        <p class="muted" style="text-align:center">Finish towers one after another to build your score. Harder levels and more stars score more, and using the fewest flips earns a bonus. Going Home starts a new score.</p></div>
+      <div class="levels" id="levels"></div>
+      <div class="row">
+        <button class="cbtn soft" id="muteHome" aria-pressed="false">Sound on</button>
+      </div>
+      <p class="muted" style="text-align:center;margin:0;font-size:14px">Big kids levels: every flip turns turtles over too, so each one must end shell-up.</p>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen" hidden>
+    <div class="top">
+      <button class="cbtn soft" id="homeBtn">Home</button>
+      <div class="ttl" id="lvTitle">Level</div>
+      <button class="cbtn soft" id="readBtn">Read</button>
+    </div>
+    <div class="info">
+      <span class="pill" id="flipsLeft">Flips left: 0</span>
+      <span class="pill" id="scoreTxt">Score: 0 · Best: 0</span>
+      <span class="pill" id="goalTxt">Goal: big at the bottom</span>
+    </div>
+    <div id="msg" aria-live="polite"><span id="msgTxt"></span></div>
+    <div id="towerWrap"><div id="tower"></div><div class="rockEl" aria-hidden="true"></div></div>
+    <div class="bottom">
+      <button class="cbtn soft" id="hintBtn">Hint</button>
+      <button class="cbtn" id="restartBtn">Start over</button>
+    </div>
+  </section>
+
+  <!-- WIN -->
+  <div id="win" hidden>
+    <div class="winBox" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <h2 id="winTitle">Tower done!</h2>
+      <div class="bigStars"><span aria-hidden="true" id="winStars">★★★</span><span class="sr" id="winStarsSr">3 stars</span></div>
+      <p id="winTxt" style="margin:0;font-size:17px"></p>
+      <p class="scoreLine" id="winScore"></p>
+      <p style="margin:0" id="winHi" hidden><span class="newHi">New high score!</span></p>
+      <div class="row">
+        <button class="cbtn" id="nextBtn">Next level</button>
+        <button class="cbtn soft" id="againBtn">New tower</button>
+        <button class="cbtn soft" id="winHome">Home</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ---------------- storage ---------------- */
+const KEY = 'cowork-shelby-turtle-tower-';
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let best = load(KEY + 'stars', {}); if (!best || typeof best !== 'object') best = {};
+let muted = !!load(KEY + 'muted', false);
+let hiScore = Number(load(KEY + 'hiscore', 0)) || 0;
+let runScore = 0;            // points this run: towers in a row until the player goes Home
+
+/* ---------------- levels ---------------- */
+const LEVELS = [
+  { name: 'Sunny Rock',  n: 3, slack: 2, minOpt: 1 },
+  { name: 'Lily Log',    n: 4, slack: 2, minOpt: 2 },
+  { name: 'Reed Bank',   n: 5, slack: 2, minOpt: 3 },
+  { name: 'Pebble Pile', n: 5, slack: 1, minOpt: 4 },
+  { name: 'Big Splash',  n: 6, slack: 1, minOpt: 5 },
+  { name: 'Shell Up!',   n: 4, slack: 1, minOpt: 5, signed: true, big: true },
+  { name: 'Grand Tower', n: 5, slack: 1, minOpt: 7, signed: true, big: true }
+];
+const COLORS = ['#ff9f1c', '#ffd23f', '#7ad3f0', '#f28ab2', '#b59cff', '#7fd67f'];
+
+/* ---------------- puzzle logic ---------------- */
+// a tower is an array, index 0 = top. Value +s = size s shell-up, -s = size s upside down.
+function flipArr(a, i, signed) {
+  const top = a.slice(0, i + 1).reverse().map(v => signed ? -v : v);
+  return top.concat(a.slice(i + 1));
+}
+const TABLES = {};
+function table(n, signed) {           // fewest flips from every tower to the goal (BFS out from the goal; a flip undoes itself)
+  const id = n + (signed ? 's' : 'u');
+  if (TABLES[id]) return TABLES[id];
+  const goal = Array.from({ length: n }, (_, i) => i + 1);
+  const m = new Map([[goal.join(','), 0]]);
+  let q = [goal];
+  while (q.length) {
+    const nq = [];
+    for (const a of q) {
+      const d = m.get(a.join(','));
+      for (let i = 0; i < n; i++) {
+        const b = flipArr(a, i, signed), k = b.join(',');
+        if (!m.has(k)) { m.set(k, d + 1); nq.push(b); }
+      }
+    }
+    q = nq;
+  }
+  return (TABLES[id] = m);
+}
+function distOf(a, signed) { const d = table(a.length, signed).get(a.join(',')); return d === undefined ? Infinity : d; }
+function greedyFlips(a0, signed) {    // the simple plan: biggest-not-home to the top, (turn it), flip it down
+  let a = a0.slice(), c = 0;
+  for (let k = a.length; k >= 1; k--) {
+    const p = a.findIndex(v => Math.abs(v) === k);
+    if (p === k - 1 && a[p] === k) continue;
+    if (p !== 0) { a = flipArr(a, p, signed); c++; }
+    if (signed && a[0] === k) { a = flipArr(a, 0, signed); c++; }
+    a = flipArr(a, k - 1, signed); c++;
+  }
+  return c;
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function genTower(L) {
+  const t = table(L.n, !!L.signed);
+  for (let tries = 0; tries < 20000; tries++) {
+    let a = shuffle(Array.from({ length: L.n }, (_, i) => i + 1));
+    if (L.signed) a = a.map(v => Math.random() < 0.5 ? -v : v);
+    const d = t.get(a.join(','));
+    if (d === undefined || d < L.minOpt || d === 0) continue;     // must be solvable and not already done
+    if (L.big && greedyFlips(a, !!L.signed) <= d + L.slack) continue; // the simple plan must not fit the limit
+    return { arr: a, d };
+  }
+  let bestK = null, bd = -1;                                      // fallback: the hardest tower there is
+  for (const [k, d] of t) if (d > bd) { bd = d; bestK = k; }
+  return { arr: bestK.split(',').map(Number), d: bd };
+}
+function homeFrom(a) { let j = a.length - 1; while (j >= 0 && a[j] === j + 1) j--; return j + 1; }
+
+/* ---------------- sound: Cartoon FX ---------------- */
+let AC = null, master = null, noiseBuf = null;
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.8;
+      master.connect(comp); comp.connect(AC.destination);
+    } catch (e) { AC = null; return null; }
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function envGain(t, peak, atk, rel) {
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + atk + rel);
+  g.connect(master); return g;
+}
+function boing(f0, f1, dur = 0.35, when = 0, vol = 0.32) {      // sine sweep with vibrato
+  const c = ac(); if (!c) return;
+  const t = c.currentTime + when, o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
+  lfo.frequency.value = 13; lg.gain.value = Math.max(f0, f1) * 0.05; lfo.connect(lg); lg.connect(o.frequency);
+  o.connect(envGain(t, vol, 0.012, dur));
+  o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+}
+function pop(f = 900, when = 0) {                                 // noise tick + short blip, 40 ms
+  const c = ac(); if (!c) return;
+  const t = c.currentTime + when;
+  if (!noiseBuf) { noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.2), c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const n = c.createBufferSource(), bp = c.createBiquadFilter();
+  n.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 1.4;
+  n.connect(bp); bp.connect(envGain(t, 0.28, 0.005, 0.04)); n.start(t); n.stop(t + 0.07);
+  const o = c.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.04);
+  o.connect(envGain(t, 0.25, 0.005, 0.045)); o.start(t); o.stop(t + 0.09);
+}
+function slide(f0, f1, dur = 0.5, when = 0, vol = 0.2) {         // slide whistle
+  const c = ac(); if (!c) return;
+  const t = c.currentTime + when, o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur);
+  lfo.frequency.value = 6; lg.gain.value = 12; lfo.connect(lg); lg.connect(o.frequency);
+  o.connect(envGain(t, vol, 0.02, dur));
+  o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+}
+const sfx = {
+  tap: () => pop(900),
+  lift: () => slide(480, 1050, 0.32),
+  land: () => { boing(220, 520, 0.3, 0); pop(1300, 0.06); },
+  wobble: () => boing(520, 170, 0.5, 0, 0.28),
+  motif: () => { boing(200, 400, 0.18, 0); boing(300, 600, 0.18, 0.19); pop(1200, 0.4); slide(600, 1500, 0.42, 0.46); },
+  win: () => { pop(800, 0); pop(1000, 0.1); pop(1300, 0.2); slide(500, 1600, 0.5, 0.3); boing(300, 700, 0.3, 0.85); },
+  oops: () => slide(900, 260, 0.7, 0, 0.18)
+};
+function setMuted(m) {
+  muted = m; save(KEY + 'muted', m);
+  if (master) master.gain.value = m ? 0 : 0.8;
+  const b = $('muteHome'); b.textContent = m ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(m));
+}
+
+/* ---------------- speech ---------------- */
+function speak(text) {
+  try {
+    if (!('speechSynthesis' in window) || muted) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[^\w\s.,!?'-]/g, ' '));
+    u.rate = 0.95; u.pitch = 1.1; speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------------- ui ---------------- */
+const $ = id => document.getElementById(id);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const reduced = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+let S = null;   // the current game; a fresh object every new tower, so old timers can tell they're stale
+
+function showScreen(id) {
+  for (const s of ['home', 'game']) $(s).hidden = s !== id;
+  $('win').hidden = true;
+}
+function starStr(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
+function showScore() {
+  $('scoreTxt').textContent = `Score: ${runScore} · Best: ${hiScore}`;
+  $('hiHome').textContent = 'High score: ' + hiScore + (hiScore ? '' : ' (finish a tower to score points!)');
+}
+function endRun() { runScore = 0; showScore(); }
+function buildHome() {
+  showScore();
+  const box = $('levels'); box.innerHTML = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button');
+    const st = best[i] || 0;
+    b.className = 'cbtn lv' + (L.big ? ' big' : '');
+    b.innerHTML = `<span class="num">Level ${i + 1}${L.big ? ' <span class="badge">Big kids 9-11</span>' : ''}</span>` +
+      `<span>${L.name}</span><span class="stars" aria-hidden="true">${starStr(st)}</span><span class="sr">${plural(st, 'star', 'stars')}</span>`;
+    b.addEventListener('click', () => { sfx.tap(); startLevel(i); });
+    box.appendChild(b);
+  });
+}
+function setMsg(t, read) { $('msgTxt').textContent = t; if (read) speak(t); }
+
+function startLevel(li) {
+  const L = LEVELS[li], g = genTower(L);
+  S = { li, L, start: g.arr.slice(), arr: g.arr.slice(), opt: g.d, limit: g.d + L.slack,
+        flips: 0, wobbles: 0, hint: false, busy: false, won: false, hintIdx: -1 };
+  showScreen('game');
+  $('lvTitle').textContent = `${li + 1}. ${L.name}`;
+  $('goalTxt').textContent = L.signed ? 'Goal: big at bottom + shell-up' : 'Goal: big at the bottom';
+  disarmAll();
+  showScore();
+  render();
+  sizeTower();
+  sfx.motif();
+  const intro = li === 0
+    ? 'Tap a turtle. It and every turtle on top of it flip over together!'
+    : L.signed ? 'Big kids: every flip turns turtles over too. Finish with all of them shell-up!'
+    : `Sort the tower in ${plural(S.limit, 'flip', 'flips')} or fewer.`;
+  setMsg(intro, true);
+}
+
+function render() {
+  const tw = $('tower'); tw.innerHTML = '';
+  const n = S.L.n, hf = homeFrom(S.arr);
+  S.arr.forEach((v, idx) => {
+    const s = Math.abs(v), up = v > 0;
+    const b = document.createElement('button');
+    b.className = 'turtle' + (up ? '' : ' belly') + (!S.L.big && idx >= hf ? ' home' : '') + (idx === S.hintIdx ? ' hintme' : '');
+    b.style.setProperty('--w', (34 + 66 * s / n).toFixed(1) + '%');
+    b.style.setProperty('--c', COLORS[s - 1]);
+    b.setAttribute('aria-label', `Turtle size ${s}, ${up ? 'shell up' : 'upside down'}. Flip it and all above it`);
+    b.innerHTML = '<span class="tb"><span class="leg l1"></span><span class="leg l2"></span><span class="shell"></span><span class="head"></span></span>';
+    b.addEventListener('click', () => doFlip(idx));
+    tw.appendChild(b);
+  });
+  $('flipsLeft').textContent = 'Flips left: ' + Math.max(0, S.limit - S.flips);
+}
+function sizeTower() {
+  if (!S) return;
+  const h = $('towerWrap').clientHeight - 34;
+  const th = Math.max(26, Math.min(60, Math.floor(h / (S.L.n + 0.4)) - 2));
+  $('tower').style.setProperty('--th', th + 'px');
+}
+try { new ResizeObserver(sizeTower).observe($('towerWrap')); } catch (e) { addEventListener('resize', sizeTower); }
+
+function animateFlip(i, done) {
+  const els = [...$('tower').querySelectorAll('.turtle')].slice(0, i + 1);
+  let finished = false;
+  const finish = () => { if (finished) return; finished = true; done(); };
+  if (reduced || !els.length || !els[0].animate) { setTimeout(finish, 120); return; }
+  const tr = $('tower').getBoundingClientRect();
+  const r0 = els[0].getBoundingClientRect(), r1 = els[els.length - 1].getBoundingClientRect();
+  const cx = tr.left + tr.width / 2, cy = (r0.top + r1.bottom) / 2;
+  const kf = [
+    { transform: 'translateY(0px) rotate(0deg)' },
+    { transform: 'translateY(-26px) rotate(0deg)', offset: 0.22 },
+    { transform: 'translateY(-26px) rotate(180deg)', offset: 0.8 },
+    { transform: 'translateY(0px) rotate(180deg)' }
+  ];
+  els.forEach(el => {
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = `${cx - r.left}px ${cy - r.top}px`;
+    el.style.zIndex = 5;
+    const a = el.animate(kf, { duration: 720, easing: 'ease-in-out', fill: 'forwards' });
+    a.onfinish = finish;
+  });
+  setTimeout(finish, 1000);
+}
+
+function doFlip(i) {
+  if (!S || S.busy || S.won || S.flips >= S.limit) return;
+  const mine = S, signed = !!S.L.signed, before = distOf(S.arr, signed);
+  S.busy = true; S.hintIdx = -1;
+  [...$('tower').querySelectorAll('.hintme')].forEach(e => e.classList.remove('hintme'));
+  sfx.lift();
+  animateFlip(i, () => {
+    if (S !== mine) return;
+    S.arr = flipArr(S.arr, i, signed); S.flips++;
+    const after = distOf(S.arr, signed), left = S.limit - S.flips;
+    render();
+    S.busy = false;
+    if (after === 0) return winLevel();
+    if (after >= before) { S.wobbles++; sfx.wobble(); setMsg('Wobble! That flip did not get the tower closer. Think again.', false); }
+    else { sfx.land(); setMsg(S.L.big ? 'Flip!' : 'Nice flip! ' + (left ? plural(left, 'flip', 'flips') + ' left.' : ''), false); }
+    if (left <= 0) outOfFlips();
+    else if (after > left) setMsg('Oh no, this tower needs more flips than you have left. Tap Start over and plan again!', false);
+  });
+}
+function outOfFlips() {
+  const mine = S;
+  S.busy = true;
+  sfx.oops();
+  setMsg('Out of flips! The turtles hop back to the start. Try a new plan!', true);
+  setTimeout(() => {
+    if (S !== mine) return;
+    S.arr = S.start.slice(); S.flips = 0; S.busy = false; render();
+  }, 1600);
+}
+function restartTower() {
+  if (!S) return;
+  S.arr = S.start.slice(); S.flips = 0; S.hintIdx = -1; S.busy = false;
+  render(); setMsg('Back to the start. You have ' + plural(S.limit, 'flip', 'flips') + '.', false);
+}
+
+function hint() {
+  if (!S || S.busy || S.won) return;
+  const signed = !!S.L.signed, d = distOf(S.arr, signed), left = S.limit - S.flips;
+  S.hint = true;
+  if (S.L.big) {                       // big kids: nudge the thinking, never point at a turtle
+    let t;
+    if (d > left) t = `This tower needs at least ${plural(d, 'more flip', 'more flips')}, but you have ${left} left. Start over and plan from the top.`;
+    else {
+      const hf = homeFrom(S.arr);
+      t = `It needs ${plural(d, 'more flip', 'more flips')} and you have ${left} left. Which is the biggest turtle that is not home yet? ` +
+          'To go down to its spot it must be on top first. Which way up must it be, since flipping turns it over?';
+      if (hf < S.arr.length) t += ' (The bottom ' + plural(S.arr.length - hf, 'turtle is', 'turtles are') + ' already home.)';
+    }
+    setMsg(t + ' (Hint: best is now 2 stars.)', true);
+    return;
+  }
+  if (d > left) { setMsg('Too few flips left for this tower. Tap Start over and try again!', true); return; }
+  let idx = 0;
+  for (let i = 0; i < S.arr.length; i++) if (distOf(flipArr(S.arr, i, signed), signed) === d - 1) { idx = i; break; }
+  S.hintIdx = idx;
+  render();
+  setMsg('Tap the turtle with the pointing hand! (Hint: best is now 2 stars.)', true);
+}
+
+function winLevel() {
+  const mine = S;
+  S.won = true;
+  let stars = S.wobbles === 0 ? 3 : S.wobbles <= 2 ? 2 : 1;
+  if (S.hint) stars = Math.min(stars, 2);
+  if ((best[S.li] || 0) < stars) { best[S.li] = stars; save(KEY + 'stars', best); }   // saved the moment it's earned
+  const lvNum = S.li + 1, perfect = S.flips === S.opt && !S.hint;   // no bonus when a hint pointed the way
+  const pts = lvNum * 10 * stars + (perfect ? lvNum * 10 : 0);   // harder levels are worth more
+  runScore += pts;
+  const newHi = runScore > hiScore;
+  if (newHi) { hiScore = runScore; save(KEY + 'hiscore', hiScore); }  // saved the moment it's earned
+  showScore();
+  [...$('tower').querySelectorAll('.turtle')].forEach(e => e.classList.add('happy'));
+  sfx.win();
+  setMsg('Hooray! A perfect sunny tower!', false);
+  setTimeout(() => {
+    if (S !== mine) return;
+    $('winStars').textContent = starStr(stars);
+    $('winStarsSr').textContent = plural(stars, 'star', 'stars');
+    $('winTxt').textContent = `You used ${plural(S.flips + 0, 'flip', 'flips')} (fewest possible: ${S.opt}). ` +
+      (S.wobbles ? `${plural(S.wobbles, 'wobble', 'wobbles')}.` : 'No wobbles!') + (S.hint ? ' You used a hint.' : '');
+    $('winScore').textContent = `+${plural(pts, 'point', 'points')}${perfect ? ' (fewest-flips bonus!)' : ''} · Score: ${runScore}`;
+    $('winHi').hidden = !newHi;
+    $('nextBtn').hidden = S.li >= LEVELS.length - 1;
+    $('win').hidden = false;
+    speak('Tower done! ' + plural(stars, 'star', 'stars') + '. Plus ' + plural(pts, 'point', 'points') + (newHi ? '. New high score!' : '.'));
+    ($('nextBtn').hidden ? $('againBtn') : $('nextBtn')).focus();
+  }, 1300);
+}
+
+/* ---------------- confirm (two taps, 700 ms apart; any other tap disarms) ---------------- */
+const confirms = [];
+function makeConfirm(btn, label, armedLabel, needed, action) {
+  const c = { btn, label, armedAt: 0 };
+  confirms.push(c);
+  btn.addEventListener('click', () => {
+    if (!needed()) { c.armedAt = 0; btn.textContent = label; action(); return; }
+    const now = performance.now();
+    if (c.armedAt && now - c.armedAt >= 700 && now - c.armedAt < 5000) { c.armedAt = 0; btn.textContent = label; action(); return; }
+    if (c.armedAt && now - c.armedAt < 700) return;           // a double-tap does not confirm by itself
+    c.armedAt = now; btn.textContent = armedLabel;
+  });
+  document.addEventListener('click', e => {
+    const o = e.target.closest && e.target.closest('button,input,select,a,label');
+    if (!o || o === btn || !c.armedAt) return;
+    c.armedAt = 0; btn.textContent = label;
+  }, true);
+}
+function disarmAll() { confirms.forEach(c => { c.armedAt = 0; c.btn.textContent = c.label; }); }
+const midGame = () => !!S && !S.won && S.flips > 0;
+makeConfirm($('restartBtn'), 'Start over', 'Tap again to start over',
+  () => midGame() && !S.busy && distOf(S.arr, !!S.L.signed) <= S.limit - S.flips, () => { if (S && !S.busy) { sfx.tap(); restartTower(); } });
+makeConfirm($('homeBtn'), 'Home', 'Tap again: Home', midGame, () => { S = null; endRun(); try { speechSynthesis.cancel(); } catch (e) {} buildHome(); showScreen('home'); });
+
+$('hintBtn').addEventListener('click', () => { sfx.tap(); hint(); });
+$('readBtn').addEventListener('click', () => { ac(); speak($('msgTxt').textContent); });
+$('muteHome').addEventListener('click', () => { setMuted(!muted); if (!muted) sfx.tap(); });
+$('nextBtn').addEventListener('click', () => { sfx.tap(); startLevel(Math.min(S.li + 1, LEVELS.length - 1)); });
+$('againBtn').addEventListener('click', () => { sfx.tap(); startLevel(S.li); });
+$('winHome').addEventListener('click', () => { sfx.tap(); S = null; endRun(); buildHome(); showScreen('home'); });
+
+/* arrow keys move between turtles; Enter / Space flips */
+$('tower').addEventListener('keydown', e => {
+  const ts = [...$('tower').querySelectorAll('.turtle')], i = ts.indexOf(document.activeElement);
+  if (i < 0) return;
+  if (e.key === 'ArrowUp' && i > 0) { ts[i - 1].focus(); e.preventDefault(); }
+  if (e.key === 'ArrowDown' && i < ts.length - 1) { ts[i + 1].focus(); e.preventDefault(); }
+});
+
+setMuted(muted);
+buildHome();
+showScreen('home');
+
+/* double-tap guard: the second tap of a double-tap must not press the next screen's button */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;   // fast-tap areas, keyboard and scripted clicks: leave alone
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
