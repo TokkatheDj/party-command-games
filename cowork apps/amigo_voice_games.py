@@ -82,7 +82,7 @@ def main():
             html = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\r?\n", "", raw, flags=re.S)
             html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
             block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player.rstrip(), "</script>", END, ""])
-            at = re.search(r"^[ \t]*<script\b", html, re.M).start()
+            at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
             html = html[:at] + block.replace("\n", nl) + html[at:]
             game.write_bytes(html.encode("utf-8"))
             print("%4d sentences %5.0f KB  %s" % (len(clips), sum(map(len, clips.values())) / 1024, game.name), flush=True)
