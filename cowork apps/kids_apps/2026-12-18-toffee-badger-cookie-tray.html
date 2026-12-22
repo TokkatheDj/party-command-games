@@ -1,0 +1,589 @@
+<!-- CONCEPT: FRIENDLY TURN-TAKING (Chomp-style take-away game against a kind AI) - Toffee's Cookie Tray: Toffee the badger has baked a tray of cookies, and one corner cookie is a SOUR LEMON; kids and Toffee take turns scooping - tap a cookie (it and every cookie above it and to its right lift up), tap it again or press Take to scoop them all into your jar - and whoever is left with only the sour lemon has to eat it and puckers up, so the other player wins the round. Toffee is kind and chatty ("Yum, good scoop!"); on the early trays he sometimes makes friendly mistakes so little kids can win, and every tray is solved exactly by a memoised game-tree search so stars reward real planning: a scoop that hands Toffee a winning tray is a slip (0 slips = 3 stars, 1-2 = 2, more = 1) and losing a round costs the round. Five trays grow from a 2x3 Little Tray to a 4x4 Big Tray as Toffee plays better, then two Big kids levels (ages 9-11) against a perfect Toffee: Baker's Challenge (4x5 tray, kid moves first, checked winnable) and Bitten Tray (a fresh odd-shaped tray each time, checked so the child can win but only 1-2 of their scoops do, rejected if a one-cookie nibble wins). Hint glows a winning cookie on trays 1-5 and caps stars at 2; stars saved the moment they are earned; read-aloud; arrow keys + Enter. No timer. Ages 4-11. Big-kid hint: says how many of the child's scoops leave Toffee stuck and asks "after my scoop, could Toffee leave ME a tray like this?", or for two-row and L-shaped trays asks them to count the rows or edges and compare; never glows, points at or names a cookie. [style: Storybook / sound: Marimba] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Toffee's Cookie Tray</title>
+<style>
+:root{
+  --bg:#fbf3e0; --panel:#fffaf0; --ink:#2b1d0e; --muted:#6b5536;
+  --btn:#8c2f39; --btnText:#ffffff; --tray:#e8dcc2; --trayEdge:#b9a57f;
+  --dough:#dba35e; --chip:#4a2c17; --lemon:#f5d443; --pick:#8c2f39; --tpick:#3d5a80; --glow:#2f6b3a;
+  --gap:clamp(8px,2.2vw,14px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  background:var(--bg);color:var(--ink);font-family:Merriweather,Georgia,"Times New Roman",serif}
+button{font-family:inherit;color:inherit;cursor:pointer}
+.screen{height:100%;overflow-y:auto;overflow-x:hidden}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- buttons ---------- */
+.btn{min-height:48px;min-width:48px;padding:10px 16px;border:2px solid var(--ink);border-radius:6px;background:var(--btn);color:var(--btnText);
+  font-size:clamp(15px,4vw,18px);font-weight:700;box-shadow:0 3px 0 var(--ink);transition:transform .08s}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.btn.soft{background:var(--panel);color:var(--ink)}
+.btn:disabled{background:var(--panel);color:var(--muted);box-shadow:none;border-style:dashed;cursor:default}
+.btn:focus-visible,.ck:focus-visible,.lv:focus-visible{outline:3px solid var(--tpick);outline-offset:2px}
+
+/* ---------- home ---------- */
+#home .wrap{max-width:640px;margin:0 auto;padding:16px 16px 28px}
+h1{font-size:clamp(28px,8vw,44px);margin:6px 0 2px;line-height:1.1;text-align:center;letter-spacing:.5px}
+.sub{text-align:center;color:var(--muted);font-size:clamp(14px,3.8vw,17px);margin:0 0 6px;font-style:italic}
+.hero{display:flex;align-items:center;justify-content:center;gap:12px;font-size:clamp(46px,14vw,70px);margin:6px 0}
+.hero .tray-mini{font-size:.6em}
+.intro{background:var(--panel);border:2px solid var(--ink);border-radius:6px;padding:12px 14px;font-size:clamp(14px,3.8vw,17px);line-height:1.55}
+.intro::first-letter{float:left;font-size:3.1em;line-height:.85;padding:4px 8px 0 0;font-weight:900;color:var(--btn)}
+.rule{border:0;height:14px;margin:14px 0;background:none;position:relative;text-align:center}
+.rule::before{content:"";position:absolute;left:8%;right:8%;top:50%;border-top:1px solid var(--muted)}
+.rule::after{content:"\2766";position:relative;background:var(--bg);padding:0 10px;color:var(--btn);font-size:16px;top:-4px}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px}
+.lv{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:84px;padding:10px 12px;text-align:left;
+  background:var(--panel);border:2px solid var(--ink);border-radius:6px;box-shadow:0 3px 0 var(--ink);min-width:0}
+.lv:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.lv .nm{font-weight:900;font-size:clamp(15px,4vw,18px);overflow-wrap:anywhere}
+.lv .sz{color:var(--muted);font-size:14px}
+.lv .st{font-size:18px;letter-spacing:2px;color:var(--ink)}
+.lv.big{border-width:3px}
+.badge{display:inline-block;background:var(--btn);color:var(--btnText);font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px;margin-left:4px;vertical-align:middle}
+.homebar{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.foot{color:var(--muted);text-align:center;font-size:13px;margin-top:12px}
+
+/* ---------- game ---------- */
+#game{display:grid;grid-template-columns:1fr;grid-template-rows:auto auto minmax(210px,1fr) auto auto;gap:8px;padding:8px 10px 12px;max-width:720px;margin:0 auto;min-height:100%}
+.top{display:flex;align-items:center;gap:8px;min-width:0}
+.top .title{flex:1;min-width:0;text-align:center;font-weight:900;font-size:clamp(16px,4.4vw,21px);overflow-wrap:anywhere}
+.top .stars{font-size:15px;color:var(--muted);white-space:nowrap}
+.chat{display:flex;align-items:center;gap:10px;min-width:0}
+.toffee{flex:none;width:64px;height:64px;border:2px solid var(--ink);border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:38px;position:relative}
+.toffee .hat{position:absolute;top:-13px;font-size:22px}
+.toffee.sour{animation:shake .5s}
+.bubble{flex:1;min-width:0;background:var(--panel);border:2px solid var(--ink);border-radius:6px;padding:8px 11px;font-size:clamp(14px,3.9vw,17px);line-height:1.4;min-height:58px;display:flex;align-items:center;position:relative}
+.bubble::before{content:"";position:absolute;left:-9px;top:50%;width:14px;height:14px;background:var(--panel);border-left:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translateY(-50%) rotate(45deg)}
+.bubble span{overflow-wrap:anywhere}
+#trayWrap{display:grid;place-items:center;min-height:0;min-width:0}
+#tray{--ck:52px;display:grid;gap:6px;padding:12px;background:var(--tray);border:3px solid var(--ink);border-radius:6px;box-shadow:inset 0 0 0 5px var(--trayEdge)}
+.cell{width:var(--ck);height:var(--ck)}
+.ck{width:var(--ck);height:var(--ck);padding:0;border:0;background:none;border-radius:50%;position:relative;transition:transform .18s}
+.ck svg{width:100%;height:100%;display:block;pointer-events:none}
+.ck.pick{transform:translateY(-6px) scale(1.06)}
+.ck.pick::after,.ck.tpick::after,.ck.glow::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:4px solid var(--pick)}
+.ck.tpick{transform:translateY(-6px)}
+.ck.tpick::after{border-color:var(--tpick);border-style:dashed}
+.ck.glow::after{border-color:var(--glow);border-style:solid;animation:pulse 1.2s ease-in-out infinite}
+.ck.eaten{transform:scale(.35);pointer-events:none}
+.ck.eaten svg{visibility:hidden}
+.ck.eaten::before{content:"";position:absolute;left:30%;top:40%;width:8px;height:8px;border-radius:50%;background:var(--trayEdge);box-shadow:14px 6px 0 -1px var(--trayEdge),5px 14px 0 -2px var(--trayEdge)}
+.ck.lemon.no{animation:shake .4s}
+.jars{display:flex;justify-content:space-between;gap:10px}
+.jar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--panel);border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-size:15px}
+.jar b{font-size:20px}
+.jar.on{border-width:3px;box-shadow:0 0 0 2px var(--btn)}
+.jar .who{overflow-wrap:anywhere;min-width:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.acts .btn{flex:1 1 96px}
+#take{flex:2 1 150px}
+
+/* result panel */
+#result{position:fixed;inset:0;background:rgba(43,29,14,.55);display:grid;place-items:center;padding:16px;overflow-y:auto}
+#result .card{background:var(--panel);border:3px solid var(--ink);border-radius:6px;max-width:420px;width:100%;padding:18px;text-align:center;box-shadow:0 6px 0 var(--ink)}
+#result .big{font-size:56px;margin:0}
+#result h2{margin:6px 0;font-size:clamp(22px,6vw,28px)}
+#result p{margin:6px 0 12px;line-height:1.5}
+#result .rstars{font-size:34px;letter-spacing:6px;margin:4px 0 10px}
+#result .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#result .row .btn{flex:1 1 120px}
+
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (prefers-reduced-motion: reduce){ .ck.glow::after,.toffee.sour,.ck.lemon.no{animation:none} .ck{transition:none} }
+
+/* phone held sideways */
+@media (orientation:landscape) and (max-height:520px){
+  #game{max-width:none;grid-template-columns:minmax(0,1fr) minmax(250px,40%);grid-template-rows:auto auto 1fr auto;padding:6px 10px}
+  .top{grid-column:1 / -1}
+  #trayWrap{grid-column:1;grid-row:2 / span 3}
+  .chat{grid-column:2;grid-row:2}
+  .jars{grid-column:2;grid-row:3;align-self:start}
+  .acts{grid-column:2;grid-row:4}
+  .toffee{width:52px;height:52px;font-size:30px}
+  .acts .btn{min-height:46px;padding:8px 10px}
+}
+</style>
+</head>
+<body>
+
+<section id="home" class="screen" aria-labelledby="ttl">
+  <div class="wrap">
+    <div class="hero" aria-hidden="true"><span>🦡</span><span class="tray-mini">🍪🍪🍋</span></div>
+    <h1 id="ttl">Toffee's Cookie Tray</h1>
+    <p class="sub">Take turns scooping cookies with Toffee the badger - and leave him the sour lemon!</p>
+    <p class="intro">Toffee baked a tray of cookies, but the one in the corner is a sour lemon cookie. Take turns: tap a cookie and it lifts up with every cookie above it and to its right. Tap it again (or press Take) to scoop them all. Whoever is left with only the sour lemon has to eat it - pucker up! - and the other player wins.</p>
+    <div class="rule" role="presentation"></div>
+    <div class="levels" id="levels"></div>
+    <div class="homebar">
+      <button class="btn soft" id="muteH" aria-pressed="false">🔊 Sound on</button>
+    </div>
+    <p class="foot">Trays 1-5: Toffee is still learning. Big kids: Toffee plays his very best.</p>
+  </div>
+</section>
+
+<section id="gameScr" class="screen" hidden>
+  <div id="game">
+    <div class="top">
+      <button class="btn soft" id="homeBtn" aria-label="Home">🏠</button>
+      <div class="title" id="lvTitle">Little Tray</div>
+      <div class="stars" id="lvStars" aria-live="off"></div>
+      <button class="btn soft" id="mute" aria-pressed="false" aria-label="Sound">🔊</button>
+    </div>
+    <div class="chat">
+      <div class="toffee" id="toffee" aria-hidden="true"><span class="hat">👨‍🍳</span>🦡</div>
+      <div class="bubble" aria-live="polite"><span id="say">Hello!</span></div>
+    </div>
+    <div id="trayWrap"><div id="tray" aria-label="Cookie tray"></div></div>
+    <div class="jars">
+      <div class="jar" id="jarK"><span aria-hidden="true">🫙</span><span class="who">You <b id="eatK">0</b></span></div>
+      <div class="jar" id="jarT"><span aria-hidden="true">🦡</span><span class="who">Toffee <b id="eatT">0</b></span></div>
+    </div>
+    <div class="acts">
+      <button class="btn" id="take" disabled>Take!</button>
+      <button class="btn soft" id="hintBtn">💡 Hint</button>
+      <button class="btn soft" id="readBtn">🗣️ Read</button>
+      <button class="btn soft" id="restartBtn">↺ New tray</button>
+    </div>
+  </div>
+</section>
+
+<div id="result" hidden role="dialog" aria-modal="true" aria-labelledby="rTitle">
+  <div class="card">
+    <p class="big" id="rFace" aria-hidden="true">🎉</p>
+    <h2 id="rTitle">You win!</h2>
+    <div class="rstars" id="rStars"></div>
+    <p id="rText"></p>
+    <div class="row">
+      <button class="btn" id="rNext">Next tray</button>
+      <button class="btn soft" id="rAgain">Play again</button>
+      <button class="btn soft" id="rHome">Home</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- storage (never throws) ---------- */
+const NS = 'cowork-toffee-cookies-';
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const $ = s => document.querySelector(s);
+
+/* ---------- levels ---------- */
+const LEVELS = [
+  { name: 'Little Tray', rows: 2, cols: 3, kind: 0 },
+  { name: 'Snack Tray', rows: 3, cols: 3, kind: 0.25 },
+  { name: 'Long Tray', rows: 2, cols: 5, kind: 0.4 },
+  { name: 'Party Tray', rows: 3, cols: 4, kind: 0.55 },
+  { name: 'Big Tray', rows: 4, cols: 4, kind: 0.7 },
+  { name: "Baker's Challenge", rows: 4, cols: 5, kind: 1, big: true },
+  { name: 'Bitten Tray', rows: 5, cols: 6, kind: 1, big: true, bitten: true },
+];
+let stars = load(NS + 'stars', []);
+if (!Array.isArray(stars)) stars = [];
+
+/* ---------- the game maths: heights per column, lemon at column 0 row 0 ---------- */
+const memo = new Map();
+const onlyLemon = h => h[0] === 1 && !(h[1] > 0);
+const count = h => h.reduce((a, b) => a + b, 0);
+function moves(h) { const out = []; for (let c = 0; c < h.length; c++) for (let r = 0; r < h[c]; r++) if (c || r) out.push([c, r]); return out; }
+const scoop = (h, c, r) => h.map((v, i) => i >= c ? Math.min(v, r) : v);
+function wins(h) {               // can the player about to move force a win?
+  if (onlyLemon(h)) return false;
+  const k = h.join(',');
+  if (memo.has(k)) return memo.get(k);
+  let w = false;
+  for (const [c, r] of moves(h)) if (!wins(scoop(h, c, r))) { w = true; break; }
+  memo.set(k, w);
+  return w;
+}
+const winningMoves = h => moves(h).filter(([c, r]) => !wins(scoop(h, c, r)));
+const takenBy = (h, c, r) => count(h) - count(scoop(h, c, r));
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+
+function genBitten() {            // odd-shaped tray: child can win, but only 1-2 scoops do, and no single-cookie nibble wins
+  for (let t = 0; t < 2000; t++) {
+    const cols = 5 + (Math.random() < 0.5 ? 1 : 0), h = [];
+    let prev = 4 + (Math.random() < 0.6 ? 1 : 0);
+    for (let c = 0; c < cols; c++) {
+      const drop = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * 2);
+      const v = Math.max(c === 0 ? 3 : 0, prev - (c === 0 ? 0 : drop));
+      h.push(v); prev = v;
+    }
+    while (h.length && h[h.length - 1] === 0) h.pop();
+    const n = count(h);
+    if (h.length < 4 || n < 13 || n > 24 || h.every(v => v === h[0])) continue;
+    if (!wins(h)) continue;
+    const wm = winningMoves(h);
+    if (wm.length > 2) continue;
+    if (wm.some(([c, r]) => takenBy(h, c, r) === 1)) continue;
+    return h;
+  }
+  return [4, 4, 4, 4, 4];
+}
+
+/* ---------- sound: Marimba kit (FM) ---------- */
+let AC = null, master = null, muted = !!load(NS + 'muted', false);
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.8;
+      master.connect(comp); comp.connect(AC.destination);
+    } catch (e) { AC = null; return null; }
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function mar(f, t = 0, dur = 0.4, vol = 0.3, idx = 3) {
+  const a = ac(); if (!a || muted) return;
+  const now = a.currentTime + t;
+  const car = a.createOscillator(), mod = a.createOscillator(), mg = a.createGain(), g = a.createGain();
+  car.type = 'sine'; mod.type = 'sine';
+  car.frequency.value = f; mod.frequency.value = f * 4;
+  mg.gain.setValueAtTime(f * idx, now);
+  mg.gain.exponentialRampToValueAtTime(f * 0.02 + 1, now + 0.09);
+  mod.connect(mg); mg.connect(car.frequency); car.connect(g); g.connect(master);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  car.start(now); mod.start(now); car.stop(now + dur + 0.05); mod.stop(now + dur + 0.05);
+}
+const SFX = {
+  motif() { [523, 659, 784, 1047].forEach((f, i) => mar(f, i * 0.11, 0.42, 0.3)); },
+  tap() { mar(880, 0, 0.22, 0.22, 2); },
+  lift() { mar(659, 0, 0.25, 0.24); mar(784, 0.05, 0.3, 0.24); },
+  take(n) { const s = [784, 659, 587, 523, 440]; for (let i = 0; i < Math.min(n, 5); i++) mar(s[i], i * 0.05, 0.3, 0.28, 6); },
+  toffee(n) { const s = [392, 330, 294, 262, 220]; for (let i = 0; i < Math.min(n, 5); i++) mar(s[i], i * 0.06, 0.35, 0.28, 5); },
+  no() { mar(262, 0, 0.18, 0.3, 2); mar(247, 0.12, 0.22, 0.3, 2); },
+  hint() { mar(698, 0, 0.3, 0.22, 1.5); mar(880, 0.1, 0.4, 0.22, 1.5); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => mar(f, i * 0.13, 0.45, 0.32)); mar(1047, 0.6, 0.9, 0.28); mar(784, 0.6, 0.9, 0.2); },
+  sour() { [392, 349, 311, 233].forEach((f, i) => mar(f, i * 0.2, 0.5, 0.3, 7)); },
+};
+function setMute(m) {
+  muted = m; save(NS + 'muted', m);
+  if (master) master.gain.value = m ? 0 : 0.8;
+  for (const b of [$('#mute'), $('#muteH')]) b.setAttribute('aria-pressed', String(!m));
+  $('#muteH').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
+  $('#mute').textContent = m ? '🔇' : '🔊';
+  $('#mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
+}
+
+/* ---------- speech ---------- */
+let lastSay = '';
+function say(t) { lastSay = t; $('#say').textContent = t; }
+function readAloud() {
+  try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(lastSay); u.rate = 0.95; u.pitch = 1.1; speechSynthesis.speak(u); } catch (e) {}
+}
+
+/* ---------- cookie art ---------- */
+function cookieSVG(seed, lemon) {
+  if (lemon) return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#f5d443" stroke="#2b1d0e" stroke-width="5"/>' +
+    '<circle cx="50" cy="50" r="33" fill="#fbe98a" stroke="#c9a51c" stroke-width="3"/>' +
+    [0, 60, 120].map(a => `<line x1="${50 - 33 * Math.cos(a * Math.PI / 180)}" y1="${50 - 33 * Math.sin(a * Math.PI / 180)}" x2="${50 + 33 * Math.cos(a * Math.PI / 180)}" y2="${50 + 33 * Math.sin(a * Math.PI / 180)}" stroke="#c9a51c" stroke-width="3"/>`).join('') +
+    '<path d="M36 44 l8 4 M64 44 l-8 4" stroke="#2b1d0e" stroke-width="4" stroke-linecap="round"/><path d="M38 64 q6 -6 12 0 q6 6 12 0" fill="none" stroke="#2b1d0e" stroke-width="4" stroke-linecap="round"/></svg>';
+  let s = seed * 9301 + 49297, chips = '';
+  const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 5; i++) { const a = r() * 6.28, d = 8 + r() * 22; chips += `<circle cx="${(50 + Math.cos(a) * d).toFixed(1)}" cy="${(50 + Math.sin(a) * d).toFixed(1)}" r="${(5 + r() * 3).toFixed(1)}" fill="#4a2c17"/>`; }
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#dba35e" stroke="#2b1d0e" stroke-width="5"/>' +
+    '<path d="M20 38 q10 -14 26 -18" fill="none" stroke="#f0c98a" stroke-width="5" stroke-linecap="round"/>' + chips + '</svg>';
+}
+
+/* ---------- state ---------- */
+let S = null, gidSeq = 0;
+function newGame(lv) {
+  const L = LEVELS[lv];
+  const h = L.bitten ? genBitten() : Array(L.cols).fill(L.rows);
+  S = { gid: ++gidSeq, lv, L, h, start: h.slice(), turn: 'kid', sel: null, selAt: 0, hint: false, slips: 0, eatK: 0, eatT: 0, over: false };
+  buildTray();
+  $('#lvTitle').textContent = L.name + (L.big ? ' (Big kids)' : '');
+  showStars();
+  resetRestart();
+  $('#result').hidden = true;
+  $('#toffee').classList.remove('sour');
+  updateUI();
+  say(L.big ? (L.bitten ? "Someone nibbled this tray! It's a brand-new shape. You go first - I'll play my very best!" : "Baker's Challenge! You go first, and I'll play my very best. Think ahead!")
+    : lv === 0 ? "Hi, I'm Toffee! Tap a cookie to lift it up. Leave the sour lemon for me!" : "Fresh cookies! You go first.");
+  SFX.motif();
+}
+function showStars() { const n = stars[S.lv] || 0; $('#lvStars').textContent = n ? '★'.repeat(n) + '☆'.repeat(3 - n) : ''; $('#lvStars').setAttribute('aria-label', n ? `Best: ${n} star${n === 1 ? '' : 's'}` : 'No stars yet'); }
+
+function buildTray() {
+  const tray = $('#tray'), h = S.start, R = Math.max(...h), C = h.length;
+  tray.innerHTML = '';
+  tray.style.gridTemplateColumns = `repeat(${C}, var(--ck))`;
+  S.R = R; S.C = C;
+  for (let r = R - 1; r >= 0; r--) for (let c = 0; c < C; c++) {
+    if (r >= h[c]) { const d = document.createElement('div'); d.className = 'cell'; tray.appendChild(d); continue; }
+    const b = document.createElement('button');
+    const lemon = !c && !r;
+    b.className = 'ck' + (lemon ? ' lemon' : '');
+    b.dataset.c = c; b.dataset.r = r;
+    b.innerHTML = cookieSVG(c * 7 + r * 13 + 3, lemon);
+    b.setAttribute('aria-label', lemon ? 'Sour lemon cookie, bottom left corner' : `Cookie, column ${c + 1}, row ${r + 1}`);
+    b.addEventListener('click', () => tapCookie(c, r, b));
+    tray.appendChild(b);
+  }
+  fit();
+}
+const ckAt = (c, r) => $(`#tray .ck[data-c="${c}"][data-r="${r}"]`);
+const alive = (c, r) => S && c >= 0 && c < S.h.length && r >= 0 && r < S.h[c];
+
+function fit() {
+  if (!S) return;
+  const box = $('#trayWrap').getBoundingClientRect();
+  const w = box.width - 34, hh = box.height - 34;
+  let cs = Math.floor(Math.min(64, (w - (S.C - 1) * 6) / S.C, (hh - (S.R - 1) * 6) / S.R));
+  $('#tray').style.setProperty('--ck', Math.max(42, cs || 52) + 'px');
+}
+
+function clearMarks(cls) { document.querySelectorAll('#tray .ck.' + cls).forEach(b => b.classList.remove(cls)); }
+function markScoop(c, r, cls) {
+  clearMarks(cls);
+  for (let cc = c; cc < S.h.length; cc++) for (let rr = r; rr < S.h[cc]; rr++) { const b = ckAt(cc, rr); if (b) b.classList.add(cls); }
+}
+
+function updateUI() {
+  $('#eatK').textContent = S.eatK; $('#eatT').textContent = S.eatT;
+  $('#jarK').classList.toggle('on', S.turn === 'kid' && !S.over);
+  $('#jarT').classList.toggle('on', S.turn === 'toffee' && !S.over);
+  $('#take').disabled = !(S.turn === 'kid' && S.sel && !S.over);
+  $('#hintBtn').disabled = S.turn !== 'kid' || S.over;
+  const n = S.sel ? takenBy(S.h, S.sel[0], S.sel[1]) : 0;
+  $('#take').textContent = S.sel ? `Take ${n} cookie${n === 1 ? '' : 's'}!` : 'Take!';
+  document.querySelectorAll('#tray .ck').forEach(b => {
+    const c = +b.dataset.c, r = +b.dataset.r, on = alive(c, r);
+    b.classList.toggle('eaten', !on);
+    b.disabled = !on || S.over;
+  });
+}
+
+/* ---------- kid turn ---------- */
+function tapCookie(c, r, b) {
+  ac();
+  if (!S || S.over || S.turn !== 'kid' || !alive(c, r)) return;
+  if (!c && !r) {
+    SFX.no(); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    say("That's the sour lemon! Leave it for me... hee hee. Pick another cookie.");
+    return;
+  }
+  if (S.sel && S.sel[0] === c && S.sel[1] === r) {
+    if (performance.now() - S.selAt < 350) return;    // a quick double-tap only lifts it
+    doTake();
+    return;
+  }
+  S.sel = [c, r]; S.selAt = performance.now();
+  clearMarks('glow');
+  markScoop(c, r, 'pick');
+  const n = takenBy(S.h, c, r);
+  SFX.lift();
+  say(n === 1 ? 'Just this one cookie? Tap it again, or press Take.' : `That lifts ${n} cookies. Tap again, or press Take - or pick a different one.`);
+  updateUI();
+}
+
+function doTake() {
+  if (!S || S.over || S.turn !== 'kid' || !S.sel) return;
+  const [c, r] = S.sel, n = takenBy(S.h, c, r);
+  if (wins(S.h) && wins(scoop(S.h, c, r))) S.slips++;   // had a winning scoop, chose one that lets Toffee win
+  S.h = scoop(S.h, c, r); S.eatK += n; S.sel = null;
+  clearMarks('pick'); clearMarks('glow');
+  SFX.take(n);
+  if (onlyLemon(S.h)) { S.turn = 'toffee'; updateUI(); finish(true); return; }
+  S.turn = 'toffee';
+  say(rnd(['Yum, good scoop!', 'Ooh, crunchy! My turn...', 'Nice one! Let me think...', 'Mmm! Now me...']));
+  updateUI();
+  toffeeTurn();
+}
+
+/* ---------- Toffee's turn ---------- */
+function chooseToffee() {
+  const h = S.h, wm = winningMoves(h);
+  if (wm.length && Math.random() < S.L.kind) return rnd(wm);
+  const all = moves(h);
+  if (S.L.kind >= 1) return rnd(all.filter(([c, r]) => takenBy(h, c, r) === 1)) || rnd(all);   // perfect Toffee, lost position: drag it out
+  const small = all.filter(([c, r]) => takenBy(h, c, r) <= 3);
+  return (small.length && Math.random() < 0.7) ? rnd(small) : rnd(all);
+}
+function toffeeTurn() {
+  const mine = S.gid;
+  setTimeout(() => {
+    if (!S || S.gid !== mine || S.over) return;
+    const [c, r] = chooseToffee();
+    markScoop(c, r, 'tpick');
+    say("Hmm... I'll scoop these!");
+    setTimeout(() => {
+      if (!S || S.gid !== mine || S.over) return;
+      const n = takenBy(S.h, c, r);
+      S.h = scoop(S.h, c, r); S.eatT += n;
+      clearMarks('tpick');
+      SFX.toffee(n);
+      if (onlyLemon(S.h)) { updateUI(); finish(false); return; }
+      S.turn = 'kid';
+      updateUI();
+      say(S.lv === 0 && S.eatK + S.eatT < 4 ? 'Your turn! Tap a cookie to see what it lifts.' : rnd(['Your turn!', 'Your go! Which cookie?', 'Over to you!', 'Your turn - think ahead!']));
+    }, 750);
+  }, 700);
+}
+
+/* ---------- end of a round ---------- */
+function finish(kidWon) {
+  S.over = true;
+  const mine = S.gid;
+  updateUI();
+  if (kidWon) {
+    let st = S.slips === 0 ? 3 : S.slips <= 2 ? 2 : 1;
+    if (S.hint) st = Math.min(st, 2);
+    if (st > (stars[S.lv] || 0)) { stars[S.lv] = st; save(NS + 'stars', stars); }   // saved the moment it is earned
+    showStars();
+    $('#toffee').classList.add('sour');
+    say('Only the sour lemon is left for me... PUCKER! You win!');
+    SFX.sour();
+    setTimeout(() => { if (S.gid !== mine) return; SFX.win(); showResult(true, st); }, 900);
+  } else {
+    say("Oh! Only the sour lemon is left for you. Pucker up! Let's play again!");
+    SFX.sour();
+    setTimeout(() => { if (S.gid !== mine) return; showResult(false, 0); }, 900);
+  }
+}
+function showResult(won, st) {
+  const last = S.lv === LEVELS.length - 1;
+  $('#rFace').textContent = won ? '🎉' : '🍋';
+  $('#rTitle').textContent = won ? 'You win!' : 'Pucker up!';
+  $('#rStars').textContent = won ? '★'.repeat(st) + '☆'.repeat(3 - st) : '';
+  $('#rStars').setAttribute('aria-label', won ? `${st} star${st === 1 ? '' : 's'}` : '');
+  let txt;
+  if (won) txt = st === 3 ? 'Toffee had to eat the sour lemon. You planned every scoop perfectly!'
+    : S.hint ? 'Toffee had to eat the sour lemon! Try without a hint for 3 stars.'
+    : 'Toffee had to eat the sour lemon! For 3 stars, look for scoops that leave Toffee with no good answer.';
+  else txt = S.L.big ? 'Toffee found the clever scoops this time. Every tray here CAN be won by going first - try again!' : 'The sour lemon was left for you this time. Try again - you can do it!';
+  $('#rText').textContent = txt;
+  $('#rNext').hidden = !won || last;
+  $('#rAgain').textContent = won ? 'Play again' : 'Try again';
+  $('#result').hidden = false;
+  (won && !last ? $('#rNext') : $('#rAgain')).focus();
+}
+
+/* ---------- hint ---------- */
+function hint() {
+  if (!S || S.over || S.turn !== 'kid') return;
+  const L = S.L;
+  S.hint = true;
+  SFX.hint();
+  if (L.big) {                       // big kids: nudge the thinking, never show the cookie
+    const wm = winningMoves(S.h).length, all = moves(S.h).length;
+    const R = Math.max(...S.h), Lshape = S.h.slice(1).every(v => v <= 1) && S.h[0] > 1 && S.h.length > 1;
+    let q;
+    if (!wm) q = 'Toffee can answer every scoop on this tray now. Take one cookie at a time and watch how he answers - then try a fresh tray with what you learned.';
+    else if (R === 1) q = 'Only one row is left. What could you take so that Toffee is left with nothing but the lemon?';
+    else if (Lshape) q = 'Only the two edges next to the lemon are left. Count the cookies on each edge. What if both edges were the same length, and you copied Toffee every time?';
+    else if (R === 2) q = 'Two rows are left. Count the top row and the bottom row. How long should the top row be so that Toffee has no good answer?';
+    else q = `${wm} of your ${all} scoops ${wm === 1 ? 'leaves' : 'leave'} Toffee stuck. Before you tap, ask yourself: after my scoop, could Toffee leave ME a tray I can't win?`;
+    say('Big-kid tip: ' + q);
+    return;
+  }
+  const wm = winningMoves(S.h);
+  clearMarks('glow');
+  if (wm.length) {
+    const [c, r] = rnd(wm);
+    const b = ckAt(c, r); if (b) b.classList.add('glow');
+    say('Try the cookie with the green ring!');
+  } else {
+    const one = moves(S.h).find(([c, r]) => takenBy(S.h, c, r) === 1);
+    if (one) { const b = ckAt(one[0], one[1]); if (b) b.classList.add('glow'); }
+    say("Tricky tray! Take just one cookie - the green ring - and hope Toffee slips.");
+  }
+}
+
+/* ---------- tap-again confirm for New tray ---------- */
+let armedAt = 0;
+const RLABEL = '↺ New tray';
+function resetRestart() { armedAt = 0; $('#restartBtn').textContent = RLABEL; }
+document.addEventListener('click', e => {
+  const o = e.target.closest && e.target.closest('button,input,select,a,label');
+  if (!o || o === $('#restartBtn') || !armedAt) return;
+  resetRestart();
+}, true);
+$('#restartBtn').addEventListener('click', () => {
+  const now = performance.now();
+  if (!armedAt) { armedAt = now; $('#restartBtn').textContent = 'Tap again'; return; }
+  if (now - armedAt < 700) return;
+  resetRestart();
+  newGame(S.lv);
+});
+
+/* ---------- home ---------- */
+function buildHome() {
+  const box = $('#levels'); box.innerHTML = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button');
+    b.className = 'lv' + (L.big ? ' big' : '');
+    const n = stars[i] || 0;
+    const size = L.bitten ? 'A new odd shape each time' : `${L.cols} by ${L.rows} tray`;
+    b.innerHTML = `<span class="nm">${i + 1}. ${L.name}${L.big ? ' <span class="badge">Big kids</span>' : ''}</span>` +
+      `<span class="sz">${size}</span><span class="st" aria-hidden="true">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>` +
+      `<span class="sr">${n} of 3 stars</span>`;
+    b.addEventListener('click', () => { ac(); go('game'); newGame(i); });
+    box.appendChild(b);
+  });
+}
+function go(where) {
+  try { speechSynthesis.cancel(); } catch (e) {}
+  $('#home').hidden = where !== 'home';
+  $('#gameScr').hidden = where !== 'game';
+  $('#result').hidden = true;
+  if (where === 'home') { if (S) { S.gid = ++gidSeq; S.over = true; } buildHome(); }
+  else requestAnimationFrame(fit);
+}
+
+/* ---------- wiring ---------- */
+$('#take').addEventListener('click', doTake);
+$('#hintBtn').addEventListener('click', hint);
+$('#readBtn').addEventListener('click', readAloud);
+$('#homeBtn').addEventListener('click', () => go('home'));
+$('#mute').addEventListener('click', () => { setMute(!muted); if (!muted) SFX.tap(); });
+$('#muteH').addEventListener('click', () => { setMute(!muted); if (!muted) SFX.tap(); });
+$('#rNext').addEventListener('click', () => { go('game'); newGame(Math.min(S.lv + 1, LEVELS.length - 1)); });
+$('#rAgain').addEventListener('click', () => { go('game'); newGame(S.lv); });
+$('#rHome').addEventListener('click', () => go('home'));
+
+/* arrow keys move between cookies; Enter / Space press them */
+document.addEventListener('keydown', e => {
+  if (!S || $('#gameScr').hidden || !$('#result').hidden) return;
+  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+  const d = dirs[e.key]; if (!d) return;
+  e.preventDefault();
+  const f = document.activeElement;
+  let c, r;
+  if (f && f.classList && f.classList.contains('ck')) { c = +f.dataset.c; r = +f.dataset.r; }
+  else { const b = [...document.querySelectorAll('#tray .ck')].find(x => !x.disabled); if (b) b.focus(); return; }
+  for (let k = 1; k < 8; k++) {
+    const nc = c + d[0] * k, nr = r + d[1] * k;
+    if (nc < 0 || nr < 0 || nc >= S.C || nr >= S.R) break;
+    if (alive(nc, nr)) { const b = ckAt(nc, nr); if (b) { b.focus(); return; } }
+  }
+});
+
+try { new ResizeObserver(() => fit()).observe($('#trayWrap')); } catch (e) { addEventListener('resize', fit); }
+setMute(muted);
+buildHome();
+
+/* double-tap guard: a second tap must not press the next screen's button */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
