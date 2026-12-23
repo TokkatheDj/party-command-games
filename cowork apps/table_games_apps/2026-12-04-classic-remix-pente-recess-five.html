@@ -1,0 +1,804 @@
+<!-- CONCEPT: classic remix (Pente / five-in-a-row with pair captures) - Recess Five: two chalk teams, Crosses and Circles, take turns chalking marks on the crossings of a 13x13 chalkboard grid, racing to line up five in a row OR snip five pairs, where a new mark that traps exactly two rival marks between itself and another of yours erases them; the starter's second mark must land outside the fenced centre, a team 2+ pairs behind gets one Duster per game to wipe any rival mark instead of placing, and a match is first to 2 games with the starting team swapping each game | Players: 1 vs AI (3 levels) or 2 hot-seat | ~8 min [style: Chalkboard / sound: Music Box] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Recess Five</title>
+<style>
+:root{
+  --bg:#1f3a2e; --panel:#2a4a3b; --text:#f4f1e8; --muted:#c8d5c9;
+  --btn:#ffd166; --btnText:#1b1030; --x:#ffd166; --o:#ffb3c8;
+  --grid:#6f9381; --chalk:#f4f1e8;
+  --font:'Patrick Hand','Comic Sans MS','Chalkboard SE','Comic Neue',cursive;
+  --cell:26px; --gap:8px;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--font);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:-1px;padding:0;border:0}
+#app{height:100%;position:relative}
+.screen{height:100%;overflow-y:auto}
+
+/* ---------- buttons ---------- */
+.btn{min-height:44px;min-width:44px;padding:8px 16px;border-radius:10px;border:2px dashed var(--btnText);
+  background:var(--btn);color:var(--btnText);font-size:clamp(17px,4.4vw,21px);line-height:1.1}
+.btn:active{transform:translateY(1px) rotate(-.5deg)}
+.btn:disabled{background:var(--panel);color:var(--muted);border-color:var(--muted);cursor:default}
+.btn.ghost{background:transparent;color:var(--text);border-color:var(--muted)}
+.btn:focus-visible,.cell:focus-visible,.pick:focus-visible{outline:3px solid var(--btn);outline-offset:2px}
+.pick{min-height:44px;padding:6px 14px;border-radius:10px;border:2px dashed var(--muted);background:transparent;
+  color:var(--text);font-size:clamp(16px,4.2vw,20px)}
+.pick[aria-pressed="true"]{background:#14281f;border:2px solid var(--btn);color:#ffffff}
+.pick[aria-pressed="true"]::before{content:"✓ "}
+
+/* ---------- menu ---------- */
+#menu{display:flex;flex-direction:column;align-items:center;padding:18px 16px 28px}
+#menu::before{content:"";margin-top:auto}
+#menu::after{content:"";margin-bottom:auto}
+.card{width:min(560px,100%);background:var(--panel);border:2px dashed var(--muted);border-radius:12px;padding:18px 18px 20px}
+h1{margin:0;font-size:clamp(40px,12vw,64px);font-weight:400;letter-spacing:1px;line-height:1}
+.under{display:block;width:min(260px,70%);height:14px;margin:2px 0 10px}
+.under path{fill:none;stroke:var(--btn);stroke-width:3;stroke-linecap:round}
+.lead{margin:0 0 6px;font-size:clamp(18px,4.6vw,22px);line-height:1.3}
+.meta{margin:0 0 14px;color:var(--muted);font-size:clamp(16px,4vw,19px)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px}
+.lbl{width:100%;color:var(--muted);font-size:clamp(16px,4vw,19px);margin:0}
+.demo{display:flex;gap:10px;align-items:center;margin:4px 0 12px;color:var(--muted);font-size:17px}
+.demo svg{width:110px;height:34px;flex:none}
+.demo svg[viewBox="0 0 126 34"]{width:126px}
+.demo b{color:var(--text,#fff)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.steps{margin:6px 0 10px;padding-left:26px;font-size:clamp(17px,4.4vw,20px);line-height:1.35}
+.steps li{margin:0 0 12px}.steps .demo{margin:6px 0 0}
+.more{margin:0 0 12px}.more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;text-decoration:underline}
+.more ul{margin:4px 0 0}
+.startRow{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.startRow .btn{flex:1 1 140px}
+#record{margin:14px 0 0;color:var(--muted);font-size:16px;line-height:1.4}
+
+/* ---------- game ---------- */
+#game{display:grid;height:100%;padding:var(--gap);gap:6px;overflow:hidden;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  grid-template-areas:"top" "teams" "msg" "board" "acts"}
+.side{display:contents}
+.gtop{grid-area:top;display:flex;align-items:center;gap:6px;min-width:0}
+.gtop .ttl{font-size:clamp(24px,7vw,32px);line-height:1;flex:1;min-width:0}
+.gtop .ttl small{display:block;font-size:clamp(14px,3.6vw,16px);color:var(--muted)}
+.icon{min-width:44px;min-height:44px;padding:4px 10px;border-radius:10px;border:2px dashed var(--muted);
+  background:transparent;color:var(--text);font-size:18px}
+.icon[aria-pressed="false"]{color:var(--muted)}
+.teams{grid-area:teams;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.team{background:var(--panel);border:2px dashed var(--muted);border-radius:10px;padding:5px 8px;min-width:0;
+  display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:center}
+.team.on{border:3px solid var(--btn);padding:4px 7px;background:#14281f}
+.tmark{width:30px;height:30px;grid-row:span 2}
+.tname{font-size:clamp(17px,4.4vw,20px);line-height:1.05;overflow-wrap:anywhere;min-width:0}
+.tsub{font-size:clamp(14px,3.6vw,16px);color:var(--muted);line-height:1.1;min-width:0;overflow-wrap:anywhere}
+.team.on .tsub{color:var(--text)}
+.pairs{display:flex;gap:3px;grid-column:1 / -1;margin-top:3px;align-items:center}
+.pairs i{width:14px;height:14px;border-radius:50%;border:2px dashed var(--muted);display:block}
+.pairs i.f{border:2px solid var(--chalk);background:var(--chalk)}
+.pairs .dz{margin-left:auto;font-size:14px;color:var(--muted);font-style:normal}
+.team.on .pairs .dz{color:var(--text)}
+#msg{grid-area:msg;height:2.7em;line-height:1.3;font-size:clamp(16px,4.2vw,19px);overflow:hidden;
+  border-bottom:2px dashed var(--panel);padding:0 2px}
+#msg b{color:var(--btn);font-weight:400}
+#boardWrap{grid-area:board;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center}
+#board{position:relative;display:grid;grid-template-columns:repeat(13,1fr);grid-template-rows:repeat(13,1fr);
+  width:338px;height:338px;border:2px dashed var(--muted);border-radius:6px;background:var(--bg);flex:none}
+.cell{position:relative;border:0;padding:0;margin:0;background:transparent;min-width:0;min-height:0;color:var(--text)}
+.cell::before,.cell::after{content:"";position:absolute;background:var(--grid);pointer-events:none}
+.cell::before{left:0;right:0;top:calc(50% - 1px);height:2px}
+.cell::after{top:0;bottom:0;left:calc(50% - 1px);width:2px}
+.cell.el::before{left:50%}.cell.er::before{right:50%}
+.cell.et::after{top:50%}.cell.eb::after{bottom:50%}
+.star{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--grid);z-index:1}
+.mk{position:absolute;inset:6%;width:88%;height:88%;z-index:2;overflow:visible;pointer-events:none}
+.mk path,.mk circle{fill:none;stroke-width:2.8;stroke-linecap:round}
+.mk.x path{stroke:var(--x)} .mk.o circle{stroke:var(--o)}
+.mk.ghost{opacity:.55} .mk.ghost path,.mk.ghost circle{stroke-dasharray:3 2.5}
+.cell.sel{background:#14281f;border-radius:50%}
+.lm{position:absolute;left:50%;bottom:4%;width:30%;height:3px;margin-left:-15%;background:var(--chalk);border-radius:2px;z-index:3}
+.cell.win .mk path,.cell.win .mk circle{stroke-width:3.6}
+.cell.dt .mk{animation:wob 1.4s ease-in-out infinite}
+.cell.dt.sel .mk{animation:none;opacity:.45}
+@keyframes wob{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.puff{position:absolute;inset:8%;border-radius:50%;z-index:2;pointer-events:none;
+  border:2px dotted var(--chalk);animation:puff .8s ease-out forwards}
+@keyframes puff{from{transform:scale(.6);opacity:.9}to{transform:scale(1.35);opacity:0}}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+#overlay .fence{fill:none;stroke:var(--btn);stroke-width:2;stroke-dasharray:6 5}
+#overlay .wl{fill:none;stroke:var(--chalk);stroke-width:5;stroke-linecap:round;stroke-dasharray:1000;stroke-dashoffset:1000;
+  animation:draw .9s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.acts{grid-area:acts;display:flex;gap:6px;flex-wrap:wrap}
+.acts .btn{flex:1 1 0;min-width:0;padding:8px 8px}
+#dustBtn[aria-pressed="true"]{background:#14281f;color:#ffffff;border:2px solid var(--btn)}
+@media (orientation:landscape) and (max-height:560px){
+  #game{grid-template-columns:var(--bw,60vw) minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"board side"}
+  .side{display:flex;flex-direction:column;gap:6px;grid-area:side;overflow-y:auto;min-height:0;min-width:0}
+}
+
+/* ---------- modals ---------- */
+.modal{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:14px;background:#0f1f18}
+.modal.see{background:transparent;pointer-events:none}
+.mbox{width:min(520px,100%);max-height:100%;overflow-y:auto;background:var(--panel);border:2px dashed var(--muted);border-radius:12px;padding:16px 18px}
+.mbox h2{margin:0 0 4px;font-weight:400;font-size:clamp(28px,8vw,40px);line-height:1.05}
+.mbox ul{margin:6px 0 12px;padding-left:20px;font-size:clamp(16px,4.2vw,19px);line-height:1.35}
+.mbox li{margin-bottom:6px}
+.mbox p{font-size:clamp(17px,4.4vw,20px);margin:6px 0}
+.mbox .meta{margin:0}
+.mrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mrow .btn{flex:1 1 120px}
+@media (prefers-reduced-motion:reduce){
+  .cell.dt .mk,.puff,#overlay .wl{animation:none}
+  #overlay .wl{stroke-dashoffset:0}
+  .puff{opacity:0}
+}
+</style>
+</head>
+<body>
+<main id="app">
+
+<section id="menu" class="screen" aria-labelledby="ttl">
+  <div class="card">
+    <h1 id="ttl">Recess Five</h1>
+    <svg class="under" viewBox="0 0 260 14" aria-hidden="true"><path d="M3 9 C40 3 70 12 110 7 S190 3 257 8"/></svg>
+    <p class="lead">Take turns chalking a mark. There are two ways to win:</p>
+    <div class="demo" aria-hidden="true"><svg viewBox="0 0 126 34"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 10 L18 22 M18 10 L6 22" stroke="#ffd166"/><path d="M30 10 L42 22 M42 10 L30 22" stroke="#ffd166"/><path d="M54 10 L66 22 M66 10 L54 22" stroke="#ffd166"/><path d="M78 10 L90 22 M90 10 L78 22" stroke="#ffd166"/><path d="M102 10 L114 22 M114 10 L102 22" stroke="#ffd166"/></g></svg><span><b>5 in a row</b></span></div>
+    <div class="demo" aria-hidden="true"><svg viewBox="0 0 110 34"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 10 L18 22 M18 10 L6 22" stroke="#ffd166"/><circle cx="40" cy="16" r="7" stroke="#ffb3c8" stroke-dasharray="3 2.5" opacity=".75"/><circle cx="64" cy="16" r="7" stroke="#ffb3c8" stroke-dasharray="3 2.5" opacity=".75"/><path d="M82 10 L94 22 M94 10 L82 22" stroke="#ffd166"/></g></svg><span><b>or snip 5 pairs</b>: trap two rival marks between yours and they rub out</span></div>
+    <p class="sr">Two ways to win: chalk five marks in a row, or snip five pairs by trapping two rival marks between two of yours.</p>
+    <p class="meta">1 player vs Chalky (3 levels) or 2 players passing the device · about 8 minutes</p>
+    <p class="lbl" id="modeLbl">Who's playing?</p>
+    <div class="row" role="group" aria-labelledby="modeLbl">
+      <button class="pick" id="mAi" aria-pressed="true">vs Chalky</button>
+      <button class="pick" id="m2p" aria-pressed="false">2 players</button>
+    </div>
+    <div id="lvlBox">
+      <p class="lbl" id="lvlLbl">Chalky's level</p>
+      <div class="row" role="group" aria-labelledby="lvlLbl">
+        <button class="pick lv" data-lv="0" aria-pressed="false">Easy</button>
+        <button class="pick lv" data-lv="1" aria-pressed="true">Medium</button>
+        <button class="pick lv" data-lv="2" aria-pressed="false">Hard</button>
+      </div>
+    </div>
+    <p class="meta" id="sideNote">You play Crosses ✕ and start game 1. First to 2 games wins the match.</p>
+    <div class="startRow">
+      <button class="btn" id="startBtn">Start match</button>
+      <button class="btn ghost" id="rulesBtn">How to play</button>
+      <button class="btn ghost" id="sndMenu" aria-pressed="true">Sound: on</button>
+    </div>
+    <p id="record"></p>
+  </div>
+</section>
+
+<section id="game" class="screen" hidden aria-label="Recess Five game">
+  <div id="boardWrap">
+    <div id="board" aria-label="Chalkboard grid, 13 by 13 crossings">
+      <svg id="overlay" aria-hidden="true"></svg>
+    </div>
+  </div>
+  <div class="side">
+    <div class="gtop">
+      <h1 class="ttl">Recess Five<small id="matchLine">Game 1 · Match 0–0 · first to 2</small></h1>
+      <button class="icon" id="sndBtn" aria-pressed="true" aria-label="Sound">🔊</button>
+      <button class="icon" id="helpBtn" aria-label="How to play">?</button>
+    </div>
+    <div class="teams">
+      <div class="team" id="team1">
+        <svg class="tmark" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15" fill="none" stroke="#ffd166" stroke-width="2.8" stroke-linecap="round"/></svg>
+        <div class="tname" id="n1">Crosses</div>
+        <div class="tsub" id="s1">You</div>
+        <div class="pairs" id="p1"></div>
+      </div>
+      <div class="team" id="team2">
+        <svg class="tmark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5" fill="none" stroke="#ffb3c8" stroke-width="2.8"/></svg>
+        <div class="tname" id="n2">Circles</div>
+        <div class="tsub" id="s2">Chalky</div>
+        <div class="pairs" id="p2"></div>
+      </div>
+    </div>
+    <div id="msg" aria-live="polite"></div>
+    <div class="acts">
+      <button class="btn" id="placeBtn" disabled>Place</button>
+      <button class="btn ghost" id="dustBtn" aria-pressed="false" hidden>Duster</button>
+      <button class="btn" id="nextBtn" hidden>Next game</button>
+      <button class="btn ghost" id="menuBtn">Menu</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTtl" hidden>
+  <div class="mbox">
+    <h2 id="rulesTtl">How to play</h2>
+    <p class="meta">1 vs Chalky or 2 players · about 8 minutes</p>
+    <ol class="steps">
+      <li><b>Take turns.</b> Tap a crossing on the grid, then tap it again to chalk your mark there.</li>
+      <li><b>Win with 5 in a row.</b> Across, down or slanted all count.
+        <div class="demo" aria-hidden="true"><svg viewBox="0 0 126 34"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 10 L18 22 M18 10 L6 22" stroke="#ffd166"/><path d="M30 10 L42 22 M42 10 L30 22" stroke="#ffd166"/><path d="M54 10 L66 22 M66 10 L54 22" stroke="#ffd166"/><path d="M78 10 L90 22 M90 10 L78 22" stroke="#ffd166"/><path d="M102 10 L114 22 M114 10 L102 22" stroke="#ffd166"/></g></svg></div></li>
+      <li><b>Or win by snipping 5 pairs.</b> Put your marks on both ends of exactly two rival marks and those two rub out.
+        <div class="demo" aria-hidden="true"><svg viewBox="0 0 110 34"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 10 L18 22 M18 10 L6 22" stroke="#ffd166"/><circle cx="40" cy="16" r="7" stroke="#ffb3c8" stroke-dasharray="3 2.5" opacity=".75"/><circle cx="64" cy="16" r="7" stroke="#ffb3c8" stroke-dasharray="3 2.5" opacity=".75"/><path d="M82 10 L94 22 M94 10 L82 22" stroke="#ffd166"/></g></svg></div></li>
+    </ol>
+    <details class="more">
+      <summary>Extra rules</summary>
+      <ul>
+        <li><b>Safe gap:</b> you can chalk into the gap between two rival marks. Only the team that closes a trap snips.</li>
+        <li><b>First marks:</b> the starting team's first mark goes in the centre. Their second mark goes outside the dashed fence.</li>
+        <li><b>Duster:</b> once per game, a team 2 or more pairs behind may wipe one rival mark instead of chalking.</li>
+        <li><b>Full grid:</b> the team with more pairs wins.</li>
+        <li><b>Match:</b> first to 2 games. The starting team swaps each game.</li>
+      </ul>
+    </details>
+    <div class="mrow"><button class="btn" id="rulesClose">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal" id="endModal" role="dialog" aria-modal="true" aria-labelledby="endTtl" hidden>
+  <div class="mbox">
+    <h2 id="endTtl">Crosses win!</h2>
+    <p id="endWhy"></p>
+    <p id="endScore" class="meta"></p>
+    <div class="mrow">
+      <button class="btn" id="endNext">Next game</button>
+      <button class="btn ghost" id="endSee">See the board</button>
+      <button class="btn ghost" id="endMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+</main>
+<script>
+'use strict';
+/* ---------- storage (never throws) ---------- */
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KP = 'cowork-recessfive-prefs', KR = 'cowork-recessfive-record';
+const prefs = Object.assign({ mode: 'ai', level: 1, sound: true }, load(KP, {}) || {});
+let record = load(KR, null);
+if (!Array.isArray(record) || record.length !== 3) record = [0, 0, 0];
+
+/* ---------- sound: Music Box kit ---------- */
+let AC = null, master = null, verbIn = null;
+function audio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return AC; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    master = AC.createGain(); master.gain.value = prefs.sound ? 0.7 : 0;
+    master.connect(comp); comp.connect(AC.destination);
+    // generated noise impulse, scaled to unit energy so the reverb never clips
+    const len = Math.floor(AC.sampleRate * 1.3), ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch); let e = 0;
+      for (let i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * Math.exp(-3.6 * i / AC.sampleRate); e += d[i] * d[i]; }
+      const k = 1 / Math.sqrt(e); for (let i = 0; i < len; i++) d[i] *= k;
+    }
+    const cv = AC.createConvolver(); cv.normalize = false; cv.buffer = ir;
+    const wet = AC.createGain(); wet.gain.value = 0.35;
+    cv.connect(wet); wet.connect(master); verbIn = cv;
+  } catch (e) { AC = null; }
+  return AC;
+}
+function chime(f, when = 0, vol = 0.22, dur = 1.2) {
+  if (!prefs.sound || !audio()) return;
+  const t = AC.currentTime + 0.01 + when;
+  const env = AC.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(vol, t + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  env.connect(master); env.connect(verbIn);
+  const parts = [[f, 1, dur], [f * 3, 0.22, dur * 0.6], [Math.min(3000, Math.max(2000, f * 4.2)), 0.12, 0.18]];
+  for (const [pf, pv, pd] of parts) {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = pf;
+    g.gain.setValueAtTime(pv, t); g.gain.exponentialRampToValueAtTime(0.0001, t + pd);
+    o.connect(g); g.connect(env); o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+const SND = {
+  tick: () => chime(1568, 0, 0.07, 0.35),
+  place: team => team === 1 ? chime([1047, 1175, 1319][Math.floor(Math.random() * 3)], 0, 0.2, 1.1)
+                            : chime([659, 740, 784][Math.floor(Math.random() * 3)], 0, 0.2, 1.1),
+  snip: n => { for (let k = 0; k < n; k++) { chime(1319, 0.12 + k * 0.28, 0.2, 0.7); chime(880, 0.24 + k * 0.28, 0.2, 0.9); } },
+  fail: () => { chime(220, 0, 0.16, 0.45); chime(233, 0, 0.14, 0.45); },
+  dust: () => { [2093, 1760, 1568, 1319, 1175, 1047].forEach((f, k) => chime(f, k * 0.05, 0.12, 0.6)); },
+  start: () => { [523, 659, 784, 1047].forEach((f, k) => chime(f, k * 0.14, 0.2, 1.2)); },
+  win: () => { [784, 1047, 1319, 1568].forEach((f, k) => chime(f, k * 0.16, 0.22, 1.4)); chime(2093, 0.7, 0.14, 1.6); },
+  lose: () => { [659, 523, 440].forEach((f, k) => chime(f, k * 0.22, 0.18, 1.2)); }
+};
+function setSound(on) {
+  prefs.sound = on; save(KP, prefs);
+  if (master) master.gain.value = on ? 0.7 : 0;
+  for (const b of [$('sndBtn'), $('sndMenu')]) b.setAttribute('aria-pressed', String(on));
+  $('sndMenu').textContent = on ? 'Sound: on' : 'Sound: off';
+  $('sndBtn').textContent = on ? '🔊' : '🔈';
+}
+
+/* ---------- board geometry ---------- */
+const N = 13, NN = N * N, CEN = 6 * N + 6, WIN = 1e7;
+// starter's 2nd mark must be ≥ FENCE from centre (outside a 7x7 box). Sim mirrors: fence 3 → starter won 58-75%,
+// fence 4 → 57-60%, fence 5 → 35-45%.
+const FENCE = 4;
+const RR = new Int8Array(NN), CC = new Int8Array(NN);
+for (let i = 0; i < NN; i++) { RR[i] = Math.floor(i / N); CC[i] = i % N; }
+const at = (r, c) => (r < 0 || c < 0 || r >= N || c >= N) ? -1 : r * N + c;
+const cheb = (a, b) => Math.max(Math.abs(RR[a] - RR[b]), Math.abs(CC[a] - CC[b]));
+const D4 = [[0, 1], [1, 0], [1, 1], [1, -1]];
+const D8 = [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1], [-1, 1]];
+const WINS = [], CELLW = Array.from({ length: NN }, () => []);
+for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of D4) {
+  if (at(r + 4 * dr, c + 4 * dc) < 0) continue;
+  const w = []; for (let k = 0; k < 5; k++) w.push(at(r + k * dr, c + k * dc));
+  const id = WINS.length; WINS.push(w); for (const x of w) CELLW[x].push(id);
+}
+// CAPL[i]: lines [a, b, z] leaving i — a capture by colour c at i needs a,b rival and z = c
+const CAPL = Array.from({ length: NN }, () => []);
+for (let i = 0; i < NN; i++) for (const [dr, dc] of D8) {
+  const z = at(RR[i] + 3 * dr, CC[i] + 3 * dc);
+  if (z >= 0) CAPL[i].push([at(RR[i] + dr, CC[i] + dc), at(RR[i] + 2 * dr, CC[i] + 2 * dc), z]);
+}
+function capturesAt(b, i, c) {
+  const o = 3 - c, out = [];
+  for (const [a, m, z] of CAPL[i]) if (b[a] === o && b[m] === o && b[z] === c) out.push(a, m);
+  return out;
+}
+function fiveLine(b, i, c) {
+  for (const [dr, dc] of D4) {
+    const cells = [i];
+    for (let k = 1; ; k++) { const j = at(RR[i] + k * dr, CC[i] + k * dc); if (j < 0 || b[j] !== c) break; cells.push(j); }
+    for (let k = 1; ; k++) { const j = at(RR[i] - k * dr, CC[i] - k * dc); if (j < 0 || b[j] !== c) break; cells.unshift(j); }
+    if (cells.length >= 5) return cells;
+  }
+  return null;
+}
+function make(S, i, c) {
+  S.b[i] = c; const caps = capturesAt(S.b, i, c);
+  for (const x of caps) S.b[x] = 0; S.pairs[c] += caps.length >> 1; return caps;
+}
+function undo(S, i, c, caps) {
+  for (const x of caps) S.b[x] = 3 - c; S.b[i] = 0; S.pairs[c] -= caps.length >> 1;
+}
+
+/* ---------- AI: Chalky ---------- */
+const T = [0, 2, 14, 100, 900, 100000];
+const CAPV = [0, 220, 600, 1500, 4500, 100000];
+const capGain = (p, n) => CAPV[Math.min(5, p + n)] - CAPV[p];
+// static value of the position for colour c, who is about to move
+function evalSide(S, c) {
+  const b = S.b, o = 3 - c; let sc = 0, so = 0; const oWin = [];
+  for (let w = 0; w < WINS.length; w++) {
+    const cells = WINS[w]; let n1 = 0, n2 = 0, e = -1;
+    for (let k = 0; k < 5; k++) { const v = b[cells[k]]; if (v === c) n1++; else if (v === o) n2++; else e = cells[k]; }
+    if (n1 && n2) continue;
+    if (n1) { if (n1 === 4) return WIN - 1; sc += T[n1]; }
+    else if (n2) { so += T[n2]; if (n2 === 4 && !oWin.includes(e)) oWin.push(e); }
+  }
+  let vc = 0, vo = 0; // capture chances against c / against o
+  for (let i = 0; i < NN; i++) {
+    if (b[i]) continue;
+    for (const [a, m, z] of CAPL[i]) { const X = b[a]; if (X && b[m] === X && b[z] === 3 - X) { if (X === c) vc++; else vo++; } }
+  }
+  const pc = S.pairs[c], po = S.pairs[o];
+  if (pc === 4 && vo > 0) return WIN - 1;
+  let v = sc * 1.15 - so + CAPV[pc] - CAPV[po] + vo * capGain(pc, 1) * 0.5 - vc * capGain(po, 1) * 0.35;
+  if (oWin.length >= 2) v -= 60000;
+  if (po === 4 && vc >= 2) v -= 60000;
+  return v;
+}
+function heur(S, j, c) {
+  const b = S.b, o = 3 - c; let a = 0, d = 0;
+  const ws = CELLW[j];
+  for (let q = 0; q < ws.length; q++) {
+    const cells = WINS[ws[q]]; let n1 = 0, n2 = 0;
+    for (let k = 0; k < 5; k++) { const v = b[cells[k]]; if (v === c) n1++; else if (v === o) n2++; }
+    if (!n2) a += T[n1 + 1] - T[n1];
+    if (!n1) d += T[n2 + 1] - T[n2];
+  }
+  const cc = capturesAt(b, j, c).length >> 1; if (cc) a += capGain(S.pairs[c], cc) + 60;
+  const co = capturesAt(b, j, o).length >> 1; if (co) d += capGain(S.pairs[o], co);
+  return a + d * 0.95;
+}
+function genCands(S, c, K, filter) {
+  const b = S.b, near = new Uint8Array(NN); let any = false;
+  for (let i = 0; i < NN; i++) {
+    if (!b[i]) continue; any = true;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const j = at(RR[i] + dr, CC[i] + dc); if (j >= 0 && !b[j]) near[j] = 1; }
+  }
+  if (!any) return b[CEN] ? [] : [CEN];
+  const list = [];
+  for (let j = 0; j < NN; j++) if (near[j] && (!filter || filter(j))) list.push([heur(S, j, c), j]);
+  if (filter && !list.length) for (let j = 0; j < NN; j++) if (!b[j] && filter(j)) list.push([heur(S, j, c), j]);
+  list.sort((x, y) => y[0] - x[0]);
+  return list.slice(0, K).map(x => x[1]);
+}
+function negamax(S, c, depth, alpha, beta, K) {
+  if (depth === 0) return evalSide(S, c);
+  const cands = genCands(S, c, K[depth]);
+  if (!cands.length) return 0;
+  let best = -Infinity;
+  for (const i of cands) {
+    const caps = make(S, i, c); let v;
+    if (S.pairs[c] >= 5 || fiveLine(S.b, i, c)) v = WIN + depth;
+    else v = -negamax(S, 3 - c, depth - 1, -beta, -alpha, K);
+    undo(S, i, c, caps);
+    if (v > best) best = v; if (v > alpha) alpha = v; if (alpha >= beta) break;
+  }
+  return best;
+}
+const LEVELS = [
+  // sim with the STRONGER level moving second (as Chalky does in games 1 and 3), fence 4:
+  // Medium beat Easy 30/30, Hard beat Medium 12/12 (Hard used the Duster 10 times); Hard ≤ ~190 ms/move
+  { name: 'Easy', depth: 1, root: 24, noise: 700, K: [0, 0] },
+  { name: 'Medium', depth: 2, root: 16, noise: 120, K: [0, 12, 12] },
+  { name: 'Hard', depth: 4, root: 14, noise: 0, K: [0, 8, 8, 10] }
+];
+// st: { b, pairs, marks, starter, dusted }  → { type: 'place' | 'dust', i }
+function openingFilter(st, c) {
+  if (st.starter !== c) return null;
+  if (st.marks[c] === 0) return j => j === CEN;
+  if (st.marks[c] === 1) return j => cheb(j, CEN) >= FENCE;
+  return null;
+}
+function chooseMove(st, c, lvIdx, rnd = Math.random) {
+  const L = LEVELS[lvIdx], o = 3 - c;
+  const S = { b: Int8Array.from(st.b), pairs: st.pairs.slice() };
+  const filt = openingFilter(st, c);
+  if (filt && st.marks[c] === 0 && !S.b[CEN]) return { type: 'place', i: CEN };
+  const cands = genCands(S, c, L.root, filt);
+  if (!cands.length) return null;
+  let best = cands[0], bestV = -Infinity;
+  // full root window when noisy, so a pruned bound plus noise can't beat the real best move
+  let alpha = -Infinity;
+  for (const i of cands) {
+    const caps = make(S, i, c); let v;
+    if (S.pairs[c] >= 5 || fiveLine(S.b, i, c)) v = WIN + 9;
+    else v = -negamax(S, o, L.depth - 1, -Infinity, L.noise ? Infinity : -alpha, L.K);
+    undo(S, i, c, caps);
+    if (L.noise && Math.abs(v) < WIN / 8) v += (rnd() - 0.5) * 2 * L.noise;
+    if (v > bestV) { bestV = v; best = i; }
+    if (!L.noise && v > alpha) alpha = v;
+  }
+  // Duster: only when trailing by 2+ pairs, unused, and every placement loses
+  if (!st.dusted[c] && st.pairs[o] - st.pairs[c] >= 2 && bestV <= -WIN / 8) {
+    let dBest = -1, dV = -Infinity;
+    for (let x = 0; x < NN; x++) {
+      if (S.b[x] !== o) continue;
+      S.b[x] = 0;
+      const v = -(L.depth >= 3 ? negamax(S, o, 2, -Infinity, Infinity, [0, 8, 8]) : evalSide(S, o));
+      S.b[x] = o;
+      if (v > dV) { dV = v; dBest = x; }
+    }
+    if (dBest >= 0 && dV > bestV) return { type: 'dust', i: dBest };
+  }
+  return { type: 'place', i: best };
+}
+/* ---------- UI ---------- */
+function $(id) { return document.getElementById(id); }
+const NAMES = ['', 'Crosses', 'Circles'];
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const MK = {
+  1: g => `<svg class="mk x${g ? ' ghost' : ''}" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15"/></svg>`,
+  2: g => `<svg class="mk o${g ? ' ghost' : ''}" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5"/></svg>`
+};
+const STARS = new Set([at(3, 3), at(3, 9), at(9, 3), at(9, 9), CEN]);
+const boardEl = $('board'), overlay = $('overlay');
+const cells = [], cache = [];
+let focusIdx = CEN;
+for (let i = 0; i < NN; i++) {
+  const b = document.createElement('button');
+  b.className = 'cell' + (CC[i] === 0 ? ' el' : '') + (CC[i] === N - 1 ? ' er' : '') + (RR[i] === 0 ? ' et' : '') + (RR[i] === N - 1 ? ' eb' : '');
+  b.tabIndex = i === focusIdx ? 0 : -1;
+  b.dataset.i = i;
+  b.addEventListener('click', () => tapCell(i));
+  boardEl.appendChild(b); cells.push(b); cache.push('');
+}
+boardEl.addEventListener('keydown', e => {
+  const k = e.key; let r = RR[focusIdx], c = CC[focusIdx];
+  if (k === 'ArrowUp') r--; else if (k === 'ArrowDown') r++; else if (k === 'ArrowLeft') c--; else if (k === 'ArrowRight') c++; else return;
+  e.preventDefault();
+  const j = at(r, c); if (j < 0) return;
+  cells[focusIdx].tabIndex = -1; focusIdx = j; cells[j].tabIndex = 0; cells[j].focus();
+});
+
+let M = null;   // match
+let G = null;   // current game (a fresh object every game)
+let shownAt = 0;
+function isAI(team) { return M && M.mode === 'ai' && team === 2; }
+function who(team) { return M.mode === 'ai' ? (team === 1 ? 'You' : 'Chalky') : (team === 1 ? 'Player 1' : 'Player 2'); }
+
+function newMatch() {
+  M = { mode: prefs.mode, level: prefs.level, wins: [0, 0, 0], game: 1, starter: 1 };
+  newGame();
+  SND.start();
+}
+function newGame() {
+  G = { b: new Int8Array(NN), pairs: [0, 0, 0], marks: [0, 0, 0], dusted: [false, false, false],
+        turn: M.starter, starter: M.starter, last: -1, sel: -1, dust: false, over: false, moveNo: 0,
+        winLine: null, puffs: [], result: null };
+  hideModal('endModal');
+  $('endModal').classList.remove('see');
+  $('nextBtn').hidden = true; $('placeBtn').hidden = false;
+  menuArm = 0; $('menuBtn').textContent = 'Menu';
+  overlay.innerHTML = '';
+  showScreen('game');
+  render();
+  say(turnHint());
+  maybeAI();
+}
+function canDust(team) { return G && !G.over && !G.dusted[team] && G.pairs[3 - team] - G.pairs[team] >= 2; }
+function legalWhy(i, team) {
+  if (G.b[i]) return 'That crossing is already chalked.';
+  if (G.starter === team && G.marks[team] === 0 && i !== CEN) return 'The very first mark goes in the centre star.';
+  if (G.starter === team && G.marks[team] === 1 && cheb(i, CEN) < FENCE) return 'Your second mark must go outside the dashed fence.';
+  return '';
+}
+function turnHint() {
+  const t = G.turn, n = NAMES[t];
+  if (isAI(t)) return 'Chalky is thinking…';
+  const p = M.mode === 'ai' ? 'Your turn' : `${n} (${who(t)}) to move`;
+  if (G.starter === t && G.marks[t] === 0) return `${p}: tap the centre star, then tap it again.`;
+  if (G.starter === t && G.marks[t] === 1) return `${p}: your second mark goes outside the dashed fence.`;
+  if (canDust(t)) return `${p}. You're ${G.pairs[3 - t] - G.pairs[t]} pairs behind, so the <b>Duster</b> is ready.`;
+  return `${p}: tap a crossing, then tap it again to chalk it.`;
+}
+function say(html) { $('msg').innerHTML = '<span>' + html + '</span>'; }
+
+function tapCell(i) {
+  if (!G || G.over || performance.now() - shownAt < 400) return;
+  const t = G.turn;
+  if (isAI(t)) { say('Hold on, Chalky is still thinking…'); return; }
+  focusIdx = i;
+  if (G.dust) {
+    if (G.b[i] !== 3 - t) { SND.fail(); say(`Pick one of the ${NAMES[3 - t]}' marks to wipe, or tap Duster again to cancel.`); return; }
+    if (G.sel === i) { doDust(i); return; }
+    G.sel = i; SND.tick(); say('Tap that mark again, or press <b>Wipe</b>, to erase it.'); render(); return;
+  }
+  const why = legalWhy(i, t);
+  if (why) { SND.fail(); say(why); G.sel = -1; render(); return; }
+  if (G.sel === i) { doPlace(i); return; }
+  G.sel = i; SND.tick(); render();
+  say('Tap it again, or press <b>Place</b>, to chalk it.');
+}
+function doPlace(i) {
+  const t = G.turn;
+  G.b[i] = t;
+  const caps = capturesAt(G.b, i, t);
+  for (const x of caps) G.b[x] = 0;
+  const n = caps.length >> 1;
+  G.pairs[t] += n; G.marks[t]++; G.last = i; G.sel = -1; G.moveNo++;
+  SND.place(t);
+  if (n) { SND.snip(n); addPuffs(caps); }
+  const line = fiveLine(G.b, i, t);
+  if (line) return endGame(t, 'five', line);
+  if (G.pairs[t] >= 5) return endGame(t, 'pairs');
+  if (!G.b.includes(0)) {
+    const w = G.pairs[1] === G.pairs[2] ? 0 : (G.pairs[1] > G.pairs[2] ? 1 : 2);
+    return endGame(w, 'full');
+  }
+  const note = n ? `Snip! ${NAMES[t]} erased ${n === 1 ? 'a pair' : n + ' pairs'} (${plural(G.pairs[t], 'pair')} of 5). ` : '';
+  nextTurn(note);
+}
+function doDust(i) {
+  const t = G.turn;
+  G.b[i] = 0; G.dusted[t] = true; G.dust = false; G.sel = -1; G.moveNo++;
+  if (G.last === i) G.last = -1;
+  SND.dust(); addPuffs([i]);
+  nextTurn(`${NAMES[t]} used the Duster and wiped a mark. `);
+}
+function nextTurn(note) {
+  G.turn = 3 - G.turn;
+  render();
+  say(note + turnHint());
+  maybeAI();
+}
+function addPuffs(list) {
+  const mine = G; G.puffs = list.slice();
+  render();
+  setTimeout(() => { if (G !== mine) return; G.puffs = []; render(); }, 850);
+}
+function maybeAI() {
+  if (!G || G.over || !isAI(G.turn)) return;
+  const mine = G, n = G.moveNo;
+  setTimeout(() => {
+    if (G !== mine || G.moveNo !== n || G.over) return;
+    const mv = chooseMove(G, G.turn, M.level);
+    if (!mv) return endGame(G.pairs[1] === G.pairs[2] ? 0 : (G.pairs[1] > G.pairs[2] ? 1 : 2), 'full');
+    if (mv.type === 'dust') {
+      G.sel = mv.i; render(); say('Chalky grabs the Duster…');
+      setTimeout(() => { if (G !== mine || G.moveNo !== n || G.over) return; doDust(mv.i); }, 650);
+    } else {
+      G.sel = mv.i; render();
+      setTimeout(() => { if (G !== mine || G.moveNo !== n || G.over) return; doPlace(mv.i); }, 380);
+    }
+  }, 420);
+}
+function endGame(winner, why, line) {
+  G.over = true; G.dust = false; G.sel = -1; G.winLine = line || null;
+  G.result = { winner, why };
+  if (winner) M.wins[winner]++;
+  const matchOver = M.wins[1] >= 2 || M.wins[2] >= 2;
+  if (matchOver && M.mode === 'ai' && M.wins[1] >= 2) { record[M.level]++; save(KR, record); }
+  $('placeBtn').hidden = true; $('dustBtn').hidden = true;
+  render();
+  if (line) drawWinLine(line);
+  if (M.mode === 'ai' && winner === 2) SND.lose(); else if (winner) SND.win();
+  const msgs = { five: 'five in a row', pairs: 'five pairs snipped', full: 'the grid filled up' };
+  say(winner ? `${NAMES[winner]} win this game: ${msgs[why]}!` : 'The grid filled up with equal pairs: a draw.');
+  const mine = G;
+  setTimeout(() => { if (G !== mine) return; openEnd(); }, line ? 1300 : 800);
+}
+function openEnd() {
+  const r = G.result, w = r.winner, matchOver = M.wins[1] >= 2 || M.wins[2] >= 2;
+  let ttl;
+  if (!w) ttl = 'A draw!';
+  else if (M.mode === 'ai') ttl = w === 1 ? (matchOver ? 'You win the match!' : 'You win this game!') : (matchOver ? 'Chalky wins the match' : 'Chalky wins this game');
+  else ttl = `${NAMES[w]} win ${matchOver ? 'the match' : 'this game'}!`;
+  $('endTtl').textContent = ttl;
+  const how = { five: 'Five chalk marks in a row.', pairs: 'Five pairs snipped.', full: 'The grid filled up, so pairs decided it.' };
+  $('endWhy').textContent = (w ? how[r.why] : 'The grid filled up with equal pairs, so this game does not count.') +
+    ` Pairs snipped: Crosses ${G.pairs[1]}, Circles ${G.pairs[2]}.`;
+  $('endScore').textContent = `Match score: Crosses ${M.wins[1]} – Circles ${M.wins[2]}` +
+    (matchOver ? (M.mode === 'ai' ? ` · Matches won vs Chalky on ${LEVELS[M.level].name}: ${record[M.level]}` : '') : ' · first to 2 games');
+  const nb = matchOver ? 'Play again' : 'Next game';
+  $('endNext').textContent = nb; $('nextBtn').textContent = nb;
+  $('endModal').classList.remove('see');
+  showModal('endModal');
+}
+function goNext() {
+  if (M.wins[1] >= 2 || M.wins[2] >= 2) { newMatch(); return; }
+  M.game++; M.starter = 3 - M.starter;
+  newGame();
+}
+
+/* ---------- drawing ---------- */
+function cellCentre(i) { return [(CC[i] + 0.5) / N * 100, (RR[i] + 0.5) / N * 100]; }
+function drawWinLine(line) {
+  const [x1, y1] = cellCentre(line[0]), [x2, y2] = cellCentre(line[line.length - 1]);
+  overlay.setAttribute('viewBox', '0 0 100 100'); overlay.setAttribute('preserveAspectRatio', 'none');
+  overlay.innerHTML = `<line class="wl" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" vector-effect="non-scaling-stroke"/>`;
+}
+function render() {
+  if (!G) return;
+  const t = G.turn, human = !G.over && !isAI(t);
+  const fence = !G.over && G.starter === t && G.marks[t] === 1;
+  if (!G.winLine) {
+    overlay.setAttribute('viewBox', '0 0 100 100'); overlay.setAttribute('preserveAspectRatio', 'none');
+    const a = (6.5 - FENCE + 0.5) / N * 100, s = (2 * FENCE - 1) / N * 100;
+    overlay.innerHTML = fence ? `<rect class="fence" x="${a}" y="${a}" width="${s}" height="${s}" rx="1" vector-effect="non-scaling-stroke"/>` : '';
+  }
+  const win = new Set(G.winLine || []), puffs = new Set(G.puffs);
+  for (let i = 0; i < NN; i++) {
+    const v = G.b[i], sel = G.sel === i, dt = G.dust && v === 3 - t;
+    const key = `${v}|${sel ? 1 : 0}|${G.last === i ? 1 : 0}|${win.has(i) ? 1 : 0}|${dt ? 1 : 0}|${puffs.has(i) ? 1 : 0}|${sel && !G.dust ? t : 0}`;
+    if (cache[i] === key) continue;
+    cache[i] = key;
+    const el = cells[i];
+    let h = '';
+    if (STARS.has(i) && !v) h += '<span class="star"></span>';
+    if (v) h += MK[v](false);
+    else if (sel && !G.dust) h += MK[t](true);
+    if (G.last === i && v) h += '<span class="lm"></span>';
+    if (puffs.has(i)) h += '<span class="puff"></span>';
+    el.innerHTML = h;
+    el.classList.toggle('sel', sel);
+    el.classList.toggle('win', win.has(i));
+    el.classList.toggle('dt', dt);
+    const what = v === 1 ? 'cross' : v === 2 ? 'circle' : (sel && !G.dust ? 'previewing, tap again to chalk' : 'empty');
+    el.setAttribute('aria-label', `Row ${RR[i] + 1}, column ${CC[i] + 1}: ${what}${sel && G.dust ? ', tap again to wipe' : ''}`);
+  }
+  for (const tm of [1, 2]) {
+    $('team' + tm).classList.toggle('on', !G.over && t === tm);
+    $('n' + tm).textContent = NAMES[tm];
+    let sub = who(tm);
+    if (!G.over && t === tm) sub += M.mode === 'ai' && tm === 2 ? ' · thinking' : ' · to move';
+    $('s' + tm).textContent = sub;
+    const p = G.pairs[tm];
+    let ph = '';
+    for (let k = 0; k < 5; k++) ph += `<i class="${k < p ? 'f' : ''}" aria-hidden="true"></i>`;
+    ph += `<span class="sr">${NAMES[tm]}: ${plural(p, 'pair')} of 5.</span>`;
+    const dz = G.dusted[tm] ? 'Duster used' : (canDust(tm) ? 'Duster ready' : '');
+    if (dz) ph += `<em class="dz">${dz}</em>`;
+    $('p' + tm).innerHTML = ph;
+  }
+  $('matchLine').textContent = `Game ${M.game} · Match ${M.wins[1]}–${M.wins[2]} · first to 2`;
+  const pb = $('placeBtn'), db = $('dustBtn');
+  if (!G.over) {
+    pb.textContent = G.dust ? 'Wipe' : 'Place';
+    pb.disabled = !human || G.sel < 0;
+    db.hidden = !(human && canDust(t));
+    db.setAttribute('aria-pressed', String(G.dust));
+    db.textContent = G.dust ? 'Cancel duster' : 'Duster';
+  }
+}
+
+/* ---------- layout ---------- */
+const wrap = $('boardWrap');
+function fitBoard() {
+  if ($('game').hidden) return;
+  const land = matchMedia('(orientation:landscape) and (max-height:560px)').matches;
+  if (land) document.documentElement.style.setProperty('--bw', Math.min(innerHeight - 16, innerWidth * 0.62) + 'px');
+  const s = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight, 680));
+  if (s > 50) { boardEl.style.width = s + 'px'; boardEl.style.height = s + 'px'; }
+}
+if (window.ResizeObserver) new ResizeObserver(fitBoard).observe(wrap);
+addEventListener('resize', fitBoard);
+
+/* ---------- screens & modals ---------- */
+let lastFocus = null;
+function showScreen(id) {
+  for (const s of ['menu', 'game']) $(s).hidden = s !== id;
+  shownAt = performance.now();
+  if (id === 'menu') renderMenu();
+  requestAnimationFrame(fitBoard);
+}
+function showModal(id) { lastFocus = document.activeElement; $(id).hidden = false; shownAt = performance.now(); const b = $(id).querySelector('button'); if (b) b.focus(); }
+function hideModal(id) { $(id).hidden = true; if (lastFocus && lastFocus.isConnected && !$(id).contains(lastFocus)) { try { lastFocus.focus(); } catch (e) {} } }
+function renderMenu() {
+  $('mAi').setAttribute('aria-pressed', String(prefs.mode === 'ai'));
+  $('m2p').setAttribute('aria-pressed', String(prefs.mode === '2p'));
+  document.querySelectorAll('.lv').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.lv === prefs.level)));
+  $('lvlBox').hidden = prefs.mode !== 'ai';
+  $('sideNote').textContent = prefs.mode === 'ai'
+    ? 'You play Crosses ✕ and start game 1. First to 2 games wins the match.'
+    : 'Player 1 is Crosses ✕ and starts game 1; Player 2 is Circles ◯. First to 2 games wins.';
+  $('record').textContent = `Matches won vs Chalky: Easy ${record[0]} · Medium ${record[1]} · Hard ${record[2]}`;
+}
+
+/* ---------- wiring ---------- */
+$('mAi').onclick = () => { prefs.mode = 'ai'; save(KP, prefs); renderMenu(); };
+$('m2p').onclick = () => { prefs.mode = '2p'; save(KP, prefs); renderMenu(); };
+document.querySelectorAll('.lv').forEach(b => b.onclick = () => { prefs.level = +b.dataset.lv; save(KP, prefs); renderMenu(); });
+$('startBtn').onclick = () => { audio(); newMatch(); };
+$('rulesBtn').onclick = () => showModal('rulesModal');
+$('helpBtn').onclick = () => showModal('rulesModal');
+$('rulesClose').onclick = () => hideModal('rulesModal');
+$('sndMenu').onclick = () => { audio(); setSound(!prefs.sound); };
+$('sndBtn').onclick = () => { audio(); setSound(!prefs.sound); };
+$('placeBtn').onclick = () => {
+  if (!G || G.over || G.sel < 0 || isAI(G.turn)) return;
+  if (G.dust) doDust(G.sel); else doPlace(G.sel);
+};
+$('dustBtn').onclick = () => {
+  if (!G || G.over || isAI(G.turn) || !canDust(G.turn)) return;
+  G.dust = !G.dust; G.sel = -1; render();
+  say(G.dust ? `Duster out: tap one of the ${NAMES[3 - G.turn]}' marks to wipe it.` : turnHint());
+};
+let menuArm = 0;
+$('menuBtn').onclick = () => {
+  const now = performance.now();
+  if (!G || G.over) { goMenu(); return; }
+  if (menuArm && now - menuArm >= 700 && now - menuArm < 4000) { goMenu(); return; }
+  if (menuArm && now - menuArm < 700) return;
+  menuArm = now; $('menuBtn').textContent = 'Tap again to quit';
+  const mine = G;
+  setTimeout(() => { if (G === mine && menuArm === now) { menuArm = 0; $('menuBtn').textContent = 'Menu'; } }, 4000);
+};
+function goMenu() { G = null; menuArm = 0; $('menuBtn').textContent = 'Menu'; hideModal('endModal'); showScreen('menu'); }
+const fresh = () => performance.now() - shownAt < 400; // the modal opens on a timer: ignore taps aimed at the board
+$('endNext').onclick = () => { if (!fresh()) goNext(); };
+$('nextBtn').onclick = () => goNext();
+$('endMenu').onclick = () => { if (!fresh()) goMenu(); };
+$('endSee').onclick = () => {
+  if (fresh()) return; hideModal('endModal'); $('nextBtn').hidden = false; shownAt = performance.now(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('rulesModal').hidden) hideModal('rulesModal'); else if (!$('endModal').hidden) $('endSee').click(); }
+});
+
+setSound(prefs.sound);
+showScreen('menu');
+
+/* ---------- double-tap guard (keep last) ---------- */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
