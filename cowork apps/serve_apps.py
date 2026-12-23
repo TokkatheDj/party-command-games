@@ -4159,11 +4159,12 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(data)
-        elif path == "/pad.js":
-            # Game controllers (pad.js, 18 Nov 2026). .js is not public here (the source tree
-            # is), so this one file gets its own route; see pad_inject.py.
+        elif path in ("/pad.js", "/midi-keys.js"):
+            # Game controllers (pad.js, 18 Nov 2026) and USB music keyboards (midi-keys.js, 23 Dec 2026).
+            # .js is not public here (the source tree is), so these two files get their own route;
+            # see pad_inject.py.
             try:
-                data = (APPS_DIR / "pad.js").read_bytes()
+                data = (APPS_DIR / path.lstrip("/")).read_bytes()
             except OSError:
                 self.send_error(404, "Not Found")
                 return
