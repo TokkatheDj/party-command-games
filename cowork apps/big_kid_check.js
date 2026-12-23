@@ -77,7 +77,7 @@ function check(file) {
     // code that draws the answer on screen (adding a glow / ghost / outline; clearing one doesn't count)
     const show = fn.search(/classList\.add\(\s*['"][^'"]*(glow|ghost|pulse|highlight|hint)|\b\w*(glow|ghost)\w*\s*=\s*(?!null\b|-1\b|false\b|''|""|0\b|=)|showGhost\s*\(|\bhighlight\w*\s*\(/i);
     if (!/\bbig|bigKid|BIG/.test(fn) && !readsFlag) {
-      problems.push("the hint function treats every level the same, so the big-kid Hint names the move; make it nudge the thinking there");
+      (old && !BIG.test(src) ? warnings : problems).push("the hint function treats every level the same, so the big-kid Hint names the move; make it nudge the thinking there");
     } else if (show >= 0) {
       // the big-kid branch has to finish (return) before the code that glows or outlines the answer
       const b = bigIf();

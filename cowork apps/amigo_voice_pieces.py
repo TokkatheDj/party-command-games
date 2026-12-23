@@ -114,7 +114,7 @@ def part(i, n, folder, want="", limit=3000):
                 post = post0.replace(", ", (", ", "; ", ": ", "... ")[j % 4], 1)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
-                voice.synthesize_wav(pre + text + post, w, syn_config=SynthesisConfig(length_scale=1.15, noise_scale=.4 + .06 * j, noise_w_scale=.5))
+                voice.synthesize_wav((pre + text + post).replace("eighing", "ay-ing").replace("aren't", "are not"), w, syn_config=SynthesisConfig(length_scale=1.15, noise_scale=.4 + .06 * j, noise_w_scale=.5))
             with wave.open(io.BytesIO(buf.getvalue())) as w:
                 rate, a = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32)
             f = rate // 100
