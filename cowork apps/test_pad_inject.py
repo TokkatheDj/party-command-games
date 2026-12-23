@@ -15,7 +15,9 @@ from pathlib import Path
 import pad_inject
 
 HERE = Path(__file__).parent
-TAG = pad_inject.TAG
+PAD = pad_inject.TAG
+MIDI = pad_inject.MIDI_TAG
+TAG = PAD + MIDI          # a plain page gets both (midi-keys.js, 23 Dec 2026)
 
 
 class InjectTest(unittest.TestCase):
@@ -29,6 +31,20 @@ class InjectTest(unittest.TestCase):
     def test_page_with_pad_js_is_left_alone(self):
         page = b'<html><body><script src="pad.js" data-mode="menu"></script></body></html>'
         self.assertEqual(pad_inject.inject(page), page)
+
+    def test_page_that_reads_midi_itself_gets_no_midi_keys(self):
+        # Music Maker, Wave Painter, WaveSmith, Songbox: with the add-on too, every note would sound twice
+        page = b"<html><body><script>navigator.requestMIDIAccess().then(go)</script></body></html>"
+        out = pad_inject.inject(page)
+        self.assertNotIn(b"midi-keys.js", out)
+        self.assertIn(PAD + b"</body>", out)
+
+    def test_the_four_real_midi_apps_are_left_alone(self):
+        for rel in ("music_apps/music-maker.html", "music_apps/2026-06-25-wave-painter.html",
+                    "Music Production/2026-10-10-sound-design-draw-wavetable-synth.html", "kids_apps/2026-06-26-songbox-studio.html"):
+            f = HERE / rel
+            if f.is_file():
+                self.assertNotIn(b"midi-keys.js", pad_inject.inject(f.read_bytes()), rel)
 
     def test_no_body_tag_appends(self):
         self.assertEqual(pad_inject.inject(b"<p>x</p>"), b"<p>x</p>" + TAG)
@@ -74,6 +90,19 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("javascript", ctype)
         self.assertEqual(body, (HERE / "pad.js").read_bytes())
+
+    def test_midi_keys_js_is_served(self):
+        status, ctype, body = self.get("/midi-keys.js")
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", ctype)
+        self.assertEqual(body, (HERE / "midi-keys.js").read_bytes())
+
+    def test_a_piano_app_gets_midi_keys_and_a_midi_app_does_not(self):
+        piano = self.get("/Music%20Production/2026-09-01-timbre-forge-synth-anatomy.html")[2]
+        self.assertEqual(piano.count(MIDI), 1)
+        own = self.get("/music_apps/music-maker.html")[2]
+        self.assertNotIn(b"midi-keys.js", own)
+        self.assertEqual(own.count(PAD), 1)
 
     def test_an_app_gets_the_tag_once(self):
         rel = "kids_apps/2026-09-21-big-fish-little-fish.html"

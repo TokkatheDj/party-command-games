@@ -11,17 +11,34 @@ The app files on disk are never changed.
 
 TAG = b'<script src="/pad.js" data-mode="game"></script>'
 
+# 23 Dec 2026: midi-keys.js rides along. A USB music keyboard presses the piano a page already draws
+# (about 17 of the 351 music apps have one); on a page with no piano it does nothing and never asks for
+# MIDI. A page that reads MIDI itself is left alone, so no note sounds twice.
+MIDI_TAG = b'<script src="/midi-keys.js"></script>'
+
+
+def tags_for(html: bytes) -> bytes:
+    """The tags this page needs: pad.js, and midi-keys.js unless the page reads MIDI itself. A page that
+    already loads pad.js gets nothing: that is the Games Arcade menu, which is not a game (the games it
+    opens are separate pages and get their own tags)."""
+    if b"pad.js" in html:
+        return b""
+    if b"requestMIDIAccess" in html or b"midi-keys.js" in html:
+        return TAG
+    return TAG + MIDI_TAG
+
 
 def inject(html: bytes) -> bytes:
-    """The page with the pad.js tag added, or unchanged if it already loads pad.js."""
-    if b"pad.js" in html:                      # the Games Arcade page loads its own (menu) copy
+    """The page with its tags added just before the last </body>, or unchanged if it needs none."""
+    tags = tags_for(html)
+    if not tags:
         return html
     low = html.lower()
     at = low.rfind(b"</body>")
     if at < 0:
-        return html + TAG
+        return html + tags
     # a "</body>" inside a script's text (a loader building a page) is not the real one:
     # putting the tag there would break that script, so add it at the very end instead
     if low.rfind(b"<script", 0, at) > low.rfind(b"</script>", 0, at):
-        return html + TAG
-    return html[:at] + TAG + html[at:]
+        return html + tags
+    return html[:at] + tags + html[at:]
