@@ -64,6 +64,8 @@ def wanted(want=""):
         mid, end = {}, {}
         for s in (s for line in said for s in parts(line)):
             p = [x.strip() for x in s.split("|")]
+            while len(p) > 1 and not key(p[0]):               # "Yes!|3!" is cut at the ! first, which leaves an empty start
+                p.pop(0)
             for i, x in enumerate(p[:-1]):
                 mid.setdefault(key(x), (x, ("" if len(x.split()) > 2 else "Hello there my friend, ") if i == 0 else CARRY, ", " + spoken(p[i + 1])))
             if key(p[-1]) not in ("", "?"):
