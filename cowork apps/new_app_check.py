@@ -218,6 +218,20 @@ def game_rules(out):
                 a.setdefault("problems", []).extend("game rule: " + p for p in m["problems"])
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
         log("simple-and-fresh check skipped: %s" % type(e).__name__)
+    # 23 Dec 2026: start_screen_check.js - the first screen of a new game is short (110 words to read at most;
+    # words on buttons and level tiles are choices and do not count). Day one of the rule above, Lintel showed its
+    # one sentence and then a full how-to under it. Games dated before 24 Dec are only noted. Fails nothing if it can't run.
+    try:
+        r = subprocess.run([NODE, os.path.join(HERE, "start_screen_check.js")] + games, cwd=HERE,
+                           capture_output=True, text=True, encoding="utf-8", timeout=45 + 8 * len(games), creationflags=NO_WINDOW)
+        res = {x["app"]: x for x in json.loads(r.stdout)["results"]}
+        for a in out.get("apps", []):
+            m = res.get(a["app"])
+            if m and not m["ok"]:
+                a["ok"] = False
+                a.setdefault("problems", []).extend("start screen: " + p for p in m["problems"])
+    except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
+        log("start-screen check skipped: %s" % type(e).__name__)
 
 
 def name_problems(out):
