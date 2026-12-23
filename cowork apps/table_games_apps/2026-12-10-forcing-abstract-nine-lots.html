@@ -1,0 +1,837 @@
+<!-- CONCEPT: forcing-move abstract (nested boards, no luck) - Nine Lots: two building crews place blocks on a town of nine 3x3 lots, and the spot you build on inside a lot sends your rival to the matching lot of the town; three in a row wins a lot, a lot that fills with no row goes to the crew with more blocks there (so no draws), three lots in a row wins the town or most lots when the town is full, each crew has one Detour sign to build anywhere and a crew 2 lots behind is handed one more | 23 Dec 2026: four colour themes (Toy Blocks, Garden, Seaside, Candy) and a One lot board (a quick three-in-a-row game on a single 3x3 lot; a full lot with no row is a tie) | Players: 1 vs AI (3 levels) or 2 hot-seat | ~6 min [style: Toy Blocks / sound: Cartoon FX] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nine Lots</title>
+<style>
+:root{
+  --bg:#ffffff; --panel:#f2f2f2; --text:#1b1030; --muted:#4a4a5a;
+  --red:#c1121f; --red-d:#7d0b14; --red-t:#fbd9dc;
+  --blue:#1d5fc4; --blue-d:#123d80; --blue-t:#d6e4fa;
+  --green:#1e7a3c; --green-d:#124d25;
+  --yellow:#ffd60a; --yellow-d:#b89600; --yellow-t:#fff3b0;
+  --line:#c9c9d4; --ink:#1b1030; --panel-d:#d4d4dc;
+  --font:"Baloo 2","Trebuchet MS","Segoe Print",sans-serif;
+  --bs:min(96vw, 520px);
+}
+/* 23 Dec 2026: themes. Each one re-colours the page and the two crews (crew 1 = squares, crew 2 = rounds);
+   every crew colour is dark enough for white button text. Names live in THEMES in the script. */
+html[data-theme="garden"]{--bg:#f6fbf2;--panel:#e3efd9;--panel-d:#c3d6b4;--red:#1e7a3c;--red-d:#124d25;--red-t:#d5efdc;--blue:#7a4a12;--blue-d:#4d2e0a;--blue-t:#f0e0cb}
+html[data-theme="sea"]{--bg:#f1f9fb;--panel:#dcedf1;--panel-d:#b9d3d9;--red:#b3470d;--red-d:#6f2c08;--red-t:#fbe2d2;--blue:#0b6e75;--blue-d:#074348;--blue-t:#d2eef0}
+html[data-theme="candy"]{--bg:#fff6fa;--panel:#fbe4ee;--panel-d:#e9bfd2;--red:#c2185b;--red-d:#7c0f3a;--red-t:#fbd7e6;--blue:#5b33b5;--blue-d:#3a1f78;--blue-t:#e3d9f8}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none;background:var(--bg);color:var(--text);font-family:var(--font)}
+body{overflow-x:clip;overflow-y:auto}
+button{font-family:inherit;cursor:pointer;color:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* chunky toy-block buttons */
+.blk{min-height:46px;padding:8px 16px;border:0;border-radius:4px;font-weight:800;font-size:clamp(15px,4vw,18px);
+  background:var(--blue);color:#fff;border-bottom:6px solid var(--blue-d);transition:transform .08s}
+.blk:active{transform:translateY(3px);border-bottom-width:3px;margin-top:3px}
+.blk.red{background:var(--red);border-bottom-color:var(--red-d)}
+.blk.green{background:var(--green);border-bottom-color:var(--green-d)}
+.blk.yellow{background:var(--yellow);color:var(--text);border-bottom-color:var(--yellow-d)}
+.blk.plain{background:var(--panel);color:var(--text);border:2px solid var(--text);border-bottom:6px solid var(--text)}
+.blk:disabled{background:#e4e4ea;color:var(--muted);border-bottom-color:#b5b5c0;cursor:default}
+.blk:focus-visible,.cell:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg .blk{flex:1 1 0;min-width:0;background:var(--panel);color:var(--text);border:2px solid var(--text);border-bottom:6px solid var(--text)}
+.seg .blk[aria-pressed="true"]{background:var(--text);color:#fff;border-color:var(--text)}
+
+.title{margin:0;font-size:clamp(34px,10vw,56px);font-weight:800;letter-spacing:1px;line-height:1;
+  background:linear-gradient(90deg,var(--red),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.title.small{font-size:clamp(24px,6.5vw,32px)}
+.tag{margin:8px 0 4px;font-size:clamp(15px,4vw,18px);line-height:1.35}
+.meta{margin:0 0 12px;color:var(--muted);font-weight:700;font-size:clamp(13px,3.5vw,15px)}
+
+/* menu */
+#menu{max-width:560px;margin:0 auto;padding:16px 14px 28px}
+.logo{display:flex;gap:6px;margin-bottom:10px}
+.logo i{width:30px;height:30px;border-radius:4px;display:block;border-bottom:5px solid rgba(0,0,0,.35)}
+.panel{background:var(--panel);border-radius:4px;border-bottom:6px solid var(--panel-d);padding:12px;margin:12px 0}
+.panel h2{margin:4px 0 8px;font-size:clamp(15px,4vw,18px)}
+.panel h2:not(:first-child){margin-top:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row .blk{flex:1 1 140px}
+#record{color:var(--muted);font-size:14px;margin-top:10px;min-height:20px}
+
+/* game layout */
+#game{min-height:100%;padding:8px 8px 14px}
+.layout{display:grid;gap:8px;max-width:560px;margin:0 auto;
+  grid-template-areas:"top" "scores" "board" "msg" "actions"}
+.top{grid-area:top;display:flex;align-items:center;gap:6px}
+.top .title{flex:1;min-width:0}
+.top .blk{min-height:44px;min-width:44px;padding:6px 10px;font-size:15px}
+.scores{grid-area:scores;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.crew{min-width:0;background:var(--panel);border-radius:4px;padding:6px 8px;border:3px solid transparent;border-bottom:6px solid var(--panel-d);display:flex;gap:8px;align-items:center}
+.crew.turn{border-color:var(--text);border-bottom-color:var(--text);background:var(--yellow-t)}
+.crew .chip{flex:0 0 auto;width:28px;height:28px}
+.crew .info{min-width:0;flex:1}
+.crew .nm{font-weight:800;font-size:clamp(14px,3.8vw,17px);overflow-wrap:anywhere;line-height:1.15}
+.crew .st{font-size:13px;color:var(--muted);font-weight:700}
+.crew .big{font-size:clamp(22px,6vw,28px);font-weight:800;line-height:1}
+.chip.c1{background:var(--red);border-radius:3px;border-bottom:5px solid var(--red-d)}
+.chip.c2{background:var(--blue);border-radius:50%;border:3px solid var(--blue-d)}
+#msg{grid-area:msg;margin:0;min-height:48px;font-size:clamp(14px,3.8vw,16px);line-height:1.3;font-weight:700;display:flex;align-items:center}
+#msg > span{display:block}
+.actions{grid-area:actions;display:flex;gap:8px;flex-wrap:wrap}
+.actions .blk{flex:1 1 130px}
+#detourBtn[aria-pressed="true"]{background:var(--text);color:#fff;border-bottom-color:#000}
+
+/* board */
+.boardWrap{grid-area:board;display:flex;justify-content:center}
+#board{width:var(--bs);height:var(--bs);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:calc(var(--bs)*0.018);
+  background:#8a8a98;padding:calc(var(--bs)*0.018);border-radius:6px;border-bottom:8px solid #5c5c6a}
+.lot{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:2px;padding:3px;background:#e9e9ef;border-radius:4px;border:3px solid #e9e9ef;min-width:0;min-height:0}
+.lot.active{background:var(--yellow-t);border-color:var(--text)}
+.lot.won1{background:var(--red-t);border-color:var(--red)}
+.lot.won2{background:var(--blue-t);border-color:var(--blue)}
+.lot.townline{box-shadow:0 0 0 4px var(--yellow)}
+.lot .stamp{position:absolute;inset:16%;pointer-events:none;display:none}
+.lot.won1 .stamp{display:block;border-radius:6px;border:calc(var(--bs)*0.022) solid var(--red);border-bottom-color:var(--red-d)}
+.lot.won2 .stamp{display:block;border-radius:50%;border:calc(var(--bs)*0.022) solid var(--blue)}
+.lot.pop .stamp{animation:pop .45s ease-out}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
+.cell{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:#fff;box-shadow:inset 0 -3px 0 #d7d7df;display:flex;align-items:center;justify-content:center}
+.cell:disabled{cursor:default}
+.cell .pc{width:72%;height:72%;display:none}
+.cell.p1 .pc{display:block;background:var(--red);border-radius:3px;border-bottom:4px solid var(--red-d)}
+.cell.p2 .pc{display:block;background:var(--blue);border-radius:50%;border:3px solid var(--blue-d)}
+.cell.last{box-shadow:inset 0 0 0 3px var(--yellow-d)}
+.cell .mini{position:absolute;inset:26%;display:none;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:8%}
+.cell.can .mini{display:grid}
+.cell .mini b{border-radius:50%;background:#dcdce4}
+.cell .mini b.on{background:#4a4a5a}
+.cell.can.free .mini b.on{background:var(--yellow-d)}
+.cell.can{background:#fff;cursor:pointer}
+.cell.can:active{background:var(--yellow-t)}
+.cell.win{background:var(--yellow-t);box-shadow:inset 0 0 0 4px var(--yellow-d)}
+/* one-lot game: the same board element shows a single big 3x3 lot */
+#board.single{grid-template-columns:1fr;grid-template-rows:1fr}
+#board.single .lot:not(:first-child){display:none}
+#board.single .lot{gap:calc(var(--bs)*0.02);padding:calc(var(--bs)*0.025)}
+#board.single .cell .mini{display:none!important}
+#board.single .cell .pc{width:62%;height:62%}
+#board.single .cell.p1 .pc{border-bottom-width:8px;border-radius:6px}
+#board.single .cell.p2 .pc{border-width:6px}
+#themeSeg .blk{flex:1 1 40%;display:flex;align-items:center;justify-content:center;gap:8px}
+#themeSeg .sw{display:inline-flex;gap:3px;flex:none}
+#themeSeg .sw i{width:14px;height:14px;display:block;border:2px solid #fff;border-radius:3px}
+#themeSeg .sw i+i{border-radius:50%}
+
+/* modals */
+.modal{position:fixed;inset:0;background:rgba(27,16,48,.55);display:flex;align-items:center;justify-content:center;padding:12px;z-index:10}
+.card{background:#fff;color:var(--text);border-radius:6px;border-bottom:8px solid #b5b5c0;max-width:520px;width:100%;max-height:calc(100% - 8px);overflow-y:auto;padding:16px}
+.card h2{margin:0 0 8px;font-size:clamp(22px,6vw,28px)}
+.card ul{padding-left:20px;margin:6px 0 12px}
+.card li{margin:6px 0;line-height:1.35;font-size:clamp(14px,3.8vw,16px)}
+.card table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:16px}
+.card th,.card td{text-align:left;padding:6px 4px;border-bottom:2px solid var(--panel)}
+.card td.n{text-align:right;font-weight:800}
+.card td.who{overflow-wrap:anywhere}
+#endLine{font-size:clamp(17px,4.6vw,20px);font-weight:800;margin:4px 0}
+#endWhy{margin:0 0 6px;color:var(--muted);font-weight:700}
+
+@media (orientation:landscape) and (max-height:620px){
+  :root{--bs:min(calc(100dvh - 24px), 56vw)}
+  #game{padding:6px}
+  .layout{max-width:none;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto 1fr auto;
+    grid-template-areas:"board top" "board scores" "board msg" "board actions";align-items:start}
+  .boardWrap{align-self:center}
+}
+@media (prefers-reduced-motion:reduce){.lot.pop .stamp{animation:none}.blk{transition:none}}
+</style>
+</head>
+<body>
+<main id="app">
+  <section id="menu">
+    <div class="logo" aria-hidden="true"><i style="background:var(--red)"></i><i style="background:var(--yellow);border-radius:50%"></i><i style="background:var(--blue)"></i><i style="background:var(--green);border-radius:50%"></i></div>
+    <h1 class="title">Nine Lots</h1>
+    <p class="tag">Two building crews race across a town of nine little 3&times;3 lots. The spot you build on decides which lot your rival must build in next.</p>
+    <p class="meta">2 players &middot; 1 vs computer (3 levels) or 2 on one screen &middot; ~6 min</p>
+    <div class="panel">
+      <h2 id="hBoard">Board</h2>
+      <div class="seg" role="group" aria-labelledby="hBoard">
+        <button class="blk" data-board="9" aria-pressed="true">Nine lots</button>
+        <button class="blk" data-board="1" aria-pressed="false">One lot</button>
+      </div>
+      <p class="meta" id="boardHint" style="margin:8px 0 0"></p>
+      <h2 id="hMode">Mode</h2>
+      <div class="seg" role="group" aria-labelledby="hMode">
+        <button class="blk" id="mAI" aria-pressed="true">vs Computer</button>
+        <button class="blk" id="mHot" aria-pressed="false">Two players</button>
+      </div>
+      <div id="aiOpts">
+        <h2 id="hLvl">Computer level</h2>
+        <div class="seg" role="group" aria-labelledby="hLvl">
+          <button class="blk" data-lvl="0" aria-pressed="false">Easy</button>
+          <button class="blk" data-lvl="1" aria-pressed="true">Medium</button>
+          <button class="blk" data-lvl="2" aria-pressed="false">Hard</button>
+        </div>
+        <h2 id="hSide">You build with</h2>
+        <div class="seg" role="group" aria-labelledby="hSide">
+          <button class="blk" data-side="1" aria-pressed="true">Red squares</button>
+          <button class="blk" data-side="2" aria-pressed="false">Blue rounds</button>
+        </div>
+      </div>
+      <h2 id="hTheme">Theme</h2>
+      <div class="seg" id="themeSeg" role="group" aria-labelledby="hTheme"></div>
+      <p class="meta" style="margin:12px 0 0"><span class="c1n">Red</span> builds first in game one; the crews take turns starting after that.</p>
+    </div>
+    <div class="row">
+      <button class="blk green" id="startBtn">Start building</button>
+      <button class="blk plain" id="rulesBtn1">How to play</button>
+    </div>
+    <p id="record"></p>
+  </section>
+
+  <section id="game" hidden>
+    <div class="layout">
+      <div class="top">
+        <h1 class="title small">Nine Lots</h1>
+        <button class="blk plain" id="rulesBtn2">Rules</button>
+        <button class="blk plain" id="muteBtn" aria-pressed="false">Sound on</button>
+        <button class="blk plain" id="menuBtn">Menu</button>
+      </div>
+      <div class="scores">
+        <div class="crew" id="crew1"><div class="chip c1" aria-hidden="true"></div><div class="info"><div class="nm" id="nm1">Red</div><div class="st" id="st1"></div></div><div class="big" id="lots1" aria-hidden="true">0</div></div>
+        <div class="crew" id="crew2"><div class="chip c2" aria-hidden="true"></div><div class="info"><div class="nm" id="nm2">Blue</div><div class="st" id="st2"></div></div><div class="big" id="lots2" aria-hidden="true">0</div></div>
+      </div>
+      <div class="boardWrap"><div id="board" aria-label="Town board: nine lots"></div></div>
+      <p id="msg" aria-live="polite"><span></span></p>
+      <div class="actions">
+        <button class="blk yellow" id="detourBtn" aria-pressed="false">Detour</button>
+        <button class="blk plain" id="newBtn">New game</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal" id="rules" hidden role="dialog" aria-modal="true" aria-labelledby="rulesH">
+    <div class="card">
+      <h2 id="rulesH">How to play</h2>
+      <ul id="rules1" hidden>
+        <li><b>One lot</b> is a quick game on a single 3&times;3 lot. Take turns building one block on an empty spot.</li>
+        <li><b>Three blocks in a row</b> (across, down or diagonal) wins.</li>
+        <li>If the lot fills up and nobody has a row, it is a tie.</li>
+        <li><span class="c1n">Red</span> builds first in game one; after that the crews take turns going first.</li>
+      </ul>
+      <ul id="rules9">
+        <li>The town has <b>nine lots</b>, and each lot is a little 3&times;3 grid. Take turns building one block on an empty spot.</li>
+        <li><b>Where you build sends your rival.</b> Build on a lot's top-right spot and your rival must build in the town's top-right lot next. The tiny dots on each spot show where it sends them. Lots outlined in black with a yellow fill are where you may build now.</li>
+        <li>If you are sent to a lot that is already finished, you may build in <b>any</b> open lot.</li>
+        <li><b>Three blocks in a row</b> inside a lot wins that lot. A lot that fills up with no row goes to the crew with <b>more blocks</b> in it.</li>
+        <li>Win <b>three lots in a row</b> (across, down or diagonal) to win the town. If every lot is finished with no row, the crew with more lots wins. There are no draws.</li>
+        <li>Each crew has <b>one Detour sign</b>: tap Detour, then build in any open lot instead of where you were sent. A crew that falls <b>2 lots behind</b> is handed one more Detour (once per game).</li>
+        <li><span class="c1n">Red</span> builds first in game one; after that the crews take turns going first.</li>
+      </ul>
+      <button class="blk" id="rulesClose">Got it</button>
+    </div>
+  </div>
+
+  <div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="endH">
+    <div class="card">
+      <h2 id="endH">Town finished!</h2>
+      <p id="endLine"></p>
+      <p id="endWhy"></p>
+      <table id="endTable"><thead><tr><th>Place</th><th>Crew</th><th class="n" style="text-align:right">Lots</th></tr></thead><tbody id="endRows"></tbody></table>
+      <div class="row">
+        <button class="blk green" id="againBtn">Play again</button>
+        <button class="blk plain" id="endMenuBtn">Menu</button>
+        <button class="blk plain" id="viewBtn">See the board</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+'use strict';
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const $ = id => document.getElementById(id);
+
+/* ================= ENGINE ================= */
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const CELL_LINES = Array.from({length:9}, (_, c) => LINES.filter(l => l.includes(c)));
+const W = [3,2,3,2,4,2,3,2,3];
+const POS = ['top left','top','top right','left','centre','right','bottom left','bottom','bottom right'];
+
+function newState(starter) {
+  return { cells: new Int8Array(81), lots: new Int8Array(9), forced: -1, turn: starter,
+    det: [0,1,1], bonus: [0,0,0], winner: 0, moves: 0, last: -1, winLine: null, how: '' };
+}
+function cloneS(s) {
+  return { cells: s.cells.slice(), lots: s.lots.slice(), forced: s.forced, turn: s.turn, det: s.det.slice(),
+    bonus: s.bonus.slice(), winner: s.winner, moves: s.moves, last: s.last, winLine: null, how: '' };
+}
+function lotCount(s, p) { let n = 0; for (let L = 0; L < 9; L++) if (s.lots[L] === p) n++; return n; }
+function isForcedOpen(s) { return s.forced >= 0 && !s.lots[s.forced]; }
+
+// moves: 0..80 normal; 81..161 = detour build on (m-81)
+function legal(s, withDetour) {
+  const out = [];
+  if (s.winner) return out;
+  if (isForcedOpen(s)) {
+    const b = s.forced * 9;
+    for (let c = 0; c < 9; c++) if (!s.cells[b + c]) out.push(b + c);
+    if (withDetour && s.det[s.turn] > 0) {
+      for (let L = 0; L < 9; L++) if (L !== s.forced && !s.lots[L])
+        for (let c = 0; c < 9; c++) if (!s.cells[L * 9 + c]) out.push(81 + L * 9 + c);
+    }
+  } else {
+    for (let L = 0; L < 9; L++) if (!s.lots[L])
+      for (let c = 0; c < 9; c++) if (!s.cells[L * 9 + c]) out.push(L * 9 + c);
+  }
+  return out;
+}
+
+function apply(s, m) {
+  const det = m >= 81, i = det ? m - 81 : m, L = (i / 9) | 0, c = i % 9, p = s.turn, b = L * 9;
+  const ev = { lotWon: 0, lot: L, byMajority: false, bonusTo: 0 };
+  s.cells[i] = p; if (det) s.det[p]--;
+  s.moves++; s.last = i;
+  let row = false;
+  for (const ln of CELL_LINES[c]) if (s.cells[b + ln[0]] === p && s.cells[b + ln[1]] === p && s.cells[b + ln[2]] === p) { row = true; break; }
+  if (row) { s.lots[L] = p; ev.lotWon = p; }
+  else {
+    let n1 = 0, n2 = 0;
+    for (let k = 0; k < 9; k++) { const v = s.cells[b + k]; if (v === 1) n1++; else if (v === 2) n2++; }
+    if (n1 + n2 === 9) { s.lots[L] = n1 > n2 ? 1 : 2; ev.lotWon = s.lots[L]; ev.byMajority = true; }
+  }
+  if (ev.lotWon) {
+    const q = ev.lotWon;
+    for (const ln of CELL_LINES[L]) if (s.lots[ln[0]] === q && s.lots[ln[1]] === q && s.lots[ln[2]] === q) { s.winner = q; s.winLine = ln; s.how = 'row'; break; }
+    if (!s.winner) for (let q2 = 1; q2 <= 2; q2++) {
+      if (!s.bonus[q2] && lotCount(s, 3 - q2) - lotCount(s, q2) >= 2) { s.bonus[q2] = 1; s.det[q2]++; ev.bonusTo = q2; }
+    }
+  }
+  if (!s.winner) {
+    let open = false; for (let k = 0; k < 9; k++) if (!s.lots[k]) { open = true; break; }
+    if (!open) { s.winner = lotCount(s, 1) > lotCount(s, 2) ? 1 : 2; s.how = 'most'; }
+  }
+  s.forced = s.lots[c] ? -1 : c;
+  s.turn = 3 - p;
+  return ev;
+}
+
+/* ---- evaluation (from p's view) ---- */
+const _own = new Float64Array(9);
+function evalS(s, p) {
+  const o = 3 - p, cells = s.cells;
+  let sc = 0;
+  for (let L = 0; L < 9; L++) {
+    const v = s.lots[L];
+    if (v === p) _own[L] = 1; else if (v === o) _own[L] = 0;
+    else {
+      const b = L * 9; let t = 0, nm = 0, no = 0;
+      for (let k = 0; k < 9; k++) { const x = cells[b + k]; if (x === p) nm++; else if (x === o) no++; }
+      for (let li = 0; li < 8; li++) {
+        const ln = LINES[li]; let a = 0, d = 0;
+        for (let j = 0; j < 3; j++) { const x = cells[b + ln[j]]; if (x === p) a++; else if (x === o) d++; }
+        if (d === 0) t += a === 2 ? 0.16 : a === 1 ? 0.035 : 0;
+        if (a === 0) t -= d === 2 ? 0.16 : d === 1 ? 0.035 : 0;
+      }
+      t += (nm - no) * 0.025;
+      if (t > 0.38) t = 0.38; else if (t < -0.38) t = -0.38;
+      _own[L] = 0.5 + t;
+    }
+    sc += (_own[L] - 0.5) * W[L] * 6;
+  }
+  for (let li = 0; li < 8; li++) {
+    const ln = LINES[li];
+    sc += 110 * (_own[ln[0]] * _own[ln[1]] * _own[ln[2]] - (1 - _own[ln[0]]) * (1 - _own[ln[1]]) * (1 - _own[ln[2]]));
+  }
+  sc += (s.det[p] - s.det[o]) * 5;
+  if (s.turn === p) sc += isForcedOpen(s) ? 1.5 : 5; else sc -= isForcedOpen(s) ? 1.5 : 5;
+  return sc;
+}
+
+function moveKey(s, m) {
+  const i = m >= 81 ? m - 81 : m, L = (i / 9) | 0, c = i % 9, b = L * 9, p = s.turn, o = 3 - p;
+  let k = W[c] * 0.5;
+  for (const ln of CELL_LINES[c]) {
+    let a = 0, d = 0;
+    for (const j of ln) { if (j === c) continue; const x = s.cells[b + j]; if (x === p) a++; else if (x === o) d++; }
+    if (a === 2) k += 50; else if (d === 2) k += 20;
+  }
+  if (s.lots[c] || c === L) k -= 12;
+  return k;
+}
+
+class Abort extends Error {}
+let nodes = 0, deadline = 0;
+function negamax(s, depth, alpha, beta) {
+  if ((++nodes & 1023) === 0 && performance.now() > deadline) throw new Abort();
+  if (s.winner) return s.winner === s.turn ? 100000 + depth : -100000 - depth;
+  if (depth === 0) return evalS(s, s.turn);
+  const ms = legal(s, false);
+  if (ms.length > 1) { const ks = new Map(); for (const m of ms) ks.set(m, moveKey(s, m)); ms.sort((a, b) => ks.get(b) - ks.get(a)); }
+  let best = -Infinity;
+  for (const m of ms) {
+    const t = cloneS(s); apply(t, m);
+    const v = -negamax(t, depth - 1, -beta, -alpha);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+const LEVELS = [
+  { depth: 1, noise: 22, ms: 300 },
+  { depth: 3, noise: 4, ms: 450 },
+  { depth: 12, noise: 0, ms: 750 }
+];
+function aiChoose(s, lvl, rnd = Math.random) {
+  const cfg = LEVELS[lvl];
+  const root = legal(s, true);
+  if (root.length === 1) return root[0];
+  const ks = new Map(); for (const m of root) ks.set(m, moveKey(s, m));
+  root.sort((a, b) => ks.get(b) - ks.get(a));
+  deadline = performance.now() + cfg.ms; nodes = 0;
+  let bestMove = root[0], scores = null;
+  for (let d = 1; d <= cfg.depth; d++) {
+    try {
+      const sc = new Map(); let alpha = -Infinity;
+      for (const m of root) {
+        const t = cloneS(s); apply(t, m);
+        // full window when noise is on so every root score is exact
+        const v = cfg.noise ? -negamax(t, d - 1, -Infinity, Infinity) : -negamax(t, d - 1, -Infinity, -alpha);
+        sc.set(m, v);
+        if (v > alpha) alpha = v;
+      }
+      scores = sc;
+      root.sort((a, b) => sc.get(b) - sc.get(a));
+      bestMove = root[0];
+      if (sc.get(bestMove) > 90000) break;
+    } catch (e) { if (!(e instanceof Abort)) throw e; break; }
+  }
+  if (cfg.noise && scores) {
+    let bm = bestMove, bv = -Infinity;
+    for (const m of root) {
+      if (!scores.has(m)) continue;
+      const base = scores.get(m);
+      const v = Math.abs(base) > 90000 ? base : base + (rnd() * 2 - 1) * cfg.noise;
+      if (v > bv) { bv = v; bm = m; }
+    }
+    bestMove = bm;
+  }
+  return bestMove;
+}
+
+/* ================= SOUND (Cartoon FX) ================= */
+let AC = null, master = null, muted = !!load('cowork-ninelots-muted', false);
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.55;
+      master.connect(comp); comp.connect(AC.destination);
+    } catch (e) { AC = null; return null; }
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function envGain(t, a, peak, rel) {
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
+  g.connect(master); return g;
+}
+let noiseBuf = null;
+function noise() {
+  if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.2, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const n = AC.createBufferSource(); n.buffer = noiseBuf; return n;
+}
+function sfxPop(pitch = 900, delay = 0) {
+  if (!ac()) return; const t = AC.currentTime + delay;
+  const n = noise(), bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = pitch * 2.2; bp.Q.value = 1.2;
+  const g1 = envGain(t, 0.004, 0.5, 0.035); n.connect(bp); bp.connect(g1); n.start(t); n.stop(t + 0.06);
+  const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(pitch, t); o.frequency.exponentialRampToValueAtTime(pitch * 1.6, t + 0.04);
+  const g2 = envGain(t, 0.005, 0.4, 0.04); o.connect(g2); o.start(t); o.stop(t + 0.07);
+}
+function sfxBoing(f0 = 200, f1 = 600, dur = 0.35, delay = 0, vol = 0.45) {
+  if (!ac()) return; const t = AC.currentTime + delay;
+  const o = AC.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.45);
+  const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 13; lg.gain.value = f1 * 0.05; lfo.connect(lg); lg.connect(o.frequency);
+  const g = envGain(t, 0.012, vol, dur); o.connect(g); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+}
+function sfxSlide(f0, f1, dur = 0.5, delay = 0, vol = 0.32) {
+  if (!ac()) return; const t = AC.currentTime + delay;
+  const o = AC.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 6; lg.gain.value = 9; lfo.connect(lg); lg.connect(o.frequency);
+  const g = envGain(t, 0.02, vol, dur); o.connect(g); o.start(t); lfo.start(t); o.stop(t + dur + 0.08); lfo.stop(t + dur + 0.08);
+}
+const MOTIF = [[262, 392], [330, 494], [392, 587], [523, 784]];
+function sfxMotif() { MOTIF.forEach(([a, b], k) => sfxBoing(a, b, 0.22, k * 0.16, 0.4)); }
+function sfxLose() { sfxSlide(700, 180, 0.8); sfxPop(300, 0.85); }
+function sfxTapUI() { sfxPop(1200); }
+
+/* ================= UI STATE ================= */
+const cfg = { mode: 'ai', lvl: 1, side: 1, board: 9 };
+// themes: [label, crew 1 (squares), crew 2 (rounds)] - the colours are the html[data-theme] rules in the style sheet
+const THEMES = { blocks: ['Toy Blocks', 'Red', 'Blue'], garden: ['Garden', 'Green', 'Brown'], sea: ['Seaside', 'Orange', 'Teal'], candy: ['Candy', 'Pink', 'Purple'] };
+let theme = load('cowork-ninelots-theme', 'blocks'); if (!THEMES[theme]) theme = 'blocks';
+const cn = p => THEMES[theme][p];
+let tally = [0, 0, 0];   // one-lot games won since Start was pressed
+const LVL_NAMES = ['Easy', 'Medium', 'Hard'];
+let G = null;            // current game: { s, id, starter, detourOn, over }
+let gameNo = 0, nextStarter = 1;
+let record = load('cowork-ninelots-record', { w: [0,0,0], l: [0,0,0] });
+if (!record || !Array.isArray(record.w) || !Array.isArray(record.l)) record = { w: [0,0,0], l: [0,0,0] };
+
+function crewName(p) {
+  if (cfg.mode === 'ai') return p === cfg.side ? 'You' : 'Computer';
+  return cn(p) + ' Crew';
+}
+function crewFull(p) { return cfg.mode === 'ai' ? `${crewName(p)} (${cn(p)})` : crewName(p); }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function isHumanTurn() { return G && !G.s.winner && (cfg.mode === 'hot' || G.s.turn === cfg.side); }
+
+/* ================= ONE LOT (a single 3x3 board) ================= */
+function newOne(starter) { return { cells: new Int8Array(9), turn: starter, winner: 0, winLine: null, moves: 0, last: -1 }; }   // winner 3 = tie
+function oneWinner(c) { for (const ln of LINES) if (c[ln[0]] && c[ln[0]] === c[ln[1]] && c[ln[0]] === c[ln[2]]) return ln; return null; }
+function applyOne(s, i) {
+  s.cells[i] = s.turn; s.moves++; s.last = i;
+  const ln = oneWinner(s.cells);
+  if (ln) { s.winner = s.turn; s.winLine = ln; } else if (s.moves === 9) s.winner = 3;
+  s.turn = 3 - s.turn;
+}
+function oneScore(c, p, turn, depth) {            // full search: +1 p wins, -1 p loses, 0 tie (sooner wins score higher)
+  const ln = oneWinner(c); if (ln) return c[ln[0]] === p ? 10 - depth : depth - 10;
+  let any = false, best = turn === p ? -99 : 99;
+  for (let i = 0; i < 9; i++) if (!c[i]) { any = true; c[i] = turn; const v = oneScore(c, p, 3 - turn, depth + 1); c[i] = 0; best = turn === p ? Math.max(best, v) : Math.min(best, v); }
+  return any ? best : 0;
+}
+function aiOne(s, lvl, rnd = Math.random) {
+  const p = s.turn, o = 3 - p, c = s.cells, open = []; for (let i = 0; i < 9; i++) if (!c[i]) open.push(i);
+  const finishes = q => open.filter(i => { c[i] = q; const w = oneWinner(c); c[i] = 0; return !!w; });
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  if (lvl === 2) { let bv = -99, bs = []; for (const i of open) { c[i] = p; const v = oneScore(c, p, o, 1); c[i] = 0; if (v > bv) { bv = v; bs = [i]; } else if (v === bv) bs.push(i); } return pick(bs); }
+  const win = finishes(p), block = finishes(o), sees = lvl === 1 ? 1 : 0.45;       // Easy often misses a row; Medium never does
+  if (win.length && rnd() < sees) return pick(win);
+  if (block.length && rnd() < sees) return pick(block);
+  if (lvl === 1 && !c[4] && rnd() < 0.6) return 4;
+  return pick(open);
+}
+
+/* ---- board build (once) ---- */
+const board = $('board'), lotEls = [], cellEls = [];
+for (let L = 0; L < 9; L++) {
+  const lot = document.createElement('div'); lot.className = 'lot';
+  const stamp = document.createElement('div'); stamp.className = 'stamp';
+  for (let c = 0; c < 9; c++) {
+    const b = document.createElement('button'); b.className = 'cell'; b.type = 'button';
+    b.dataset.i = L * 9 + c;
+    const pc = document.createElement('span'); pc.className = 'pc'; pc.setAttribute('aria-hidden', 'true');
+    const mini = document.createElement('span'); mini.className = 'mini'; mini.setAttribute('aria-hidden', 'true');
+    for (let k = 0; k < 9; k++) { const d = document.createElement('b'); if (k === c) d.className = 'on'; mini.appendChild(d); }
+    b.append(pc, mini);
+    b.addEventListener('click', () => humanPlay(L * 9 + c));
+    lot.appendChild(b); cellEls.push(b);
+  }
+  lot.appendChild(stamp);
+  board.appendChild(lot); lotEls.push(lot);
+}
+
+function playableLots(s, detourOn) {
+  const set = new Set();
+  if (s.winner) return set;
+  const free = !isForcedOpen(s) || detourOn;
+  for (let L = 0; L < 9; L++) if (!s.lots[L] && (free || L === s.forced)) set.add(L);
+  return set;
+}
+
+function renderOne() {
+  const s = G.s, human = isHumanTurn() && !G.busy, lot = lotEls[0];
+  lot.classList.toggle('active', human); lot.classList.remove('won1', 'won2', 'townline', 'pop');
+  for (let c = 0; c < 9; c++) {
+    const b = cellEls[c], v = s.cells[c], can = human && !v;
+    b.classList.toggle('p1', v === 1); b.classList.toggle('p2', v === 2);
+    b.classList.toggle('last', c === s.last && !s.winLine); b.classList.toggle('win', !!(s.winLine && s.winLine.includes(c)));
+    b.classList.toggle('can', can); b.classList.remove('free'); b.disabled = !can;
+    b.setAttribute('aria-label', `Spot ${POS[c]}: ${v ? cn(v).toLowerCase() + ' block' : 'empty'}`);
+  }
+  for (let p = 1; p <= 2; p++) {
+    $('nm' + p).textContent = crewFull(p); $('lots' + p).textContent = tally[p];
+    $('st' + p).textContent = plural(tally[p], 'win', 'wins');
+    $('crew' + p).classList.toggle('turn', !s.winner && s.turn === p);
+  }
+}
+function render() {
+  if (!G) return;
+  if (G.single) { renderOne(); return; }
+  const s = G.s, human = isHumanTurn() && !G.busy;
+  const act = playableLots(s, G.detourOn);
+  for (let L = 0; L < 9; L++) {
+    const el = lotEls[L];
+    el.classList.toggle('active', act.has(L) && !s.winner);
+    el.classList.toggle('won1', s.lots[L] === 1);
+    el.classList.toggle('won2', s.lots[L] === 2);
+    el.classList.toggle('townline', !!(s.winLine && s.winLine.includes(L)));
+    for (let c = 0; c < 9; c++) {
+      const i = L * 9 + c, b = cellEls[i], v = s.cells[i];
+      const can = human && !v && act.has(L);
+      b.classList.toggle('p1', v === 1); b.classList.toggle('p2', v === 2);
+      b.classList.toggle('last', i === s.last); b.classList.remove('win');
+      b.classList.toggle('can', can);
+      b.classList.toggle('free', can && !!s.lots[c]);
+      b.disabled = !can;
+      const who = v ? cn(v).toLowerCase() + ' block' : 'empty';
+      const lotState = s.lots[L] ? `, lot won by ${crewName(s.lots[L])}` : '';
+      const send = can ? (s.lots[c] ? ', rival may then build anywhere' : `, sends rival to ${POS[c]} lot`) : '';
+      b.setAttribute('aria-label', `Lot ${POS[L]}, spot ${POS[c]}: ${who}${lotState}${send}`);
+    }
+  }
+  for (let p = 1; p <= 2; p++) {
+    $('nm' + p).textContent = crewFull(p);
+    $('lots' + p).textContent = lotCount(s, p);
+    $('st' + p).textContent = `${plural(lotCount(s, p), 'lot', 'lots')} · ${plural(s.det[p], 'Detour', 'Detours')}`;
+    $('crew' + p).classList.toggle('turn', !s.winner && s.turn === p);
+  }
+  const db = $('detourBtn');
+  const canDet = human && isForcedOpen(s) && s.det[s.turn] > 0;
+  if (!canDet && G.detourOn) G.detourOn = false;
+  db.disabled = !canDet;
+  db.setAttribute('aria-pressed', G.detourOn ? 'true' : 'false');
+  db.textContent = G.detourOn ? 'Detour on: build anywhere' : `Detour (${s.det[s.turn] && !s.winner ? s.det[s.turn] : 0} left)`;
+}
+
+function setMsg(t) { $('msg').firstElementChild.textContent = t; }
+function turnMsg() {
+  const s = G.s, p = s.turn;
+  if (s.winner) return;
+  if (G.single) {
+    if (cfg.mode === 'ai' && p !== cfg.side) setMsg('Computer is thinking…');
+    else setMsg(`${cfg.mode === 'ai' ? 'Your turn' : crewName(p) + "'s turn"}: build on any empty spot. Three in a row wins.`);
+    return;
+  }
+  const where = isForcedOpen(s) ? `in the ${POS[s.forced]} lot` : 'in any open lot';
+  if (cfg.mode === 'ai' && p !== cfg.side) { setMsg(`Computer is thinking about where to build ${where}…`); return; }
+  const who = cfg.mode === 'ai' ? 'Your turn' : `${crewName(p)}'s turn`;
+  setMsg(`${who}: build ${where}.`);
+}
+
+/* ---- flow ---- */
+function startGame() {
+  gameNo++;
+  const starter = nextStarter;
+  const single = cfg.board === 1;
+  G = { s: single ? newOne(starter) : newState(starter), id: gameNo, starter, detourOn: false, busy: false, over: false, single };
+  board.classList.toggle('single', single);
+  board.setAttribute('aria-label', single ? 'One lot: a 3 by 3 board' : 'Town board: nine lots');
+  $('detourBtn').hidden = single;
+  for (const b of cellEls) { b.classList.remove('p1', 'p2', 'last', 'win', 'can', 'free'); }
+  for (const l of lotEls) l.classList.remove('active', 'won1', 'won2', 'townline', 'pop');
+  $('menu').hidden = true; $('game').hidden = false; $('end').hidden = true;
+  resetConfirm();
+  render(); turnMsg();
+  sfxMotif();
+  maybeAI();
+}
+
+function humanPlay(i) {
+  if (!G || !isHumanTurn() || G.busy) return;
+  if (G.single) { if (i < 9 && !G.s.cells[i]) doMoveOne(i); return; }
+  const s = G.s, L = (i / 9) | 0;
+  if (s.cells[i] || s.lots[L]) return;
+  const act = playableLots(s, G.detourOn);
+  if (!act.has(L)) return;
+  const useDet = isForcedOpen(s) && L !== s.forced;
+  doMove(useDet ? 81 + i : i);
+}
+
+function doMove(m) {
+  const s = G.s, p = s.turn;
+  const before = [lotCount(s, 1), lotCount(s, 2)];
+  const ev = apply(s, m);
+  G.detourOn = false;
+  sfxPop(p === 1 ? 900 : 650);
+  const notes = [];
+  if (m >= 81) notes.push(`${crewName(p)} used a Detour.`);
+  if (ev.lotWon) {
+    const el = lotEls[ev.lot]; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    notes.push(`${crewName(ev.lotWon)} ${cfg.mode === 'ai' && ev.lotWon === cfg.side ? 'win' : 'wins'} the ${POS[ev.lot]} lot${ev.byMajority ? ' with more blocks' : ''}!`);
+    const good = cfg.mode === 'hot' || ev.lotWon === cfg.side;
+    if (good) sfxBoing(220, 660, 0.4, 0.08); else sfxSlide(620, 260, 0.45, 0.08);
+  }
+  if (ev.bonusTo) notes.push(`${crewName(ev.bonusTo)} ${cfg.mode === 'ai' && ev.bonusTo === cfg.side ? 'are' : 'is'} 2 lots behind and ${cfg.mode === 'ai' && ev.bonusTo === cfg.side ? 'get' : 'gets'} an extra Detour.`);
+  render();
+  if (s.winner) { finish(); return; }
+  turnMsg();
+  if (notes.length) setMsg(notes.join(' ') + ' ' + $('msg').textContent);
+  maybeAI();
+}
+
+function doMoveOne(i) {
+  const s = G.s, p = s.turn;
+  applyOne(s, i); sfxPop(p === 1 ? 900 : 650);
+  render();
+  if (s.winner) { finishOne(); return; }
+  turnMsg(); maybeAI();
+}
+function finishOne() {
+  const s = G.s, w = s.winner; G.over = true; G.busy = false;
+  if (w !== 3) tally[w]++;
+  nextStarter = 3 - G.starter;
+  render();
+  const tie = w === 3;
+  const line = tie ? 'A tie!' : cfg.mode === 'ai' ? (w === cfg.side ? `You win on ${LVL_NAMES[cfg.lvl]}!` : `The computer wins on ${LVL_NAMES[cfg.lvl]}.`) : `${crewName(w)} wins!`;
+  const why = tie ? 'The lot filled up and nobody made three in a row.' : `Three in a row (${s.winLine.map(c => POS[c]).join(', ')}).`;
+  setMsg(line + ' ' + why);
+  $('endH').textContent = 'Lot finished!'; $('endLine').textContent = line; $('endWhy').textContent = why; $('endTable').hidden = true;
+  const mine = G.id;
+  if (tie) sfxPop(500, 0.1); else if (cfg.mode === 'hot' || w === cfg.side) sfxMotif(); else sfxLose();
+  setTimeout(() => { if (G && G.id === mine && G.over) $('end').hidden = false; }, 1100);
+}
+
+function maybeAI() {
+  if (!G || cfg.mode !== 'ai' || G.s.winner || G.s.turn === cfg.side) return;
+  G.busy = true; render();
+  const mine = G.id;
+  setTimeout(() => {
+    if (!G || G.id !== mine || G.s.winner) return;
+    const m = G.single ? aiOne(G.s, cfg.lvl) : aiChoose(G.s, cfg.lvl);
+    setTimeout(() => {
+      if (!G || G.id !== mine) return;
+      G.busy = false;
+      if (G.single) doMoveOne(m); else doMove(m);
+    }, 120);
+  }, 420);
+}
+
+function finish() {
+  const s = G.s; G.over = true; G.busy = false;
+  const w = s.winner;
+  if (cfg.mode === 'ai') {
+    const k = cfg.lvl;
+    if (w === cfg.side) record.w[k]++; else record.l[k]++;
+    save('cowork-ninelots-record', record);
+  }
+  nextStarter = 3 - G.starter;
+  render();
+  const n1 = lotCount(s, 1), n2 = lotCount(s, 2);
+  const why = s.how === 'row' ? `Three lots in a row (${s.winLine.map(L => POS[L]).join(', ')}).` : `Every lot is finished: ${plural(Math.max(n1, n2), 'lot', 'lots')} to ${plural(Math.min(n1, n2), 'lot', 'lots')}.`;
+  let line;
+  if (cfg.mode === 'ai') line = w === cfg.side ? `You win the town on ${LVL_NAMES[cfg.lvl]}!` : `The computer wins the town on ${LVL_NAMES[cfg.lvl]}.`;
+  else line = `${crewName(w)} wins the town!`;
+  setMsg(line + ' ' + why);
+  $('endH').textContent = 'Town finished!'; $('endTable').hidden = false;
+  $('endLine').textContent = line;
+  $('endWhy').textContent = why;
+  const rows = [1, 2].map(p => ({ p, n: lotCount(s, p) })).sort((a, b) => (b.p === w) - (a.p === w) || b.n - a.n);
+  $('endRows').innerHTML = '';
+  rows.forEach((r, idx) => {
+    const tr = document.createElement('tr');
+    const place = idx === 0 ? '1st' : '2nd';
+    tr.innerHTML = `<td>${place}</td><td class="who"></td><td class="n"></td>`;
+    tr.children[1].textContent = crewFull(r.p) + (r.p === w ? ' — winner' : '');
+    tr.children[2].textContent = r.n;
+    $('endRows').appendChild(tr);
+  });
+  const mine = G.id;
+  if (cfg.mode === 'hot' || w === cfg.side) sfxMotif(); else sfxLose();
+  setTimeout(() => { if (G && G.id === mine && G.over) $('end').hidden = false; }, 1100);
+}
+
+/* ---- two-tap confirm with pause ---- */
+const confirmState = { el: null, t: 0, label: '', timer: 0 };
+function resetConfirm() {
+  if (confirmState.el) confirmState.el.textContent = confirmState.label;
+  clearTimeout(confirmState.timer);
+  confirmState.el = null;
+}
+function confirmTap(el, label, action) {
+  const now = performance.now();
+  if (!G || G.over || G.s.moves === 0) { resetConfirm(); action(); return; }
+  if (confirmState.el === el) {
+    if (now - confirmState.t < 700) return;
+    resetConfirm(); action(); return;
+  }
+  resetConfirm();
+  confirmState.el = el; confirmState.t = now; confirmState.label = label;
+  el.textContent = 'Tap again to confirm';
+  confirmState.timer = setTimeout(resetConfirm, 3500);
+}
+
+function goMenu() {
+  if (G) G.id = -1;
+  G = null; resetConfirm();
+  $('game').hidden = true; $('end').hidden = true; $('menu').hidden = false;
+  showRecord();
+}
+function showRecord() {
+  const parts = LVL_NAMES.map((n, k) => (record.w[k] || record.l[k]) ? `${n} ${record.w[k]}–${record.l[k]}` : '').filter(Boolean);
+  $('record').textContent = parts.length ? `Your wins–losses vs the computer: ${parts.join(' · ')}` : '';
+}
+
+/* ---- wiring ---- */
+function pressGroup(sel, btn) { document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false')); }
+$('mAI').onclick = () => { cfg.mode = 'ai'; pressGroup('#mAI,#mHot', $('mAI')); $('aiOpts').hidden = false; sfxTapUI(); };
+$('mHot').onclick = () => { cfg.mode = 'hot'; pressGroup('#mAI,#mHot', $('mHot')); $('aiOpts').hidden = true; sfxTapUI(); };
+document.querySelectorAll('[data-lvl]').forEach(b => b.onclick = () => { cfg.lvl = +b.dataset.lvl; pressGroup('[data-lvl]', b); sfxTapUI(); });
+document.querySelectorAll('[data-side]').forEach(b => b.onclick = () => { cfg.side = +b.dataset.side; pressGroup('[data-side]', b); sfxTapUI(); });
+function applyBoard() {
+  document.querySelectorAll('[data-board]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.board === cfg.board ? 'true' : 'false'));
+  $('boardHint').textContent = cfg.board === 1 ? 'One lot: a quick game of three in a row on a single 3 by 3 lot.' : 'Nine lots: the full game. Where you build sends your rival to a lot.';
+}
+document.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { cfg.board = +b.dataset.board; save('cowork-ninelots-board', cfg.board); applyBoard(); sfxTapUI(); });
+cfg.board = load('cowork-ninelots-board', 9) === 1 ? 1 : 9;
+function applyTheme() {
+  if (theme === 'blocks') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme);
+  document.querySelectorAll('.c1n').forEach(e => { e.textContent = cn(1); });
+  document.querySelector('[data-side="1"]').textContent = cn(1) + ' squares';
+  document.querySelector('[data-side="2"]').textContent = cn(2) + ' rounds';
+  document.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themePick === theme ? 'true' : 'false'));
+  if (G) { render(); if (!G.s.winner) turnMsg(); }
+}
+const SWATCH = { blocks: ['#c1121f', '#1d5fc4'], garden: ['#1e7a3c', '#7a4a12'], sea: ['#b3470d', '#0b6e75'], candy: ['#c2185b', '#5b33b5'] };
+for (const k of Object.keys(THEMES)) {
+  const b = document.createElement('button'); b.className = 'blk'; b.type = 'button'; b.dataset.themePick = k;
+  b.innerHTML = `<span class="sw" aria-hidden="true"><i style="background:${SWATCH[k][0]}"></i><i style="background:${SWATCH[k][1]}"></i></span><span></span>`;
+  b.lastElementChild.textContent = THEMES[k][0];
+  b.onclick = () => { theme = k; save('cowork-ninelots-theme', k); applyTheme(); sfxTapUI(); };
+  $('themeSeg').appendChild(b);
+}
+$('startBtn').onclick = () => { nextStarter = 1; tally = [0, 0, 0]; startGame(); };
+const openRules = () => { const one = G ? G.single : cfg.board === 1; $('rules1').hidden = !one; $('rules9').hidden = one; $('rules').hidden = false; $('rulesClose').focus(); sfxTapUI(); };
+$('rulesBtn1').onclick = openRules; $('rulesBtn2').onclick = openRules;
+$('rulesClose').onclick = () => { $('rules').hidden = true; };
+$('menuBtn').onclick = () => confirmTap($('menuBtn'), 'Menu', goMenu);
+$('newBtn').onclick = () => confirmTap($('newBtn'), 'New game', startGame);
+$('againBtn').onclick = () => startGame();
+$('endMenuBtn').onclick = () => goMenu();
+$('viewBtn').onclick = () => { $('end').hidden = true; };
+$('detourBtn').onclick = () => {
+  if (!G || $('detourBtn').disabled) return;
+  G.detourOn = !G.detourOn; sfxSlide(G.detourOn ? 400 : 900, G.detourOn ? 900 : 400, 0.25, 0, 0.25);
+  render();
+  if (G.detourOn) setMsg('Detour on: build in any open lot. It uses your Detour sign only if you build outside the lot you were sent to.');
+  else turnMsg();
+};
+function applyMute() {
+  $('muteBtn').setAttribute('aria-pressed', muted ? 'true' : 'false');
+  $('muteBtn').textContent = muted ? 'Sound off' : 'Sound on';
+  if (master) master.gain.value = muted ? 0 : 0.55;
+}
+$('muteBtn').onclick = () => { muted = !muted; save('cowork-ninelots-muted', muted); applyMute(); if (!muted) sfxTapUI(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('rules').hidden = true; } });
+applyMute(); showRecord(); applyBoard(); applyTheme();
+
+window.__nl = { newState, cloneS, legal, apply, aiChoose, evalS, lotCount, LEVELS, newOne, applyOne, aiOne, THEMES, get G() { return G; }, cfg };
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
