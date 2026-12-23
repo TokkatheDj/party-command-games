@@ -130,6 +130,10 @@ def private(rels):
     return {ln[len(folder) + 1:] for ln in r.stdout.split("\0") if ln.startswith(folder + "/")}
 
 
+GAME_FOLDERS = ("kids_apps/", "party_apps/", "action_games/", "card_games_apps/", "table_games_apps/", "Shooting Games/",
+                "sports_games_apps/", "music_game_apps/", "adult_puzzle_apps/")   # the same list as simple_fresh_check.js
+
+
 def play(apps):
     r = subprocess.run([NODE, os.path.join(HERE, "smoke_new_apps.js")] + apps, cwd=HERE,
                        capture_output=True, text=True, encoding="utf-8", timeout=60 * (2 + 3 * len(apps)),   # 3 min an app since plays_right_check.js (30 Nov 2026)
@@ -156,6 +160,7 @@ def play(apps):
         log("flash check skipped: %s" % type(e).__name__)
     name_problems(out)
     kid_rules(out)
+    game_rules(out)
     return out
 
 
@@ -192,17 +197,25 @@ def kid_rules(out):
                 a.setdefault("problems", []).extend("kids rule: " + p for p in m["problems"])
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
         log("big-kid check skipped: %s" % type(e).__name__)
+
+
+def game_rules(out):
+    """22 Dec 2026: simple_fresh_check.js for every game folder (see GAME_FOLDERS): the CONCEPT carries the whole
+    rule as "Rule: <one sentence>", and a kids game is not a sibling of an earlier one. Fails nothing if it can't run."""
     # 22 Dec 2026: simple_fresh_check.js - the rule fits one sentence ("Rule: ...") and the game is not a sibling
     # of an earlier kids game (Toffee's Cookie Tray passed everything else and was turned down as complicated and stale).
     try:
-        r = subprocess.run([NODE, os.path.join(HERE, "simple_fresh_check.js")] + kids, cwd=HERE,
+        games = [a["app"] for a in out.get("apps", []) if a.get("app", "").replace("\\", "/").startswith(GAME_FOLDERS)]
+        if not games:
+            return
+        r = subprocess.run([NODE, os.path.join(HERE, "simple_fresh_check.js")] + games, cwd=HERE,
                            capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=NO_WINDOW)
         res = {x["app"]: x for x in json.loads(r.stdout)["results"]}
         for a in out.get("apps", []):
             m = res.get(a["app"])
             if m and not m["ok"]:
                 a["ok"] = False
-                a.setdefault("problems", []).extend("kids rule: " + p for p in m["problems"])
+                a.setdefault("problems", []).extend("game rule: " + p for p in m["problems"])
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
         log("simple-and-fresh check skipped: %s" % type(e).__name__)
 
