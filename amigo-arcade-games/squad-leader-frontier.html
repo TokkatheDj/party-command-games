@@ -937,18 +937,95 @@ function winIcePaint(wear){
   profile.own.skins.ice=1;if(wear&&!profile.skin[G.ship])profile.skin[G.ship]='ice';saveProfile();return true;
 }
 let frostIn=false;
+/* The Rival Hive (23 Dec 2026). Another hive in the far south-west, with a swarm of its own, sized for a hive of helper ships.
+   Like the Frozen Reach it is laid over the sky at a fixed spot: nothing is added to nests, lairs, bossDead or nestDead, so quests, medals,
+   the difficulty ramp and every save are untouched. Saved: G.rival={won,at} (at = play time when it is rebuilt). Story only: Rogue has no helpers.
+   The hive is an enemy (the stationary 'siege' shape with rivalCore set) so guns, Guards and auto-aim already know how to fight it. */
+const RIVAL={x:-3900,y:3900,name:'The Rival Hive',col:'#ff9d2e'},RIVAL_BACK=300,RIVAL_HP=22,RIVAL_STUN=10,RIVAL_SIZE=20;   // the far south-west corner: about 2,000 from every nest and lair, so the fight is its own
+function rivalOn(){return !!G&&!G.casual;}
+function rivalCore(){return enemies.find(e=>e.rivalCore&&!e.dead)||null;}
+function rivalWait(){return Math.max(0,Math.ceil(((G.rival&&G.rival.at)||0)-G.playT));}
+function rivalWon(){return (G.rival&&G.rival.won)||0;}
+function rivalLv(){return Math.max(6,Math.min(34,G.lvl));}
+function rivalSize(){let n=0;for(const h of helpers)if(h.out&&!(h.down>0))n++;return n;}   // it is sized to the ships flying WITH you, so a pilot who comes alone meets a small one
+function rivalHp(n){return Math.round(gunDmg()*6.6*RIVAL_HP*diffOf().siege*(1+Math.min(n,60)/RIVAL_SIZE)*(1+0.1*Math.min(5,rivalWon())));}
+function rivalCap(n){if(n===undefined){const c=rivalCore();n=c?c.n:rivalSize();}return Math.min(12,5+Math.ceil(Math.min(n,30)/6)+Math.min(2,Math.floor(rivalWon()/2)));}   // its swarm: never more than 12, so a slow tablet keeps up and a pilot can dodge
+function rivalNear(o,d){return rivalOn()&&rivalWait()<=0&&Math.hypot(o.x-RIVAL.x,o.y-RIVAL.y)<d;}
+function rivalKids(){let n=0;for(const o of enemies)if(o.rivalKid&&!o.dead)n++;return n;}
+function rivalTick(){
+  if(!rivalOn())return;
+  if(!G.rival)G.rival={won:0,at:0};
+  const d=Math.hypot(player.x-RIVAL.x,player.y-RIVAL.y);
+  if(!G.tips.rival&&G.lvl>=6&&helpers.length>=3&&isHome()&&!msg&&!msgQ.length&&!ui&&!raid&&!ev){G.tips.rival=1;say('Commander, the radar found another hive, far to the south-west. It has a swarm of its own! Open the map to see it. Put your hive on Fight and bring your Guards.');save();}
+  if(rivalCore()||rivalWait()>0||d>1500||(rivalWon()&&d<760))return;   // built when you come near; a rebuilt one never pops up on top of you
+  const e=spawnE('siege',RIVAL.x,RIVAL.y,rivalLv(),{rivalCore:true,col:RIVAL.col,f:2,g:3});
+  e.n=rivalSize();e.hp=e.max=rivalHp(e.n);
+  if(!G.tips.rivalIn){G.tips.rivalIn=1;say('There it is: the Rival Hive! Its ships fix it while they fly. Shoot down half of them, and the hive is stunned. Then hit it!');}
+}
+function rivalThink(e,dt){   // the hive itself. Its ships fix it while half or more of them fly. Get them under half and it is stunned: nothing fixes it and no ships come, for a few seconds. Then a new wave
+  const d=Math.hypot(player.x-e.x,player.y-e.y),kids=rivalKids();
+  {const n=rivalSize();if(n>e.n&&d<1250){const fr=e.hp/e.max;e.n=n;e.max=rivalHp(n);e.hp=fr*e.max;}}   // more of your hive arrived: it grows to match, and keeps the damage you did
+  const cap=rivalCap(e.n);
+  e.stun=Math.max(0,(e.stun||0)-dt);
+  if(d>1250||respawnT>0){e.shield=false;if(kids<cap/2){e.armed=false;e.wave=true;}return;}   // you left, or went down: nothing is fixed and no stun is wasted; a fresh wave meets you when you are back
+  if(e.stun<=0&&e.armed&&kids<cap/2){e.stun=RIVAL_STUN;e.armed=false;e.wave=true;pop(e.x,e.y-e.r-30,'HIT THE HIVE NOW!','#8f8',2.2);SFX.power();}
+  e.shield=e.stun<=0&&kids>=cap/2;
+  if(e.shield&&e.hp<e.max)e.hp=Math.min(e.max,e.hp+e.max*0.003*dt);
+  if(e.stun>0)return;
+  e.f-=dt;
+  if(e.f<=0){
+    if(kids>=cap){e.wave=false;e.armed=true;e.f=3;}   // the wave is out: from now on, thinning it stuns the hive
+    else{e.f=e.wave!==false?0.35:3;const a=Math.random()*6.283;spawnE(pick(['drifter','drifter','drifter','sprayer','sniper']),e.x+Math.cos(a)*(e.r+24),e.y+Math.sin(a)*(e.r+24),Math.max(1,e.lv-2),{rivalKid:true});}
+  }
+}
+function rivalDown(e){
+  const R=G.rival||(G.rival={won:0,at:0}),again=R.won>0,part=again?0.5:1,lv=e.lv;
+  R.won++;R.at=G.playT+RIVAL_BACK;
+  for(const o of enemies)if(o.rivalKid&&!o.dead)killEnemy(o,0);
+  for(const eb of ebullets)if(Math.hypot(eb.x-e.x,eb.y-e.y)<900)eb.dead=true;
+  drop(e.x,e.y,'scrap',Math.round((120+lv*12)*part));drop(e.x,e.y,'crystal',Math.round((10+lv)*part));dropGear(e.x,e.y,makeItem(lv,again?1:2));
+  gainXp(Math.round((80+lv*18)*part));addUlt(30);banner='RIVAL HIVE DOWN!';bannerT=3;SFX.bossDown();shake=12;slowT=0.6;
+  say(again?'You beat the Rival Hive again! It will be back, and a little stronger.':'You beat the Rival Hive, Commander! Your hive is the best in the sector. It will rebuild in a few minutes, a little stronger.');
+  save();
+}
+function drawRivalSite(){   // while it rebuilds: the ruin, and how long is left
+  if(!rivalOn()||rivalCore()||!onView(RIVAL.x,RIVAL.y,120))return;
+  const w=rivalWait();ctx.save();ctx.translate(RIVAL.x,RIVAL.y);ctx.strokeStyle=RIVAL.col;ctx.globalAlpha=0.45;ctx.lineWidth=3;ctx.setLineDash([10,12]);poly(6,58,0.52);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  ctx.fillStyle=RIVAL.col;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(w>0?'Rival Hive: back in '+Math.floor(w/60)+':'+String(w%60).padStart(2,'0'):'Rival Hive',0,-74);ctx.textAlign='left';ctx.restore();
+}
 /* Pets (23 Dec 2026). G.pet is saved: 'frost' = the baby Frost Dragon, won by beating its parent. It follows you, fetches loot,
    can't be hurt and doesn't fight. The live one (pet) is rebuilt from G.pet, so a save never holds its position. */
-const PETS={frost:{n:'Baby Frost Dragon',ic:'🐉',col:'#c4f3ff',d:'It follows you everywhere and fetches scrap and crystal for you.'}};
+/* More pets (23 Dec 2026, later). Each of the first five bosses leaves one too. G.pets = the ones you own (saved), G.pet = the one flying with you.
+   Every job is a helper job, never a weapon: fetch, point the way, see in a blizzard, pull loot in. New pets go on the end: the two-player frame sends the position in this list. */
+const PETS={frost:{boss:18,job:'fetch',n:'Baby Frost Dragon',ic:'🐉',col:'#c4f3ff',d:'It follows you everywhere and fetches scrap and crystal for you.'},
+  prism:{boss:0,job:'crystal',n:'Baby Prism',ic:'🔮',col:'#c6f',d:'It points the way to the nearest crystal rock.'},
+  star:{boss:1,job:'nest',n:'Baby Star',ic:'⭐',col:'#f55',d:'It points the way to the nearest enemy nest.'},
+  hex:{boss:2,job:'storm',n:'Baby Hex',ic:'💠',col:'#2fb',d:'It sees through blizzards, so your little map works in the snow.'},
+  crown:{boss:3,job:'pod',n:'Baby Crown',ic:'👑',col:'#fd4',d:'It points the way to pilots who need rescue.'},
+  wheel:{boss:4,job:'magnet',n:'Baby Wheel',ic:'🧲',col:'#9f3',d:'It pulls scrap and crystal to you from much farther away.'}};
+const PET_KEYS=Object.keys(PETS),PET_AIM={crystal:'CRYSTAL',nest:'NEST',pod:'RESCUE'};
+function petOwned(k){return !!(G&&G.pets&&G.pets[k]);}
+function petJob(){return G&&G.pet&&PETS[G.pet]&&respawnT<=0?PETS[G.pet].job:'';}
+function petAim(job){   // what a pointing pet points at: the nearest one, or nothing
+  const p=player;let b=null,bd=1e9;const see=(o)=>{const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<bd){bd=d;b=o;}};
+  if(job==='crystal'){for(const a of asteroids)if(a.crystal&&a.gone<=0)see(a);}
+  else if(job==='nest'){for(const n of nests)if(!G.nestDead[n.id])see(n);}
+  else if(job==='pod'){for(const o of pods)if(!G.podDone[o.id])see(o);}
+  return b;
+}
+function pickPet(k){if(!PETS[k]||!petOwned(k)||G.pet===k)return false;G.pet=k;pet=null;SFX.drone();save();return true;}
 let pet=null;
 function petTick(dt){
+  if(!G.tips.pets&&G.pets&&PET_KEYS.some(k=>G.pets[k]&&k!==G.pet)&&!msg&&!msgQ.length&&!ui&&!raid&&!ev&&respawnT<=0){G.tips.pets=1;say('You have pets to choose from, Commander! Every boss you beat left one. Tap the star button, then Squad, and pick the one you like.');}
   if(!G.pet||!PETS[G.pet]){pet=null;return;}
-  const p=player;if(!pet||Math.hypot(pet.x-p.x,pet.y-p.y)>900)pet={x:p.x-40,y:p.y+40,vx:0,vy:0,ang:p.ang||0,t:pet?pet.t:0,pk:null,joy:0};   // new, or you warped
+  const p=player,job=PETS[G.pet].job;if(!pet||pet.k!==G.pet||Math.hypot(pet.x-p.x,pet.y-p.y)>900)pet={k:G.pet,x:p.x-40,y:p.y+40,vx:0,vy:0,ang:p.ang||0,t:pet?pet.t:0,pk:null,joy:0};   // new, swapped, or you warped
   pet.t+=dt;pet.joy=Math.max(0,pet.joy-dt);
-  if(!G.tips.pet&&!msg&&!msgQ.length&&!ui&&!raid&&!ev){G.tips.pet=1;say('Look, Commander! A baby Frost Dragon is following you. It fetches scrap and crystal for you, and nothing can hurt it.');}
+  if(!G.tips.pet&&!msg&&!msgQ.length&&!ui&&!raid&&!ev){G.tips.pet=1;say('Look, Commander! This is your '+PETS[G.pet].n+'. '+PETS[G.pet].d+' Nothing can hurt it.');}
   if(pet.pk&&(pet.pk.dead||Math.hypot(pet.pk.x-p.x,pet.pk.y-p.y)>520))pet.pk=null;
   pet.scan=(pet.scan||0)-dt;
-  if(!pet.pk&&pet.scan<=0&&respawnT<=0){pet.scan=0.3;let bd=460;for(const q of pickups){if(q.dead||q.t<1)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd&&d>60){bd=d;pet.pk=q;}}}
+  if(pet.scan<=0&&PET_AIM[job]){pet.scan=0.5;pet.aim=petAim(job);}
+  if(job!=='fetch')pet.pk=null;
+  else if(!pet.pk&&pet.scan<=0&&respawnT<=0){pet.scan=0.3;let bd=460;for(const q of pickups){if(q.dead||q.t<1)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd&&d>60){bd=d;pet.pk=q;}}}
   let tx,ty,sp=520;
   if(pet.pk){tx=pet.pk.x;ty=pet.pk.y;if(Math.hypot(tx-pet.x,ty-pet.y)<26){pet.pk.dead=true;collect(pet.pk);pet.pk=null;pet.joy=0.5;}}
   else{const a=(p.ang||0)+Math.PI+Math.sin(pet.t*0.9)*0.7,R=74+Math.sin(pet.t*1.7)*10;tx=p.x+Math.cos(a)*R;ty=p.y+Math.sin(a)*R;}   // it weaves about behind your ship
@@ -958,9 +1035,12 @@ function petTick(dt){
 }
 function drawPet(){
   if(!pet||!onView(pet.x,pet.y,60))return;
-  ctx.save();ctx.translate(pet.x,pet.y);ctx.strokeStyle=PETS.frost.col;const z=1+(pet.joy>0?Math.sin(pet.joy*12.566)*0.25:0);ctx.scale(z,z);drawDragon({r:15,t:pet.t*1.6,x:pet.x,y:pet.y},PETS.frost.col,pet.ang);ctx.restore();
+  const P=PETS[pet.k]||PETS.frost;ctx.save();ctx.translate(pet.x,pet.y);ctx.strokeStyle=P.col;const z=1+(pet.joy>0?Math.sin(pet.joy*12.566)*0.25:0);ctx.scale(z,z);
+  if(P.boss!==18){const B=BOSS_KINDS[P.boss],bob=Math.sin(pet.t*3)*2;ctx.translate(0,bob);glow(P.col,12);ctx.fillStyle='#14203c';ctx.lineWidth=2.5;ctx.save();ctx.rotate(pet.t*0.8);star(B.pts,15,15*B.inner,0);ctx.fill();ctx.stroke();ctx.restore();noGlow();
+    const ex=Math.cos(pet.ang)*2.5,ey=Math.sin(pet.ang)*2.5;ctx.fillStyle='#fff';for(const sx of [-4,4]){ctx.beginPath();ctx.arc(sx,-1,3,0,6.283);ctx.fill();}ctx.fillStyle='#14203c';for(const sx of [-4,4]){ctx.beginPath();ctx.arc(sx+ex*0.5,-1+ey*0.5,1.5,0,6.283);ctx.fill();}ctx.restore();return;}
+  drawDragon({r:15,t:pet.t*1.6,x:pet.x,y:pet.y},PETS.frost.col,pet.ang);ctx.restore();
 }
-function givePet(k){if(G.pet===k)return false;G.pet=k;G.tips.pet=1;pet=null;return true;}
+function givePet(k){if(!G.pets)G.pets={};if(G.pets[k])return false;G.pets[k]=1;if(!G.pet){G.pet=k;G.tips.pet=1;pet=null;}return true;}   // a new one joins the collection; it never swaps the pet you chose
 const FROST_BACK=240;   // seconds of play until the dragon is back
 function frostWait(){return Math.max(0,Math.ceil((G.frostAt||0)-G.playT));}
 function frostTick(){
@@ -1051,7 +1131,9 @@ function newGame(diff,casual,aim,talk){
 function migrate(g){
   g.v=2;
   if(g.bossDead&&g.bossDead[18]&&!g.frostWon){g.frostWon=1;g.frostAt=0;}
-  if(g.frostWon&&g.pet===undefined)g.pet='frost';   // everyone who beat the dragon has its baby   // beaten before 23 Dec 2026, when it stayed gone: it comes back now
+  if(g.frostWon&&g.pet===undefined)g.pet='frost';   // everyone who beat the dragon has its baby
+  if(!g.pets)g.pets={};if(g.pet&&PETS[g.pet])g.pets[g.pet]=1;if(g.frostWon)g.pets.frost=1;
+  for(const k of PET_KEYS){const b=PETS[k].boss;if(b<5&&((g.bossDead||[])[b]||(g.reborn&&g.reborn[b])))g.pets[k]=1;}   // those bosses never come back, so an older save gets their pets now   // beaten before 23 Dec 2026, when it stayed gone: it comes back now
   if(!Array.isArray(g.helpers))g.helpers=[];   // 11 Dec 2026: base helper ships
   if(!g.gear)g.gear={gun:null,armor:null,shield:null,engine:null};
   if(!g.bag)g.bag=[];
@@ -2177,6 +2259,7 @@ $('panel').addEventListener('click',e=>{
   else if(d.startsWith('star:')){const [,kind,id]=d.split(':');starBuy(kind,id);openSquad(null,true);}
   else if(d.startsWith('skin:')){const k=d.slice(5);if(!k)delete profile.skin[G.ship];else if(profile.own.skins[k])profile.skin[G.ship]=k;saveProfile();SFX.deflect();openSquad(null,true);}
   else if(d.startsWith('buy:')){const k=d.slice(4),sp=SHIPS[k],pc=sp&&shipPrice(k);if(sp&&!G.ships[k]&&shipUnlocked(k)&&sumLv('shipyard')>=1&&canPay(pc)){pay(pc);G.ships[k]=1;G.ship=k;player.hp=maxHp();player.energy=maxEnergy();SFX.rankUp();questTick();save();openSquad(null,true);}}
+  else if(d.startsWith('pet:')){if(pickPet(d.slice(4)))openSquad(null,true);}
   else if(d==='rauto'){G.rogueB=rogueAuto()?0:1;SFX.ui();save();openDeck();}
   else if(d.startsWith('ridea:')){const q=rogueNeeds()[+d.slice(6)],res=rogueDo(q);if(res==='ok'){SFX.power();banner='BASE: +'+(q.act==='build'?STRUCTS[q.k].name:STRUCTS[q.s.t].name+' upgrade').toUpperCase();bannerT=2.2;questTick();save();}else SFX.deflect();openDeck();}
   else if(d.startsWith('form:')){const k=d.slice(5);if(FORMS[k]){G.form=k;SFX.drone();save();openSquad(null,true);}}
@@ -2344,7 +2427,7 @@ function openSquad(tab,keep){
     for(const s of STICKERS)h+='<div class="stick'+(G.stickers[s.id]?'':' off')+'" role="img" aria-label="'+s.n+(G.stickers[s.id]?'':' (not yet)')+'"><span>'+s.ic+'</span></div>';
     h+='</div>';
   }else if(sqTab==='squad'){
-    h+='<h3>Your pet</h3><div class="card"><div class="grow">'+(G.pet&&PETS[G.pet]?'<b>'+PETS[G.pet].ic+' '+PETS[G.pet].n+'</b><br><span class="muted">'+PETS[G.pet].d+' Nothing can hurt it.</span>':'<b>🥚 No pet yet</b><br><span class="muted">A dragon lives in the snow. Beat it, and its baby will follow you.</span>')+'</div></div>';
+    h+='<h3>Your pets</h3>'+(PET_KEYS.some(petOwned)?'<p class="muted">Tap one and it flies with you. Nothing can hurt a pet.</p>':'<p class="muted"><b>🥚 No pet yet.</b> Beat a boss, and it leaves a pet behind.</p>')+'<div class="ideas">'+PET_KEYS.map(k=>{const P=PETS[k],own=petOwned(k),on=own&&G.pet===k;return '<button class="idea'+(on?' on':'')+(own?'':' no')+'" data-do="pet:'+k+'"'+(own?' aria-pressed="'+on+'"':' disabled')+'><span class="ic">'+(own?P.ic:'🥚')+'</span><span class="tx"><b>'+P.n+(on?' ✓':'')+'</b><span class="why">'+(own?P.d:'Beat the '+BOSS_KINDS[P.boss].name.replace(/^THE /,'')+' to get it.')+'</span></span></button>';}).join('')+'</div>';
     h+='<h3>Your squad ('+player.mates.filter(m=>!m.down).length+'/'+mateSlots()+' flying)</h3><p class="muted">Guards defend your base. Explorers fly off alone and bring back loot.</p>';
     h+='<h3>Formation</h3><div class="orders forms" role="group" aria-label="Formation">'+Object.keys(FORMS).map(k=>{const on=(G.form||'v')===k;return '<button class="ord'+(on?' on':'')+'" data-do="form:'+k+'" aria-pressed="'+on+'">'+formSvg(k)+FORMS[k]+'</button>';}).join('')+'</div>';
     if(!player.mates.length)h+='<p class="muted">No wingmates yet. Rescue pilots from distress pods.</p>';
@@ -2418,7 +2501,8 @@ function helpHtml(){const K=keyHints(),k=s=>K?' ('+s+')':'';return '<h2>How to P
  '<p><b>💨 Thruster Dash</b> ('+(K?'Q or F':'DASH button')+(padActive?', or A':'')+'): burst forward and dodge right through enemy shots! Upgrading Engines makes it recharge faster. Perfect Mirror reflects also <b>Overcharge</b> your next 3 shots for extra damage, and quick kills build a <b>Combo</b> for bonus XP.</p>'+
  '<p><b>🔧 Build</b>'+k('B')+': pick a building and tap inside a glowing ring. Tap a building to upgrade, move or delete it. Moving is free; deleting gives back half of what you spent. The more you own of one kind, the more the next one costs. <b>Done</b> takes you back a step. The game waits while you build. A Beacon can go anywhere and makes a new ring.</p>'+
  '<p><b>🐸 Not sure what to build?</b> Tap Amigo, the last tile on the build screen. He lists his ideas and shows you a good spot. <b>Do all</b> does them for you. <b>Amigo builds</b> lets him build while you fly. When the wrench glows gold, you can afford his next idea.</p>'+
- '<p><b>🐉 Pets</b> Beat the Frost Dragon in the snow and its baby follows you. It fetches scrap and crystal, and nothing can hurt it. The big dragon comes back after a rest, so you can fight it again.</p>'+
+ '<p><b>🐝 The Rival Hive</b> Far to the south-west is another hive with a swarm of its own. Its ships fix it while they fly. Shoot down half of them and the hive is stunned for a few seconds: hit it then. Put your hive on Fight or Swarm and bring it along. It rebuilds a few minutes after you beat it.</p>'+
+ '<p><b>🐉 Pets</b> Every boss leaves a pet behind. Tap the star button, then Squad, to pick the one that flies with you. Each has its own job, and nothing can hurt it. The Frost Dragon in the snow leaves a baby that fetches scrap and crystal. The big dragon comes back after a rest, so you can fight it again.</p>'+
  '<p><b>⭐ Level up</b>'+k('C')+': spend skill points. <b>🗺️ Map</b>'+k('N')+': tap a Beacon to warp to it. <b>📜 Quests</b>'+k('J')+': Amigo tells you what to try next, but you can go anywhere, any time.</p>'+
  '<p><b>🃏 Rogue (Cards)</b> has its own save. Level up, pick 1 of 3 cards, and your base builds itself using your scrap and crystal. Want to build it yourself? Tap the cards button and switch <b>Amigo builds</b> off.</p>'+
  '<p><b>🎯 Auto-Aim</b>: when it is ON your ship aims and fires by itself. When it is OFF you aim and fire (phone: you shoot where you fly, hold FIRE). Choose it next to your rank, or change it any time in Pause.</p>'+
@@ -2652,7 +2736,7 @@ function netLeave(){
    The host streams what moves (10 a second) and what changes slowly (once a second). The map itself is seeded,
    so the guest already has it. The guest never simulates and never saves: its state is 'netview', and save()
    only ever runs in 'play', so the host's game can't land in this device's save. */
-const SNAP_E=['x','y','vx','vy','r','hp','max','kind','type','state','t','flash','col','elite','armored','label','aimT','lv'];
+const SNAP_E=['x','y','vx','vy','r','hp','max','kind','type','state','t','flash','col','elite','armored','label','aimT','lv','rivalCore','shield','stun'];   // new fields go on the end: an older tablet just ignores them
 const NET_NEAR=1500;   // only what's near player one or P2: nothing further is on either screen
 const netR=v=>typeof v==='number'?Math.round(v*100)/100:v;
 function netNear(o){return (Math.abs(o.x-player.x)<NET_NEAR&&Math.abs(o.y-player.y)<NET_NEAR)||(!!copilot&&Math.abs(o.x-copilot.x)<NET_NEAR&&Math.abs(o.y-copilot.y)<NET_NEAR);}
@@ -2666,7 +2750,7 @@ function netFast(){
     e:enemies.filter(netNear).map(e=>SNAP_E.map(k=>netR(e[k]))),
     b:bullets.filter(netNear).map(q=>[q.x,q.y,q.vx,q.vy,q.r,(q.ref?1:0)|(q.tur?2:0)|(q.ace?4:0)|(q.p2?8:0)|(q.mate?16:0)|(q.miss?32:0)].map(Math.round)),
     eb:ebullets.filter(netNear).map(q=>[q.x,q.y,q.vx,q.vy,q.r].map(Math.round)),
-    pt:pet?[Math.round(pet.x),Math.round(pet.y),Math.round(pet.ang*100),netR(pet.t)]:null,
+    pt:pet?[Math.round(pet.x),Math.round(pet.y),Math.round(pet.ang*100),netR(pet.t),PET_KEYS.indexOf(pet.k)]:null,
     hv:helpers.filter(o=>!(o.down>0)&&netNear(o)).slice(0,70).map(o=>[NET_H.indexOf(o.k),Math.round(o.x),Math.round(o.y),Math.round(o.ang*100),o.cargo]),
     pk:pickups.filter(netNear).map(q=>[Math.round(q.x),Math.round(q.y),q.k,q.it?q.it.r:0]),
     po:pops.filter(netNear).map(q=>[Math.round(q.x),Math.round(q.y),q.txt,q.col,netR(q.t)])};
@@ -2706,7 +2790,7 @@ function netApplyFast(f){
   bullets=f.b.map(q=>({x:q[0],y:q[1],vx:q[2],vy:q[3],r:q[4],ref:q[5]&1,tur:q[5]&2,ace:q[5]&4,p2:q[5]&8,mate:q[5]&16,miss:q[5]&32}));
   ebullets=f.eb.map(q=>({x:q[0],y:q[1],vx:q[2],vy:q[3],r:q[4]}));
   pickups=f.pk.map(q=>({x:q[0],y:q[1],k:q[2],it:{r:q[3]||0}}));
-  if(f.pt){if(!pet||Math.hypot(pet.x-f.pt[0],pet.y-f.pt[1])>300)pet={x:f.pt[0],y:f.pt[1],ang:f.pt[2]/100,joy:0};pet.tx=f.pt[0];pet.ty=f.pt[1];pet.ta=f.pt[2]/100;pet.t=f.pt[3];}else pet=null;
+  if(f.pt){if(!pet||Math.hypot(pet.x-f.pt[0],pet.y-f.pt[1])>300)pet={x:f.pt[0],y:f.pt[1],ang:f.pt[2]/100,joy:0};pet.k=PET_KEYS[f.pt[4]||0]||'frost';pet.tx=f.pt[0];pet.ty=f.pt[1];pet.ta=f.pt[2]/100;pet.t=f.pt[3];}else pet=null;
   const oh=helpers;helpers=(f.hv||[]).map((q,i)=>{const o=oh[i]&&oh[i].k===NET_H[q[0]]&&Math.hypot(oh[i].x-q[1],oh[i].y-q[2])<300?oh[i]:{x:q[1],y:q[2]};return Object.assign(o,{k:NET_H[q[0]],tx:q[1],ty:q[2],ang:o.ang===undefined?q[3]/100:o.ang,ta:q[3]/100,cargo:q[4],hp:1e9,down:0});});
   pops=f.po.map(q=>({x:q[0],y:q[1],txt:q[2],col:q[3],t:q[4]}));
 }
@@ -3032,6 +3116,7 @@ function placeProblem(k,x,y,free,ignore){
   if(Math.abs(x)>WORLD||Math.abs(y)>WORLD)return 'That is outside the sector.';
   for(const s of structs)if(s!==ignore&&Math.hypot(s.x-x,s.y-y)<STRUCTS[s.t].r+d.r+4)return 'Too close to another building.';
   for(const l of lairs)if(!G.bossDead[l.id]&&Math.hypot(l.x-x,l.y-y)<420)return 'Too close to a boss lair.';
+  if(rivalOn()&&Math.hypot(RIVAL.x-x,RIVAL.y-y)<420)return 'Too close to the Rival Hive.';   // also while it rebuilds, so it never comes back on top of a building
   for(const n of nests)if(!G.nestDead[n.id]&&Math.hypot(n.x-x,n.y-y)<300)return 'Too close to an enemy nest.';
   if(k==='beacon'){if(Math.hypot(player.x-x,player.y-y)>420)return 'A Beacon must go close to your ship. Fly there first.';return null;}
   if(!free&&!buildZones().some(z=>Math.hypot(z.x-x,z.y-y)<=z.r))return 'Build inside a glowing ring (or place a Beacon to make one).';
@@ -3098,6 +3183,7 @@ function drawMap(){
   ZONES.forEach((z,i)=>{const mid=-Math.PI/2+i*2*Math.PI/5;ctx.fillStyle='rgba('+z.rgb+',.16)';ctx.beginPath();ctx.moveTo(mc.x,mc.y);ctx.arc(mc.x,mc.y,WORLD*1.5*mk,mid-Math.PI/5,mid+Math.PI/5);ctx.closePath();ctx.fill();});
   ctx.fillStyle='#0a1228';ctx.beginPath();ctx.arc(mc.x,mc.y,HOME_R*mk,0,6.283);ctx.fill();
   {const q=mapTo(r,FROST.x,FROST.y);ctx.fillStyle='rgba(190,235,255,.34)';ctx.beginPath();ctx.arc(q.x,q.y,FROST.r*mk,0,6.283);ctx.fill();ctx.strokeStyle='#c4f3ff';ctx.lineWidth=2;ctx.stroke();ctx.strokeStyle='#fff';for(let i=0;i<5;i++){const a=i/5*6.283-1.571;flake(q.x+Math.cos(a)*FROST.r*mk*0.72,q.y+Math.sin(a)*FROST.r*mk*0.72,5);}}
+  if(rivalOn()&&G.tips.rival){const q=mapTo(r,RIVAL.x,RIVAL.y);ctx.save();ctx.translate(q.x,q.y);ctx.fillStyle=rivalWait()>0?'#5a4630':RIVAL.col;ctx.strokeStyle='#05060f';ctx.lineWidth=2;poly(6,9,0.52);ctx.fill();ctx.stroke();ctx.restore();}
   ctx.font='bold 11px system-ui';ZONES.forEach((z,i)=>{const mid=-Math.PI/2+i*2*Math.PI/5+0.33,q=mapTo(r,Math.cos(mid)*2900,Math.sin(mid)*2900);ctx.fillStyle=z.col;ctx.globalAlpha=0.85;ctx.fillText(z.name,q.x,q.y);ctx.globalAlpha=1;});
   ctx.restore();
   for(const n of nests){if(G.nestDead[n.id])continue;const q=mapTo(r,n.x,n.y);ctx.fillStyle=n.col;ctx.globalAlpha=0.8;ctx.beginPath();ctx.arc(q.x,q.y,3.5,0,6.283);ctx.fill();}
@@ -3158,7 +3244,7 @@ function wakeBoss(l,at){   // at: {x,y,ax,ay} when the boss comes to the base in
   if(G.lvl<l.lv)say('Careful! The '+b.name+' expects level '+l.lv+'. You can fly away; it will not follow far.');
   return e;
 }
-function shotDmg(e){return 1+Math.floor((e.kind===18?Math.min(e.lv,17):e.lv)/6);}   // the dragon's level follows yours, so its shots stop growing where the other new bosses are
+function shotDmg(e){return (1+Math.floor((e.kind===18?Math.min(e.lv,17):e.lv)/6))*(e.rivalKid?0.45:1);}   // a swarm's shots are many and light;   // the dragon's level follows yours, so its shots stop growing where the other new bosses are
 function shootE(e,ang,spd){ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,r:6,life:3.6,dmg:shotDmg(e)});}
 function targetOf(e){
   if(e.raid){
@@ -3173,6 +3259,7 @@ function updateEnemy(e,dt){
   e.t+=dt;e.flash=Math.max(0,(e.flash||0)-dt);
   const d0=ET[e.type],tg=targetOf(e),dx=tg.x-e.x,dy=tg.y-e.y,dd=Math.hypot(dx,dy)||1,ang=Math.atan2(dy,dx);
   const es=ebSpeed(e.lv),awake=e.raid||e.trainer||dd<950;
+  if(e.rivalCore){rivalThink(e,dt);return;}
   if(e.siege){
     e.x=e.ax+Math.cos(e.t*0.7)*14;e.y=e.ay+Math.sin(e.t*0.9)*14;
     e.f-=dt;
@@ -3238,7 +3325,7 @@ function updateEnemy(e,dt){
     if(e.aimT>0){e.aimT-=dt;if(e.aimT<=0)shootE(e,ang,es*1.8);}
     e.f-=dt;
     if(e.f<=0&&dd<620){
-      const k=rnd(d0.fire[0],d0.fire[1])*Math.max(0.55,1-e.lv*0.02)*rampFire();e.f=k;
+      const k=rnd(d0.fire[0],d0.fire[1])*Math.max(0.55,1-e.lv*0.02)*rampFire()*(e.rivalKid?1.4:1);e.f=k;   // the Rival Hive's ships are many, so each one fires less often
       if(e.type==='drifter')shootE(e,ang,es);
       else if(e.type==='splitter'){shootE(e,ang-0.12,es*0.8);shootE(e,ang+0.12,es*0.8);}
       else if(e.type==='sprayer'){for(let j=-1;j<=1;j++)shootE(e,ang+j*0.28,es*0.9);}
@@ -3246,7 +3333,7 @@ function updateEnemy(e,dt){
       else if(e.type==='sniper'){e.aimT=0.75;SFX.raise();}
       else if(e.type==='warden'){
         shootE(e,ang,es*0.9);
-        let hb=null;for(const o of enemies){if(o!==e&&!o.dead&&o.type!=='boss'&&!o.siege&&o.hp<o.max&&Math.hypot(o.x-e.x,o.y-e.y)<260){hb=o;break;}}
+        let hb=null;for(const o of enemies){if(o!==e&&!o.dead&&o.type!=='boss'&&!o.siege&&!o.rivalCore&&o.hp<o.max&&Math.hypot(o.x-e.x,o.y-e.y)<260){hb=o;break;}}
         if(hb){hb.hp=Math.min(hb.max,hb.hp+Math.ceil(hb.max*0.25));zaps.push({x1:e.x,y1:e.y,x2:hb.x,y2:hb.y,t:0.25,col:'#8fc'});}
       }
       else if(e.type==='carrier'){if(enemies.length<40)for(let j=0;j<2;j++)spawnE('mini',e.x+rnd(-30,30),e.y+rnd(-30,30),e.lv,{raid:e.raid,nest:e.nest,vx:rnd(-90,90),vy:rnd(-90,90),life:7});}
@@ -3258,7 +3345,7 @@ function killEnemy(e,give){
   const col=e.col||ET[e.type].col;
   boom(e.x,e.y,col,e.type==='boss'?70:14,e.type==='boss'?420:240);SFX.boom();
   if(e.wanted){const c=G.contracts.find(x=>x.cid===e.wanted);if(c)c.done=true;}
-  if(e.type==='splitter'){for(let i=0;i<2;i++)spawnE('mini',e.x+rnd(-14,14),e.y+rnd(-14,14),e.lv,{raid:e.raid,vx:rnd(-90,90),vy:rnd(-90,90),life:6});}
+  if(e.type==='splitter'){for(let i=0;i<2;i++)spawnE('mini',e.x+rnd(-14,14),e.y+rnd(-14,14),e.lv,{raid:e.raid,rivalKid:e.rivalKid,vx:rnd(-90,90),vy:rnd(-90,90),life:6});}
   if(e.type==='boss'){
     const l=e.lair,again=l.id===18&&G.frostWon>0,part=again?0.5:1;G.bossDead[l.id]=1;l.awake=false;   // a dragon beaten before pays half, with no card: it is for fun, not for farming
     if(l.id===18){G.frostWon=(G.frostWon||0)+1;G.frostAt=G.playT+FROST_BACK;}
@@ -3272,18 +3359,20 @@ function killEnemy(e,give){
     if(l.id>=7&&!again){drop(e.x,e.y,'crystal',10+Math.floor(l.lv/2));dropGear(e.x,e.y,makeItem(l.lv,l.id===7?3:2));}
     if(l.id===18&&winIcePaint(true)){pop(player.x,player.y-96,'❄️ ICE BLUE PAINT!','#c4f3ff',3);say('You beat the Frost Dragon! Ice blue paint is yours, in this game and every new one. Tap the star button, then Ships, to change paint.');}
     if(l.id===18){pop(e.x,e.y-60,'IT WILL BE BACK!','#c4f3ff',3);if(givePet('frost')){pop(player.x,player.y-130,'🐉 A BABY DRAGON!','#c4f3ff',3.4);say('Look! The Frost Dragon left its baby with you. It will follow you everywhere and fetch scrap and crystal. The big one will be back after a rest!');}else say('The Frost Dragon flew off to rest. It will be back in a few minutes!');}
+    {const pk=PET_KEYS.find(k=>PETS[k].boss===l.id&&k!=='frost');if(pk&&givePet(pk)){pop(player.x,player.y-130,PETS[pk].ic+' A NEW PET!','#ffd866',3.4);say('It left a pet behind! '+PETS[pk].n+': '+PETS[pk].d+(G.pet===pk?'':' Tap the star button, then Squad, to pick it.'));}}
     if(l.id===5){G.ships.kingsglass=1;for(const o of enemies)if(!o.dead&&o!==e&&dist(o,e)<1400)killEnemy(o,0);}
     for(const eb of ebullets)if(Math.hypot(eb.x-e.x,eb.y-e.y)<900)eb.dead=true;
     gainXp(Math.round(ET.boss.xp*(1+l.lv*0.15)*part));addUlt(40);
     questTick();save();return;
   }
+  if(e.rivalCore){rivalDown(e);return;}
   if(e.siege){
     G.stats.evDone.siege=1;ev=null;
     const lv=G.lvl;drop(e.x,e.y,'scrap',60+lv*12);drop(e.x,e.y,'crystal',5+Math.floor(lv/3));dropGear(e.x,e.y,makeItem(lv,1));
     gainXp(60+lv*15);addUlt(30);banner='INVASION STOPPED!';bannerT=3;SFX.bossDown();shake=12;slowT=0.5;
     grantCard(1,'INVASION STOPPED!',true);save();return;
   }
-  if(!give)return;
+  if(!give||e.rivalKid)return;   // the Rival Hive's ships pay nothing: the prize is the hive, so its endless swarm is no farm
   G.stats.kills++;G.stats.seenE[e.type]=1;
   {const z=zoneAt(e.x,e.y);if(z>=0)G.stats.zk[z]++;}
   if(G.boon.explode&&e.type!=='boss'){const R=80+25*G.boon.explode,D=(1.5+G.boon.explode)*gunDmg();boom(e.x,e.y,'#fa4',8,180);for(const o of enemies)if(!o.dead&&o!==e&&Math.hypot(o.x-e.x,o.y-e.y)<R){o.hp-=D;o.flash=0.08;if(o.hp<=0)killEnemy(o,2);}}
@@ -3368,7 +3457,7 @@ function respawn(){
 function mateRankUp(m){if(m.rank<3&&m.age>=RANK_AT[m.rank+1]){m.rank++;SFX.rankUp();if(m.rank>=2){m.max+=1;m.sh=m.max;}pop(m.x,m.y-22,m.name+' -> '+RANKS[m.rank]+'!',m.rank===3?'#fff':'#cef',1.4);}}
 /* explorers fly off alone to crates and rocks, gather, and bring the haul home. Higher rank, longer range. */
 const EX_RANGE=[1500,2200,2900,3600],EX_TRIP=60;
-function exSafe(x,y){for(const n of nests)if(!G.nestDead[n.id]&&Math.hypot(n.x-x,n.y-y)<450)return false;for(const l of lairs)if(!G.bossDead[l.id]&&Math.hypot(l.x-x,l.y-y)<800)return false;return true;}
+function exSafe(x,y){if(rivalNear({x,y},800))return false;for(const n of nests)if(!G.nestDead[n.id]&&Math.hypot(n.x-x,n.y-y)<450)return false;for(const l of lairs)if(!G.bossDead[l.id]&&Math.hypot(l.x-x,l.y-y)<800)return false;return true;}
 function exPick(m){
   const c=coreStruct(),R=EX_RANGE[m.rank]||1500;let best=null,bs=1e9;
   const taken=o=>player.mates.some(q=>q!==m&&q.ex&&q.ex.ref===o);
@@ -3612,7 +3701,7 @@ let hiveIn={s:0,c:0,t:0},hiveTrails=[];
 function hivePay(h,x,y){   // everything carried home in the same second or so shows as one number
   G.scrap+=h.cargo;G.stats.scrapGot+=h.cargo;G.crystal+=h.cc;hiveIn.s+=h.cargo;hiveIn.c+=h.cc;hiveIn.x=x;hiveIn.y=y;h.cargo=0;h.cc=0;h.load=0;
 }
-function hiveNest(a){return lairs.some(l=>!G.bossDead[l.id]&&Math.hypot(l.x-a.x,l.y-a.y)<760)||nests.some(n=>!G.nestDead[n.id]&&Math.hypot(n.x-a.x,n.y-a.y)<420);}
+function hiveNest(a){return rivalNear(a,760)||lairs.some(l=>!G.bossDead[l.id]&&Math.hypot(l.x-a.x,l.y-a.y)<760)||nests.some(n=>!G.nestDead[n.id]&&Math.hypot(n.x-a.x,n.y-a.y)<420);}
 function hiveRock(h,c,ring,order,out,claims){
   let best=null,bd=1e9;
   const look=(ok,score)=>{for(const a of asteroids){if(a.gone>0)continue;const n=claims.get(a)||0;if(!ok(a,n))continue;const d=score(a,n);if(d<bd){bd=d;best=a;}}};
@@ -4027,7 +4116,7 @@ function update(dt){
     if(e.dead)continue;
     updateEnemy(e,dt);
     if(e.dead)continue;
-    if(!e.raid&&!e.trainer&&!e.siege&&e.type!=='boss'&&dist(e,p)>1900)e.dead=true;
+    if(!e.raid&&!e.trainer&&!e.siege&&!e.rivalCore&&e.type!=='boss'&&dist(e,p)>1900)e.dead=true;
     // contact with the ship
     if(respawnT<=0&&dist(e,p)<e.r+14){
       if(e.type==='boss'||e.type==='tank'||e.elite){hurt(1+Math.floor(e.lv/6));if(e.type!=='boss'){e.x+=(e.x-p.x)*0.3;e.y+=(e.y-p.y)*0.3;}}
@@ -4195,7 +4284,7 @@ function update(dt){
   });
 
   /* ---- pickups ---- */
-  const mag=120+G.skills.engine*20+(eq('engine')?40:0)+G.boon.magnet;
+  const mag=120+G.skills.engine*20+(eq('engine')?40:0)+G.boon.magnet+(petJob()==='magnet'?140:0);
   for(const pk of pickups){
     pk.t-=dt;if(pk.t<=0){pk.dead=true;continue;}
     pk.vx*=Math.pow(0.05,dt);pk.vy*=Math.pow(0.05,dt);
@@ -4233,7 +4322,7 @@ function updateHazards(dt){
     else if(z>=0){banner=ZONES[z].name.toUpperCase();bannerT=2;if(!G.seenZ[z]){G.seenZ[z]=1;say(ZONES[z].tip);}}
     else{banner='HOME REACH';bannerT=1.4;}
   }
-  frostTick();
+  frostTick();rivalTick();
   zaps=zaps.filter(q=>(q.t-=dt)>0);
   for(const h of hazards){
     if(h.gone>0){h.gone-=dt;continue;}
@@ -4625,6 +4714,12 @@ function drawEnemy(e){
   else if(e.type==='sniper'){const a=Math.atan2(player.y-e.y,player.x-e.x);ctx.rotate(a);ctx.beginPath();ctx.moveTo(r+10,0);ctx.lineTo(-r,-r*0.55);ctx.lineTo(-r,r*0.55);ctx.closePath();ctx.fill();ctx.stroke();if(e.aimT>0){ctx.strokeStyle='rgba(255,90,90,'+(0.9-e.aimT)+')';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(r+10,0);ctx.lineTo(900,0);ctx.stroke();}}
   else if(e.type==='warden'){ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill();ctx.stroke();ctx.fillStyle=col;ctx.fillRect(-3,-r*0.6,6,r*1.2);ctx.fillRect(-r*0.6,-3,r*1.2,6);}
   else if(e.type==='carrier'){ctx.rotate(e.t*0.2);ctx.beginPath();for(let i=0;i<8;i++){const a=i/8*6.283;i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=col;for(let i=0;i<4;i++){const a=i/4*6.283;ctx.beginPath();ctx.arc(Math.cos(a)*r*0.5,Math.sin(a)*r*0.5,r*0.14,0,6.283);ctx.fill();}}
+  else if(e.rivalCore){   // a honeycomb: six cells round a queen cell
+    glow(col,22);ctx.save();ctx.rotate(e.t*0.15);poly(6,r,0.52);ctx.fill();ctx.stroke();noGlow();ctx.lineWidth=2;
+    for(let i=0;i<6;i++){const a=i/6*6.283+0.52;ctx.save();ctx.translate(Math.cos(a)*r*0.56,Math.sin(a)*r*0.56);ctx.fillStyle=e.hp/e.max>i/6?'rgba(255,157,46,.55)':'#14101e';poly(6,r*0.26,0.52);ctx.fill();ctx.stroke();ctx.restore();}
+    ctx.fillStyle=col;poly(6,r*0.24,0.52);ctx.fill();ctx.restore();
+    if(e.shield){ctx.strokeStyle='rgba(120,255,160,'+(0.45+0.25*Math.sin(e.t*6))+')';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,r+14,0,6.283);ctx.stroke();ctx.fillStyle='#8f8';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText('+',0,-r-22);ctx.textAlign='left';}
+  }
   else if(e.type==='siege'){
     glow('#f44',22);ctx.save();ctx.rotate(e.t*0.4);ctx.beginPath();for(let i=0;i<16;i++){const a=i/16*6.283,rr=r*(i%2?0.8:1);i?ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();noGlow();
     ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(0,0,r*0.5,r*0.22,0,0,6.283);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-r*0.14,r*0.2,3.14,6.283);ctx.fill();
@@ -4712,7 +4807,7 @@ function drawWorld(){
     ctx.fillStyle='#ffd866';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText('PILOT!',pd.x,pd.y+26);}
   for(const n of nests)if(!G.nestDead[n.id]&&onView(n.x,n.y,n.r+30))drawNest(n);
   for(const s of structs)if(onView(s.x,s.y,60))drawStruct(s);
-  drawHelpers();drawPet();
+  drawRivalSite();drawHelpers();drawPet();
   for(const pk of pickups){if(!onView(pk.x,pk.y))continue;const col=PK_COL[pk.k];
     if(pk.k==='gear'){const rc=RAR[pk.it.r].col;ctx.save();ctx.translate(pk.x,pk.y);ctx.rotate(Math.sin(time*2)*0.2);glow(rc,18);ctx.fillStyle='#14203c';ctx.strokeStyle=rc;ctx.lineWidth=3;ctx.fillRect(-15,-12,30,24);ctx.strokeRect(-15,-12,30,24);noGlow();ctx.font='16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=rc;ctx.fillText(pk.it.slot==='gun'?'🔫':pk.it.slot==='armor'?'🛡':pk.it.slot==='shield'?'🪞':'🔥',0,1);ctx.restore();continue;}
     if(pk.k==='scrap'){ctx.fillStyle=col;ctx.save();ctx.translate(pk.x,pk.y);ctx.rotate(time*3+pk.x);ctx.fillRect(-4,-4,8,8);ctx.restore();}
@@ -4830,7 +4925,7 @@ function drawHUD(){
   if(ev){const c=coreStruct(),on=Math.floor(time*4)%2;dot(c.x,c.y,on?'#fff':'#f44',11);}
   if(frostOpen()&&!G.bossDead[18]&&!inFrost(p)){   // the snowflake on the rim points to the Frozen Reach until its dragon is beaten
     const dx=FROST.x-p.x,dy=FROST.y-p.y,d=Math.hypot(dx,dy)||1,k=Math.min(rk,(rs/2-9)/d);ctx.strokeStyle='#05060f';ctx.lineWidth=5;flake(rcx+dx*k,rcy+dy*k,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;flake(rcx+dx*k,rcy+dy*k,7);}
-  if(inBlizzard(p)){   // a blizzard hides the little map; the full map and warping still work
+  if(inBlizzard(p)&&petJob()!=='storm'){   // a blizzard hides the little map; the full map and warping still work
     ctx.fillStyle='rgba(222,242,252,.94)';ctx.beginPath();ctx.arc(rcx,rcy,rs/2-1,0,6.283);ctx.fill();
     ctx.strokeStyle='#5aa9c9';ctx.lineWidth=2;for(let i=0;i<6;i++){const a=i*1.047+0.5;flake(rcx+Math.cos(a)*rs*0.3,rcy+Math.sin(a)*rs*0.3,i%2?7:5);}}
   // you: an arrow showing which way the ship faces
@@ -4887,9 +4982,9 @@ function drawHUD(){
     }
   }
   // boss bar
-  const bs=enemies.find(e=>(e.type==='boss'||e.siege)&&dist(e,p)<1300);
+  const bs=enemies.find(e=>(e.type==='boss'||e.siege||e.rivalCore)&&dist(e,p)<1300);
   if(bs){const actW=touchMode?($('bShield').offsetWidth+14)*(G.autoAim?1:2)/scale+10:0,bw=Math.min(VW-24-actW,520),bx=touchMode?(document.body.classList.contains('coopL')?actW+12:12):(VW-bw)/2,by=VH-(touchMode?34:34);
-    bar(bx,by,bw,14,bs.hp/bs.max,bs.armored?'#ffd866':bs.col);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText((bs.siege?'SIEGE SHIP':BOSS_KINDS[bs.kind].name)+(bs.armored?' · ARMORED: REFLECT!':''),bx+bw/2,by-10);ctx.textAlign='left';}
+    bar(bx,by,bw,14,bs.hp/bs.max,bs.armored?'#ffd866':bs.col);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText((bs.rivalCore?'RIVAL HIVE'+(bs.shield?' · ITS SHIPS ARE FIXING IT. CLEAR THEM!':bs.stun>0?' · STUNNED: HIT IT NOW!':''):bs.siege?'SIEGE SHIP':BOSS_KINDS[bs.kind].name)+(bs.armored?' · ARMORED: REFLECT!':''),bx+bw/2,by-10);ctx.textAlign='left';}
   if(raid||enemies.some(e=>e.raid)){const n=(raid?raid.left:0)+enemies.filter(e=>e.raid).length;ctx.fillStyle=Math.floor(time*3)%2?'#f66':'#fbb';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText('RAID! '+n+' left',VW/2,(VW/2+70>toolL&&VW/2-70<toolL+toolW)?toolH+14:24);ctx.textAlign='left';}
   // Amigo on the radio
   msgRect=null;
@@ -4989,12 +5084,14 @@ function frame(now){
   if(inFrost(player)&&!G.bossDead[18]&&respawnT<=0&&ui!=='build'&&ui!=='map')drawPointer(frostBoss()||FROST_LAIR,'DRAGON','#a8ecff');
   else if(inFrost(player)&&G.bossDead[18]&&G.frostWon&&respawnT<=0&&!ui){const w=frostWait();ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillStyle='#a8ecff';ctx.fillText(w>0?'🐉 Dragon back in '+Math.floor(w/60)+':'+String(w%60).padStart(2,'0'):'🐉 Fly out of the snow and the dragon comes back',VW/2,Math.max(TOOL_H/scale+60,VH*0.2)+34);}
   if(NET.peer&&copilot&&!copilot.down&&ui!=='build')drawPointer(copilot,'P2','#b6ff3a');
+  if(rivalOn()&&G.tips.rival&&rivalWait()<=0&&!ui&&!raid&&respawnT<=0&&Math.hypot(player.x-RIVAL.x,player.y-RIVAL.y)<2600)drawPointer(rivalCore()||RIVAL,'RIVAL HIVE',RIVAL.col);
+  if(pet&&pet.aim&&PET_AIM[petJob()]&&!ui&&!raid)drawPointer(pet.aim,PET_AIM[petJob()],PETS[G.pet].col);
   syncP2Act();
   if(ui==='map'){drawMap();drawPadCursor();return;}
   if(ui!=='build')drawHUD();
   drawPadCursor();
 }
-if(location.hash==='#test')window.__sf={FROST,FROST_LAIR,SNOW,inFrost,inBlizzard,frostBoss,frostOpen,nextLair,allBosses,winIcePaint,netApplySlow,netSlow,get veil(){return veil;},get banner(){return banner;},homeBossTick,liveHomeBoss,bossQuestLair,HOME_BOSS_WAIT,HOME_BOSS_AGAIN,WORLD,GEN_WORLD,get profile(){return profile;},MEDALS,SHOP_SHIPS,SKINS,starsHave,starsEarned,creditSave,medalTick,seedProfile,starBuy,shipUnlocked,shipPrice,shipLook,get raidSpot(){return raidSpot;},reconUp,refreshTitle,get helpers(){return helpers;},HIVE,get pet(){return pet;},openSquad,PETS,petTick,rogueAuto,rogueNeeds,rogueDo,openDeck,FROST_BACK,frostWait,OUT_HIT,drawStruct,hiveOrder,setHive,buyCost,MORE_EACH,baseNeed,baseNeeds,autoIdea,doAll,needShort,get advSpot(){return advSpot;},get msgRect(){return msgRect;},CLEAR_MID,hiveTap,get hiveTrails(){return hiveTrails;},netApplyFast,HELPERS,buyHelper,helperCap,HARVEST_LOAD,hitStruct,baseCanFall,CORE_TOUGH,BASE_LOOT,BASE_REBUILD,get baseAlarm(){return baseAlarm;},coreStruct,sHp,get msgQ(){return msgQ;},allMaxed,spendPts,syncDots,SPARE_SCRAP,SPARE_CRYSTAL,get homeT(){return homeT;},set homeT(v){homeT=v;},killEnemy,set respawnT(v){respawnT=v;},questTick,startQuest,get sessionSnap(){return sessionSnap;},MOTHER_LAIR,BOSS_KINDS,finalTick,FINAL_LAIR,TWIN_LAIRS,SIDE,sideTick,sideOn,curQ,twinsDown,nextTwin,syncLairs,parryWin,get talkPick(){return talkPick;},gearShown,wakeBoss,threat,rampHp,rampHit,rampFire,rampPop,rampRaid,rampBoss,hurt,get msg(){return msg;},say,pad,get padActive(){return padActive;},get padFocus(){return padFocus;},mapRect,mapTo,keyHints,qText,helpHtml,get moving(){return moving;},get picked(){return picked;},get buildSel(){return buildSel;},get hover(){return hover;},placeProblem,refundOf,upCost,get G(){return G;},get player(){return player;},get enemies(){return enemies;},get structs(){return structs;},get bullets(){return bullets;},get ebullets(){return ebullets;},get raid(){return raid;},set raid(v){raid=v;},get ui(){return ui;},get state(){return state;},get respawnT(){return respawnT;},get pickups(){return pickups;},STICKERS,stickerTick,foundTreasure,exSafe,homeCap,countHome,coreRing,dropTurrets,tidySave,speak,CARD_COOL,EX_RANGE,get crates(){return crates;},VIEW_ZOOM,viewZoom,radarTap,radarHit,RADAR_ZOOM,get ev(){return ev;},set ev(v){ev=v;},get awayT(){return awayT;},set awayT(v){awayT=v;},startEvent,baseEventsTick,isHome,SFX,saveSummary,refreshTitle,get titleEnd(){return titleEnd;},renderSfx(name,secs,arg){audioRendering=true;const off=new OfflineAudioContext(2,44100*(secs||3),44100),keep=[AC,master,send,noiseBuf,musBus];buildAudio(off);if(name==='music'){musicOn=true;musBus.gain.value=MUS_VOL;let tt=0.02,st=0;const spb=60/76/4;while(tt<(secs||3)-0.5){musicStep(st,tt,arg==='boss',spb,arg==='calm');tt+=spb;st++;}}else SFX[name](arg);return off.startRendering().then(b=>{[AC,master,send,noiseBuf,musBus]=keep;gates={};audioRendering=false;const out=[];for(let ch=0;ch<b.numberOfChannels;ch++)out.push(Array.from(b.getChannelData(ch)));const L=out[0],R2=out[1];let peak=0,sum=0,bad=0,diff=0;const tailFrom=Math.floor(L.length*0.5);let tail=0;for(let i=0;i<L.length;i++){const v=L[i];if(!isFinite(v))bad++;peak=Math.max(peak,Math.abs(v),Math.abs(R2[i]));sum+=v*v;diff+=Math.abs(v-R2[i]);if(i>=tailFrom)tail+=v*v;}return {peak:+peak.toFixed(3),rms:+Math.sqrt(sum/L.length).toFixed(4),tail:+Math.sqrt(tail/(L.length-tailFrom)).toFixed(5),wide:+(diff/L.length).toFixed(5),bad};});},qInfo,cInfo,sayObjective,questHit,get questRect(){return questRect;},get arrowPulse(){return arrowPulse;},beaconTap,syncBeacon,get dpr(){return dpr;},set qualityCap(v){qualityCap=v;resize();},get TOOL_H(){return TOOL_H;},get TOOL_W(){return TOOL_W;},radarInfo(){const rs=Math.min(124,VW*0.23),toolH=TOOL_H/scale,rx=VW-rs-10,ry=toolH+6;return {rs,rx,ry,scale,dpr,VW,VH};},aimPick,DIFF,diffOf,get touchFire(){return touchFire;},CARDS,CARD_BY,RAR,dealHand,grantCard,pickCard,autoBuild,buildFree,countOf,BUILD_PLAN,get cardGap(){return cardGap;},set cardGap(v){cardGap=v;},nests,lairs,pods,asteroids,hazards,ZONES,SHIPS,KING_LAIR,zoneAt,makeItem,addItem,equip,sigItem,addContract,contractsTick,cHave,itemScore,maxEnergy,shipSpeed,parryWin,migrate,shieldR,get curZone(){return curZone;},get flareWarn(){return flareWarn;},get flareT(){return flareT;},set flareT(v){flareT=v;},get nearMines(){return nearMines;},update,newGame,save,loadSave,spawnE,startRaid,openBuild,closeUi,buildTap,toView:p=>p,cam,STRUCTS,QUESTS,placeProblem,maxHp,gunDmg,xpNeed,sumLv,mateSlots,keys,killNest,fireLaser,get copilot(){return copilot;},get share(){return share;},get shareOne(){return shareOne;},setShare,get padCount(){return padCount;},get coop(){return coop;},stick,stick2,copilotBeside,openPause,get nearRocks(){return nearRocks;},set nearRocks(v){nearRocks=v;},NET,netIn,netStick,netFast,netSlow,SNAP_E,P2_FIX_R,P2_RESCUE_R,copilotMedic,mateDamage,bossesBeaten,p2Hearts,p2Tally,get coopSidesLast(){return coopSidesLast;},p2Max,p2Speed,coopZoomOut,COOP_SPLIT,get pops(){return pops;},get calm(){return calm;},setCalm,get sfxOn(){return sfxOn;},setSfx,get shake(){return shake;},get drawnShake(){return drawnShake;},set shake(v){shake=v;},blinkOn,get musicOn(){return musicOn;},COOP_RANGE,p2Missiles,P2_PARRY,P2_SR,syncP2Act,get pointerLast(){return pointerLast;},set pointerLast(v){pointerLast=v;},get time(){return time;},netHost,netClose,netRooms,netJoin,netLeave,netProbe,
+if(location.hash==='#test')window.__sf={FROST,FROST_LAIR,SNOW,inFrost,inBlizzard,frostBoss,frostOpen,nextLair,allBosses,winIcePaint,netApplySlow,netSlow,get veil(){return veil;},get banner(){return banner;},homeBossTick,liveHomeBoss,bossQuestLair,HOME_BOSS_WAIT,HOME_BOSS_AGAIN,WORLD,GEN_WORLD,get profile(){return profile;},MEDALS,SHOP_SHIPS,SKINS,starsHave,starsEarned,creditSave,medalTick,seedProfile,starBuy,shipUnlocked,shipPrice,shipLook,get raidSpot(){return raidSpot;},reconUp,refreshTitle,get helpers(){return helpers;},HIVE,get pet(){return pet;},RIVAL,RIVAL_BACK,rivalOn,rivalCore,rivalWait,rivalWon,rivalCap,rivalKids,rivalTick,rivalNear,rivalSize,PET_KEYS,petOwned,petJob,petAim,pickPet,givePet,openSquad,PETS,petTick,rogueAuto,rogueNeeds,rogueDo,openDeck,FROST_BACK,frostWait,OUT_HIT,drawStruct,hiveOrder,setHive,buyCost,MORE_EACH,baseNeed,baseNeeds,autoIdea,doAll,needShort,get advSpot(){return advSpot;},get msgRect(){return msgRect;},CLEAR_MID,hiveTap,get hiveTrails(){return hiveTrails;},netApplyFast,HELPERS,buyHelper,helperCap,HARVEST_LOAD,hitStruct,baseCanFall,CORE_TOUGH,BASE_LOOT,BASE_REBUILD,get baseAlarm(){return baseAlarm;},coreStruct,sHp,get msgQ(){return msgQ;},allMaxed,spendPts,syncDots,SPARE_SCRAP,SPARE_CRYSTAL,get homeT(){return homeT;},set homeT(v){homeT=v;},killEnemy,set respawnT(v){respawnT=v;},questTick,startQuest,get sessionSnap(){return sessionSnap;},MOTHER_LAIR,BOSS_KINDS,finalTick,FINAL_LAIR,TWIN_LAIRS,SIDE,sideTick,sideOn,curQ,twinsDown,nextTwin,syncLairs,parryWin,get talkPick(){return talkPick;},gearShown,wakeBoss,threat,rampHp,rampHit,rampFire,rampPop,rampRaid,rampBoss,hurt,get msg(){return msg;},say,pad,get padActive(){return padActive;},get padFocus(){return padFocus;},mapRect,mapTo,keyHints,qText,helpHtml,get moving(){return moving;},get picked(){return picked;},get buildSel(){return buildSel;},get hover(){return hover;},placeProblem,refundOf,upCost,get G(){return G;},get player(){return player;},get enemies(){return enemies;},get structs(){return structs;},get bullets(){return bullets;},get ebullets(){return ebullets;},get raid(){return raid;},set raid(v){raid=v;},get ui(){return ui;},get state(){return state;},get respawnT(){return respawnT;},get pickups(){return pickups;},STICKERS,stickerTick,foundTreasure,exSafe,homeCap,countHome,coreRing,dropTurrets,tidySave,speak,CARD_COOL,EX_RANGE,get crates(){return crates;},VIEW_ZOOM,viewZoom,radarTap,radarHit,RADAR_ZOOM,get ev(){return ev;},set ev(v){ev=v;},get awayT(){return awayT;},set awayT(v){awayT=v;},startEvent,baseEventsTick,isHome,SFX,saveSummary,refreshTitle,get titleEnd(){return titleEnd;},renderSfx(name,secs,arg){audioRendering=true;const off=new OfflineAudioContext(2,44100*(secs||3),44100),keep=[AC,master,send,noiseBuf,musBus];buildAudio(off);if(name==='music'){musicOn=true;musBus.gain.value=MUS_VOL;let tt=0.02,st=0;const spb=60/76/4;while(tt<(secs||3)-0.5){musicStep(st,tt,arg==='boss',spb,arg==='calm');tt+=spb;st++;}}else SFX[name](arg);return off.startRendering().then(b=>{[AC,master,send,noiseBuf,musBus]=keep;gates={};audioRendering=false;const out=[];for(let ch=0;ch<b.numberOfChannels;ch++)out.push(Array.from(b.getChannelData(ch)));const L=out[0],R2=out[1];let peak=0,sum=0,bad=0,diff=0;const tailFrom=Math.floor(L.length*0.5);let tail=0;for(let i=0;i<L.length;i++){const v=L[i];if(!isFinite(v))bad++;peak=Math.max(peak,Math.abs(v),Math.abs(R2[i]));sum+=v*v;diff+=Math.abs(v-R2[i]);if(i>=tailFrom)tail+=v*v;}return {peak:+peak.toFixed(3),rms:+Math.sqrt(sum/L.length).toFixed(4),tail:+Math.sqrt(tail/(L.length-tailFrom)).toFixed(5),wide:+(diff/L.length).toFixed(5),bad};});},qInfo,cInfo,sayObjective,questHit,get questRect(){return questRect;},get arrowPulse(){return arrowPulse;},beaconTap,syncBeacon,get dpr(){return dpr;},set qualityCap(v){qualityCap=v;resize();},get TOOL_H(){return TOOL_H;},get TOOL_W(){return TOOL_W;},radarInfo(){const rs=Math.min(124,VW*0.23),toolH=TOOL_H/scale,rx=VW-rs-10,ry=toolH+6;return {rs,rx,ry,scale,dpr,VW,VH};},aimPick,DIFF,diffOf,get touchFire(){return touchFire;},CARDS,CARD_BY,RAR,dealHand,grantCard,pickCard,autoBuild,buildFree,countOf,BUILD_PLAN,get cardGap(){return cardGap;},set cardGap(v){cardGap=v;},nests,lairs,pods,asteroids,hazards,ZONES,SHIPS,KING_LAIR,zoneAt,makeItem,addItem,equip,sigItem,addContract,contractsTick,cHave,itemScore,maxEnergy,shipSpeed,parryWin,migrate,shieldR,get curZone(){return curZone;},get flareWarn(){return flareWarn;},get flareT(){return flareT;},set flareT(v){flareT=v;},get nearMines(){return nearMines;},update,newGame,save,loadSave,spawnE,startRaid,openBuild,closeUi,buildTap,toView:p=>p,cam,STRUCTS,QUESTS,placeProblem,maxHp,gunDmg,xpNeed,sumLv,mateSlots,keys,killNest,fireLaser,get copilot(){return copilot;},get share(){return share;},get shareOne(){return shareOne;},setShare,get padCount(){return padCount;},get coop(){return coop;},stick,stick2,copilotBeside,openPause,get nearRocks(){return nearRocks;},set nearRocks(v){nearRocks=v;},NET,netIn,netStick,netFast,netSlow,SNAP_E,P2_FIX_R,P2_RESCUE_R,copilotMedic,mateDamage,bossesBeaten,p2Hearts,p2Tally,get coopSidesLast(){return coopSidesLast;},p2Max,p2Speed,coopZoomOut,COOP_SPLIT,get pops(){return pops;},get calm(){return calm;},setCalm,get sfxOn(){return sfxOn;},setSfx,get shake(){return shake;},get drawnShake(){return drawnShake;},set shake(v){shake=v;},blinkOn,get musicOn(){return musicOn;},COOP_RANGE,p2Missiles,P2_PARRY,P2_SR,syncP2Act,get pointerLast(){return pointerLast;},set pointerLast(v){pointerLast=v;},get time(){return time;},netHost,netClose,netRooms,netJoin,netLeave,netProbe,
   place(k,x,y){const d=STRUCTS[k],prob=placeProblem(k,x,y);if(prob)return prob;structs.push({t:k,x,y,lv:1,hp:d.hp,cool:0,aim:0,flash:0});G.stats.built++;questTick();return null;},
   shootAtShip(sp){const a=-1.2;ebullets.push({x:player.x+Math.cos(a)*200,y:player.y+Math.sin(a)*200,vx:-Math.cos(a)*(sp||300),vy:-Math.sin(a)*(sp||300),r:6,life:3,dmg:1});}};
 requestAnimationFrame(frame);
