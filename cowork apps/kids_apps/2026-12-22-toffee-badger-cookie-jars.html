@@ -303,7 +303,7 @@ const SFX = {
   win() { [784, 988, 1175, 1568, 1976].forEach((f, i) => box(f, i * 0.13, 1)); box(1568, 0.75, 1.4); },
 };
 function setMute(m) {
-  muted = m; save(NS + 'muted', m);
+  muted = m; save(NS + 'muted', m); if (m) hush();
   if (master) master.gain.value = m ? 0 : 0.7;
   for (const b of [$('#mute'), $('#muteH')]) b.setAttribute('aria-pressed', String(!m));
   $('#muteH').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
@@ -315,8 +315,28 @@ function setMute(m) {
 let lastSay = '';
 function say(t) { lastSay = t; $('#say').textContent = t; }
 function readAloud() {
-  try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(lastSay); u.rate = 0.95; u.pitch = 1.1; speechSynthesis.speak(u); } catch (e) {}
+  if (window.AmigoVoice) AmigoVoice.speak(new AmigoLine(lastSay));
 }
+function hush() { if (window.AmigoVoice) AmigoVoice.cancel(); }
+// every line the game can say, for Amigo's recordings (| marks where a sentence may be cut)
+window.AMIGO_LINES = () => {
+  const o = ['Back to the start. Try a new plan!', "Hi, I'm Toffee! Tap a jar to lift its top cookie. Then tap the jar where it belongs.",
+    'Oh dear, I mixed them up again! Can you tidy my jars?', 'A fresh mix-up! One kind in each jar, please.', 'My cookies are all jumbled. You can fix it!',
+    'Big kids shelf! Plan before you tap.', 'That jar is empty. Tap a jar with cookies to lift the top one.', 'That jar is already tidy! Pick a different jar.',
+    'Tap the jar where it belongs.', 'Back it goes. Which jar will you lift from?', 'That jar is full. Try another jar.',
+    'The top cookie in that jar is a different kind. Find its own kind, or an empty jar.', 'Uh-oh, this shelf is stuck: no cookie has a place to go. Tap Start over and try a new plan!',
+    'This shelf now needs more moves than you have left. Tap Start over and plan again!', 'One jar is tidy! Lid on! A whole jar done. Yum! Keep going!',
+    'Good drop! Nice one! What next? In it goes! Tidy work!', 'Out of moves! The cookies hop back to the start.', 'Every jar is tidy! Thank you!', 'This shelf is stuck.',
+    'Your spare jar is precious: before you fill it, ask which kind could finish a whole jar soonest.', 'No jar is empty now. Which jar is closest to holding one kind, and what is sitting on top of the cookies it still needs?',
+    'Start over and plan from the first lift.', 'Lift from the jar with the solid ring. Drop it in the jar with the dotted ring.'];
+  for (const k in NAMES) o.push('You lifted a ' + NAMES[k] + ' cookie.');
+  for (let n = 0; n <= 30; n++) {
+    const more = plural(n || 1, 'more move', 'more moves');
+    if (n > 7) o.push('Only one spare jar, and ' + n + ' moves to tidy it.');
+    o.push('Big-kid tip:|It needs ' + more + '|and you have ' + n + ' left.', 'Big-kid tip:|This shelf needs at least ' + more + ',|but you have ' + n + ' left.');
+  }
+  return o;
+};
 
 /* ---------- cookie art: every kind has its own shape as well as its own colour ---------- */
 const NAMES = { a: 'round chocolate chip', b: 'pink heart', c: 'yellow star', d: 'green square', e: 'blue ring' };
@@ -524,7 +544,7 @@ function buildHome() {
   });
 }
 function go(where) {
-  try { speechSynthesis.cancel(); } catch (e) {}
+  hush();
   $('#home').hidden = where !== 'home';
   $('#gameScr').hidden = where !== 'game';
   $('#result').hidden = true;
