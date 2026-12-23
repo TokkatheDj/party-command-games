@@ -110,6 +110,8 @@
     background: rgba(255,255,255,0.08); padding: 3px 9px; border-radius: 50px;
   }
   .section.empty { display: none; }
+  .shelf { margin-top: 22px; }
+  .shelf[hidden] { display: none; }
 
   .grid {
     display: grid;
@@ -604,6 +606,30 @@ function togetherBadge(how) {
   return `<span class="tg" title="Play together: ${all}">${html}</span>`;
 }
 
+/* ── NEW GAMES (23 Dec 2026) ──
+   A new tile goes at the END of its category, and the All page shows 12 a category, so every new game sat
+   hidden behind "See all". This shelf at the top shows what joined in the last NEW_DAYS days, newest first,
+   NEW_MAX at most. It shows only on the plain All page (no search, no category, 👫 off), so a search or a
+   category never lists a game twice. It is not a category: no chip, and the tiles keep their own category's
+   colours. add_to_arcade.py adds each new game to the top line here; old lines do no harm. */
+const NEW_DAYS = 14, NEW_MAX = 12;
+const NEW_GAMES = [
+  ['2026-12-23', 'party-ninelots party-recessfive party-snackraid action-stripes action-balloonpost'],
+  ['2026-12-22', 'party-pinmedown party-listrally party-newyearseven party-christmaseve kids-tinselstreel kids-shelbysturtl kids-toffeescooki'],
+  ['2026-12-20', 'kids-hickoryswobb'],
+  ['2026-12-17', 'party-fingerknot kids-sadieslostam'],
+  ['2026-12-16', 'party-secondguess party-floorcount kids-nimbiswindyr kids-marlosberryc learn-appletreecou'],
+  ['2026-12-14', 'party-mixedfreight party-rewindtales kids-fensreachout kids-rosiesroperi kids-midnightvault action-novacircuit3'],
+  ['2026-12-11', 'party-dontsayyes'],
+  ['2026-12-10', 'party-babblebooth party-perfectpair party-pebblepot party-squiggleswap kids-oakleyswinte kids-pipspicnicbe kids-poppysswingh learn-momosfruitpa'],
+];
+const NEW_IDS = [];
+NEW_GAMES.slice().sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).forEach(([day, ids]) => {
+  const age = (Date.now() - new Date(day + 'T00:00:00').getTime()) / 864e5;
+  if (age < -1 || age >= NEW_DAYS) return;
+  ids.split(' ').reverse().forEach(id => { if (REGISTRY[id] && !NEW_IDS.includes(id) && NEW_IDS.length < NEW_MAX) NEW_IDS.push(id); });
+});
+
 /* ── RENDER CATALOG ── */
 const catalog = document.getElementById('catalog');
 const chips = document.getElementById('chips');
@@ -639,6 +665,38 @@ togetherChip.addEventListener('click', () => {
 chips.appendChild(togetherChip);
 addChip('all', 'All', '🕹️', TOTAL);
 
+// One game tile. Used by every category and by the New shelf, so the two can never look different.
+function makeCard(g) {
+  const sec = g._section, [c1, c2] = sec.grad;
+  const card = document.createElement('button');
+  card.className = 'card';
+  card.dataset.id = g.id;
+  card.dataset.search = (g.name + ' ' + sec.title).toLowerCase();
+  card.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  card.style.boxShadow = `0 6px 22px ${hexA(c1, 0.38)}`;
+  card.innerHTML = `<span class="c-emoji">${g.emoji}</span><span class="c-name">${g.name}</span>`;
+  if (TOGETHER[g.id]) { card.dataset.together = TOGETHER[g.id].join(' '); card.insertAdjacentHTML('beforeend', togetherBadge(TOGETHER[g.id])); }
+  card.addEventListener('click', () => { location.hash = 'play/' + g.id; });
+  return card;
+}
+
+// 🆕 New games: its own block above the categories (not a .section, so the search filter leaves it alone)
+const newShelf = document.createElement('section');
+newShelf.className = 'shelf';
+newShelf.id = 'new-shelf';
+newShelf.setAttribute('aria-label', 'New games');
+if (NEW_IDS.length) {
+  newShelf.innerHTML = `<div class="section-head"><span class="s-emoji">🆕</span>
+                    <h2>New games</h2>
+                    <span class="count">${NEW_IDS.length}</span>
+                    <p class="blurb">Added in the last two weeks</p></div>`;
+  const newGrid = document.createElement('div');
+  newGrid.className = 'grid';
+  NEW_IDS.forEach(id => newGrid.appendChild(makeCard(REGISTRY[id])));
+  newShelf.appendChild(newGrid);
+  catalog.appendChild(newShelf);
+}
+
 SECTIONS.forEach(sec => {
   addChip(sec.key, sec.title, sec.emoji, sec.games.length, sec.grad[1]);
 
@@ -659,19 +717,7 @@ SECTIONS.forEach(sec => {
 
   const grid = document.createElement('div');
   grid.className = 'grid';
-  sec.games.forEach(g => {
-    const [c1, c2] = sec.grad;
-    const card = document.createElement('button');
-    card.className = 'card';
-    card.dataset.id = g.id;
-    card.dataset.search = (g.name + ' ' + sec.title).toLowerCase();
-    card.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
-    card.style.boxShadow = `0 6px 22px ${hexA(c1, 0.38)}`;
-    card.innerHTML = `<span class="c-emoji">${g.emoji}</span><span class="c-name">${g.name}</span>`;
-    if (TOGETHER[g.id]) { card.dataset.together = TOGETHER[g.id].join(' '); card.insertAdjacentHTML('beforeend', togetherBadge(TOGETHER[g.id])); }
-    card.addEventListener('click', () => { location.hash = 'play/' + g.id; });
-    grid.appendChild(card);
-  });
+  sec.games.forEach(g => grid.appendChild(makeCard(g)));
   section.appendChild(grid);
   catalog.appendChild(section);
 });
@@ -705,6 +751,7 @@ function applyFilter() {
   searchClear.style.display = q ? 'flex' : 'none';
   const preview = !q && currentCat === 'all' && !together;   // 👫 on: show every match, not 12 a category
   let anyVisible = false;
+  newShelf.hidden = !preview;   // 🆕 only on the plain All page
   document.querySelectorAll('.section').forEach(sec => {
     // a search looks in every category
     const inCat = q || currentCat === 'all' || sec.dataset.section === currentCat;
