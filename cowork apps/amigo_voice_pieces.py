@@ -107,6 +107,8 @@ def part(i, n, folder, want="", limit=3000):
             pre, post = pre0, post0
             if j > 2:                                     # no clean pause so far: try stronger ones, and other words in front
                 pre = [pre0, "Now, look over there, ", "Well my friend, "][j % 3] if pre0 or post0 else pre0
+                if j > 7 and not post0:                # a whole short sentence that keeps losing its first word: say it on its own
+                    pre = ""
                 post = post0.replace(", ", (", ", "; ", ": ", "... ")[j % 4], 1)
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
@@ -133,7 +135,10 @@ def part(i, n, folder, want="", limit=3000):
             ends = [(abs((g[0] - on[0]) / span - a1), g[0]) for g in gaps] if post else [(0, on[-1] + 1)]
             pairs = sorted((x + y, s, e) for x, s in starts for y, e in ends if e - s >= 12)
             for _, s, e in pairs[:1 if j < 3 else 3 if j < 8 else 6]:
-                c = a[max(0, s - 3) * f:min(len(a), (e + 4) * f)].copy()
+                lead = 0                                  # soft first sounds (g, th, h, squ) sit below the loudness line: reach back into the pause
+                while lead < 9 and s - lead > 0 and quiet[s - lead - 1]:
+                    lead += 1
+                c = a[max(0, s - max(3, lead - 2)) * f:min(len(a), (e + 4) * f)].copy()
                 r = min(len(c) // 4, 2 * f)
                 c[:r] *= np.linspace(0, 1, r); c[-r:] *= np.linspace(1, 0, r)
                 v = c[np.abs(c) > 300]
@@ -179,5 +184,20 @@ def apply(folder, want=""):
         print("%4d recordings %5d KB  %s" % (len(clips), sum(map(len, clips.values())) // 1024, name))
 
 
+def listen(game, lines):
+    """Hear whole sentences the way the player joins them. "Seat 6" was clear alone and a rude word after "Fox sits"."""
+    import numpy as np
+    from faster_whisper import WhisperModel
+    clips, ear, out = clips_in(Path(game).read_text(encoding="utf-8")), WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=6), []
+    pcm = lambda k: np.frombuffer(subprocess.run([FFMPEG, "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ar", "16000", "-ac", "1", "pipe:1"],
+                                                 input=base64.b64decode(clips[k]), capture_output=True, check=True).stdout, np.float32)
+    for text, keys in json.loads(Path(lines).read_text(encoding="utf-8")):
+        a = np.concatenate([np.zeros(3000, np.float32)] + [x for k in keys for x in (pcm(k), np.zeros(500, np.float32))] + [np.zeros(6000, np.float32)])
+        out.append((text, " ".join(s.text for s in ear.transcribe(a, beam_size=2, language="en", temperature=0)[0]).strip()))
+    print(json.dumps(out))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "listen":
+        sys.exit(listen(*sys.argv[2:]))
     part(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:]) if sys.argv[1] == "part" else apply(*sys.argv[2:])

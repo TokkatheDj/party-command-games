@@ -20,10 +20,11 @@
    Exemption (17 Dec 2026): a hand-reviewed creative toy with nothing to win or solve says
    "No big-kid level: <reason>" in its CONCEPT line; the result carries that reason as `exempt`.
 
-   Usage: node big_kid_check.js <file.html> [more files]     -> JSON, exit 1 if any fails
+   Usage: node big_kid_check.js [--voiced] <file.html> [more files]     -> JSON, exit 1 if any fails
 */
 const fs = require("fs"), path = require("path");
 
+const VOICED = process.argv.includes('--voiced');      // the nightly check on the desktop: recordings must be in
 const BIG = /\bbig\s*:\s*(true|!0)\b|big[\s-]?kids?\b|\bbigKid/i;
 const HINT_FN = /(function\s+(show)?(hint|tip)\s*\([^)]*\)\s*\{|(\bshow)?(hint|tip)\s*=\s*(function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*\{)/i;
 
@@ -46,7 +47,10 @@ function check(file) {
   // "No big-kid level: <reason>". Only that exact marker counts, and the reason is reported.
   const exempt = concept.match(/no big-kid level\s*:\s*([^.\n]{4,})/i);
   if (exempt) return { app: file, ok: true, exempt: exempt[1].trim().slice(0, 120), problems, warnings };
-  if (!BIG.test(src)) problems.push("no big-kid level or mode (every kids game ends with one)");
+  // games already in the public repo from before the rule (7 Dec 2026) are not failed for it when something else in them changes
+  const old = made && made < "2026-12-07" && require("child_process").spawnSync("git", ["ls-files", "--error-unmatch", "--", path.basename(file)],
+    { cwd: path.dirname(path.resolve(file)), windowsHide: true }).status === 0;
+  if (!BIG.test(src)) (old ? warnings : problems).push("no big-kid level or mode (every kids game ends with one)");
   const m = src.match(HINT_FN);
   const hasHintBtn = /hint/i.test(src.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/gi, ""));
   if (m) {
@@ -88,11 +92,18 @@ function check(file) {
     const msg = "CONCEPT line doesn't say how the big-kid Hint nudges (\"Big-kid hint: ...\")";
     (made >= "2026-12-17" ? problems : warnings).push(msg);
   }
+  // 22 Dec 2026: kids games speak in Amigo's recorded voice, never the browser's robot voice
+  if (/speechSynthesis|SpeechSynthesisUtterance/.test(src))
+    (made >= "2026-12-24" ? problems : warnings).push("uses the browser's robot voice; hand every line to AmigoVoice (AMIGO'S VOICE in the kids-game routine)");
+  else if (/AmigoVoice/.test(src) && !/const AMIGO_CLIPS = /.test(src)) {
+    if (!/AMIGO_LINES/.test(src)) problems.push("speaks through AmigoVoice but has no window.AMIGO_LINES list, so its lines can't be recorded");
+    else (VOICED ? problems : warnings).push("still waiting for Amigo's voice (amigo_voice_new.py records it on the desktop each evening)");
+  }
   return { app: file, ok: problems.length === 0, problems, warnings };
 }
 
 if (require.main === module) {
-  const files = process.argv.slice(2);
+  const files = process.argv.slice(2).filter(a => a !== '--voiced');
   if (!files.length) { console.error("usage: node big_kid_check.js <file.html> ..."); process.exit(2); }
   const results = files.map(check);
   console.log(JSON.stringify({ ok: results.every(r => r.ok), results }, null, 1));
