@@ -25,7 +25,7 @@ def flat(s):
     s = re.sub(r"\b(hum|ham|hm+|um)\b", "hmm", s)                    # the listener spells these many ways
     for a, c in (("coco monkeyz?", "cocomonkey"), ("cocomunkey", "cocomonkey"), ("fenn", "fen"), ("beau", "bo"), ("high", "hi"), ("bunnies", "bunnys"), ("momo s", "momos"), ("mrs mu", "mrs moo"), ("missus", "mrs"), ("grey", "gray"), ("toby s", "tobys")):
         s = re.sub(r"\b%s\b" % a, c, s)
-    return s.replace("cosy", "cozy").replace("coloured", "colored").replace("aluminium", "aluminum").replace(" ", "")
+    return re.sub(r"\barent\b", "are not", s).replace("cosy", "cozy").replace("coloured", "colored").replace("aluminium", "aluminum").replace(" ", "")
 
 
 def part(i, n, folder, limit=420):
