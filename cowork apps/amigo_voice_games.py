@@ -19,7 +19,7 @@ START, END = "<!--AMIGO VOICE-->", "<!--/AMIGO VOICE-->"
 
 
 def parts(text):
-    return re.findall(r"[^.!?…]+[.!?…]*", text)
+    return re.findall(r"[^.!?…]+[.!?…]*", re.sub(r"\b(Mrs?|Dr)\.", r"\1", text))
 
 
 def key(s):                                    # must match key() in amigo_voice_player.js
@@ -28,6 +28,7 @@ def key(s):                                    # must match key() in amigo_voice
 
 
 def spoken(s):
+    s = s.replace("+", " plus ").replace("=", " equals ")
     s = re.sub(r"[^\w\s.,!?'’:;&…-]", " ", s).replace("’", "'").replace("&", "and").replace("…", ".").replace("_", " ")
     s = re.sub(r"\b[A-Z]{2,}\b", lambda m: m.group().lower(), s)            # "PUSH" is a word, not letters
     s = re.sub(r"\s+-\s+", ", ", s)
@@ -82,7 +83,7 @@ def main():
             html = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\r?\n", "", raw, flags=re.S)
             html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
             block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player.rstrip(), "</script>", END, ""])
-            at = re.search(r"^[ \t]*<script\b", html, re.M).start()
+            at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
             html = html[:at] + block.replace("\n", nl) + html[at:]
             game.write_bytes(html.encode("utf-8"))
             print("%4d sentences %5.0f KB  %s" % (len(clips), sum(map(len, clips.values())) / 1024, game.name), flush=True)
