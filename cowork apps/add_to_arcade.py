@@ -178,6 +178,23 @@ def waiting_ready(checked):
     return [k for k in ready if section_for(k)], [k for k in ready if not section_for(k)]
 
 
+def shelf_add(hub, gid, nl, day=None):
+    """23 Dec 2026: put a new game's id on today's line of NEW_GAMES, the list behind the "New games" shelf (new
+    tiles go at the end of a category, where the All page hides them behind "See all"). Today's line is made if
+    it isn't there. A catalog without the list is returned unchanged."""
+    day = day or time.strftime("%Y-%m-%d")
+    m = re.search(r"const NEW_GAMES = \[\r?\n", hub)
+    if not m:
+        return hub
+    today = re.compile(r"  \['%s', '([^']*)'\]," % day)
+    t = today.search(hub, m.end())
+    if t:
+        if gid in t.group(1).split():
+            return hub
+        return hub[:t.start(1)] + (t.group(1) + " " + gid).strip() + hub[t.end(1):]
+    return hub[:m.end()] + "  ['%s', '%s'],%s" % (day, gid, nl) + hub[m.end():]
+
+
 def section_block(hub, key):
     """(start, end) of the games list of SECTIONS entry `key` - end is the index of its '    ],'."""
     m = re.search(r"key: '%s'.*?games: \[\r?\n" % key, hub, re.S)
@@ -271,6 +288,7 @@ def main():
                 "'%s'," % gid, "'%s'," % p["name"].replace("'", "\\'"), p["emoji"], p["src"], stamp, nl)
             _, end = section_block(s, p["section"])
             s = s[:end] + line + s[end:]
+            s = shelf_add(s, gid, nl)          # 23 Dec 2026: the "New games" shelf at the top of the Arcade
         hubs[h] = s
     registry = re.search(r"const SECTIONS = \[(.*?)\n\];", hubs[HUBS[0]], re.S).group(1)
     total = len(re.findall(r"\{ id: '", registry))
