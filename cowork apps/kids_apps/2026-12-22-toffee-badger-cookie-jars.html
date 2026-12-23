@@ -1,0 +1,578 @@
+<!-- CONCEPT: PUZZLE NIGHT - SORTING & ORDERING (jar-sorting stack puzzle) - Toffee's Cookie Jars: Toffee the badger dropped his cookies into the wrong jars, and kids tidy the shelf - tap a jar to lift its top cookie, tap another jar to drop it in - until every jar holds just one kind. Rule: Lift a jar's top cookie and drop it on its own kind or in an empty jar, until each jar holds one kind. Every shelf is a fresh mix-up, and a breadth-first search finds its fewest-moves answer, so stars reward planning (little shelves: fewest + 1 = 3 stars, fewest + 4 = 2, more = 1; no move limit, no losing). Five shelves grow from 2 kinds in 3 jars to 4 kinds stacked 4 high, then two Big kids shelves (ages 9-11) with only ONE spare jar and a move limit of fewest + 2: One Spare Jar (3 kinds) and Baker's Shelf (4 kinds); running out of moves hops the cookies back to try a new plan. Each cookie kind has its own shape as well as colour (round chip, heart, star, square, ring). Hint rings the jar to lift from and the jar to drop into on shelves 1-5 and caps stars at 2; stars saved the moment they are earned; read-aloud; arrow keys + Enter. No timer. Ages 4-11. Big-kid hint: says how many moves the shelf still needs and how many are left, and asks which jar could be emptied or finished first; never rings, points at or names a jar. (22 Dec 2026: replaces Toffee's Cookie Tray, a Chomp game that played as complicated and stale.) [style: Paper Cutout / sound: Music Box] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Toffee's Cookie Jars</title>
+<style>
+:root{
+  --bg:#dff0ea; --panel:#ffffff; --ink:#1f2a44; --muted:#46526b;
+  --btn:#b93a12; --btnText:#ffffff; --wood:#c98b4f; --woodDark:#8a5a2b; --glass:#f4fbff;
+  --from:#b93a12; --to:#1d5fa8; --lid:#2f7d4f; --sun:#ffd166;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Lucida Grande",Verdana,sans-serif}
+button{font-family:inherit;color:inherit;cursor:pointer}
+.screen{height:100%;overflow-y:auto;overflow-x:hidden}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- paper buttons ---------- */
+.btn{min-height:48px;min-width:48px;padding:10px 16px;border:3px solid var(--ink);border-radius:14px;background:var(--btn);color:var(--btnText);
+  font-size:clamp(15px,4vw,18px);font-weight:700;box-shadow:4px 4px 0 var(--ink);transition:transform .08s}
+.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+.btn.soft{background:var(--panel);color:var(--ink)}
+.btn:disabled{background:var(--bg);color:var(--muted);box-shadow:none;border-style:dashed;cursor:default}
+.btn:focus-visible,.jar:focus-visible,.lv:focus-visible{outline:4px solid var(--to);outline-offset:3px}
+
+/* ---------- home ---------- */
+#home .wrap{max-width:640px;margin:0 auto;padding:16px 16px 28px}
+h1{font-size:clamp(28px,8vw,44px);margin:6px 0 2px;line-height:1.1;text-align:center}
+.sub{text-align:center;color:var(--muted);font-size:clamp(15px,4vw,18px);margin:0 0 10px}
+.hero{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:6px 0 2px}
+.hero .face{font-size:clamp(50px,15vw,74px);line-height:1}
+.hero svg{width:clamp(38px,11vw,54px);height:clamp(38px,11vw,54px);filter:drop-shadow(3px 3px 0 rgba(31,42,68,.25))}
+.hero svg:nth-child(2){transform:rotate(-12deg)}.hero svg:nth-child(4){transform:rotate(10deg)}
+.intro{background:var(--panel);border:3px solid var(--ink);border-radius:14px;padding:12px 14px;font-size:clamp(15px,4vw,18px);line-height:1.5;box-shadow:5px 5px 0 var(--sun);transform:rotate(-.6deg)}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px;margin-top:18px}
+.lv{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:86px;padding:10px 12px;text-align:left;
+  background:var(--panel);border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);min-width:0}
+.lv:nth-child(odd){transform:rotate(-.8deg)}.lv:nth-child(even){transform:rotate(.7deg)}
+.lv:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+.lv .nm{font-weight:900;font-size:clamp(15px,4vw,18px);overflow-wrap:anywhere}
+.lv .sz{color:var(--muted);font-size:14px}
+.lv .st{font-size:18px;letter-spacing:2px}
+.lv.big{background:#fff6dc}
+.badge{display:inline-block;background:var(--ink);color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:8px;margin-left:4px;vertical-align:middle}
+.homebar{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.foot{color:var(--muted);text-align:center;font-size:14px;margin-top:12px}
+
+/* ---------- game ---------- */
+#game{display:grid;grid-template-columns:1fr;grid-template-rows:auto auto auto minmax(230px,1fr) auto;gap:8px;padding:8px 10px 14px;max-width:720px;margin:0 auto;min-height:100%}
+.top{display:flex;align-items:center;gap:8px;min-width:0}
+.top .title{flex:1;min-width:0;text-align:center;font-weight:900;font-size:clamp(16px,4.4vw,21px);overflow-wrap:anywhere}
+.top .stars{font-size:15px;white-space:nowrap}
+.chat{display:flex;align-items:center;gap:12px;min-width:0}
+.toffee{flex:none;width:62px;height:62px;border:3px solid var(--ink);border-radius:50%;background:var(--sun);display:grid;place-items:center;font-size:36px;box-shadow:3px 3px 0 var(--ink)}
+.toffee.cheer{animation:hop .45s ease-in-out 3}
+.bubble{flex:1;min-width:0;background:var(--panel);border:3px solid var(--ink);border-radius:14px;padding:8px 11px;font-size:clamp(15px,4vw,18px);line-height:1.35;min-height:58px;display:flex;align-items:center}
+.bubble span{overflow-wrap:anywhere}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{background:var(--panel);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;font-size:15px;font-weight:700}
+#shelfWrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0}
+#shelf{--ck:48px;--h:3;display:flex;align-items:flex-end;justify-content:center;gap:6px}
+.jar{position:relative;flex:none;width:calc(var(--ck) + 16px);height:calc((var(--ck) + 3px) * (var(--h) + 1) + 30px);padding:0;border:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;border-radius:12px}
+.glass{position:relative;width:100%;height:calc((var(--ck) + 3px) * var(--h) + 12px);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;padding:0 0 6px;
+  background:var(--glass);border:3px solid var(--ink);border-top-width:0;border-radius:0 0 16px 16px;box-shadow:3px 3px 0 rgba(31,42,68,.25)}
+.glass::before{content:"";position:absolute;left:-7px;right:-7px;top:-4px;height:7px;background:var(--ink);border-radius:4px}
+.jar.sel .glass{background:#fff3c9}
+.jar.done .glass::before{height:14px;top:-11px;background:var(--lid);border:3px solid var(--ink)}
+.jar.done .glass::after{content:"\2713";position:absolute;top:-34px;left:50%;transform:translateX(-50%);font-size:20px;font-weight:900;color:var(--lid)}
+.jar.from::after,.jar.to::after{content:"";position:absolute;inset:-3px;border:4px solid var(--from);border-radius:14px;animation:pulse 1.2s ease-in-out infinite;pointer-events:none}
+.jar.to::after{border-color:var(--to);border-style:dashed}
+.jar.nope{animation:nudge .3s}
+.ck{flex:none;width:var(--ck);height:var(--ck);display:block;transition:transform .16s ease-out;filter:drop-shadow(2px 2px 0 rgba(31,42,68,.22))}
+.ck svg{width:100%;height:100%;display:block;pointer-events:none}
+.ck.held{transform:translateY(var(--lift))}
+.ck.held{animation:rise .16s ease-out}
+.ck.landed{animation:land .2s ease-out}
+.jar.done .ck{animation:none}
+.plank{width:min(100%,560px);height:16px;background:var(--wood);border:3px solid var(--ink);border-radius:8px;box-shadow:4px 4px 0 var(--woodDark);margin-top:2px;flex:none}
+.acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.acts .btn{flex:1 1 40%;white-space:nowrap}
+
+/* result panel */
+#result{position:fixed;inset:0;background:rgba(31,42,68,.55);display:grid;place-items:center;padding:16px;overflow-y:auto}
+#result .card{background:var(--panel);border:3px solid var(--ink);border-radius:16px;max-width:420px;width:100%;padding:18px;text-align:center;box-shadow:7px 7px 0 var(--sun)}
+#result .bigface{font-size:56px;margin:0}
+#result h2{margin:6px 0;font-size:clamp(22px,6vw,28px)}
+#result p{margin:6px 0 12px;line-height:1.5;font-size:clamp(15px,4vw,17px)}
+#result .rstars{font-size:34px;letter-spacing:6px;margin:4px 0 10px}
+#result .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#result .row .btn{flex:1 1 120px}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes nudge{0%,100%{transform:translateX(0)}30%{transform:translateX(-5px)}70%{transform:translateX(5px)}}
+@keyframes rise{from{transform:translateY(0)}to{transform:translateY(var(--lift))}}
+@keyframes land{from{transform:translateY(-70%)}to{transform:translateY(0)}}
+@keyframes hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes fadein{from{opacity:.25;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){
+  .jar.from::after,.jar.to::after,.toffee.cheer,.jar.nope{animation:none}
+  .ck{transition:none}
+  .ck.landed{animation:fadein .18s ease-out}
+  .ck.held{animation:none}
+}
+
+/* phone held sideways */
+@media (orientation:landscape) and (max-height:520px){
+  #game{max-width:none;grid-template-columns:minmax(0,1fr) minmax(240px,38%);grid-template-rows:auto auto auto 1fr;padding:6px 10px}
+  .top{grid-column:1 / -1}
+  #shelfWrap{grid-column:1;grid-row:2 / span 3}
+  .chat{grid-column:2;grid-row:2}
+  .pills{grid-column:2;grid-row:3}
+  .acts{grid-column:2;grid-row:4;align-content:start}
+  .toffee{width:50px;height:50px;font-size:28px}
+  .acts .btn{min-height:46px;padding:8px 10px}
+}
+</style>
+</head>
+<body>
+
+<section id="home" class="screen" aria-labelledby="ttl">
+  <div class="wrap">
+    <div class="hero" aria-hidden="true" id="hero"></div>
+    <h1 id="ttl">Toffee's Cookie Jars</h1>
+    <p class="sub">Toffee mixed up his cookies. Can you tidy the jars?</p>
+    <p class="intro">Tap a jar to lift its top cookie. Tap another jar to drop it in. A cookie can only land on a cookie of its own kind, or in an empty jar. Fill every jar with one kind!</p>
+    <div class="levels" id="levels"></div>
+    <div class="homebar">
+      <button class="btn soft" id="muteH" aria-pressed="true">🔊 Sound on</button>
+    </div>
+    <p class="foot">Fewer moves earn more stars. Big kids shelves have one spare jar and a move limit.</p>
+  </div>
+</section>
+
+<section id="gameScr" class="screen" hidden>
+  <div id="game">
+    <div class="top">
+      <button class="btn soft" id="homeBtn" aria-label="Home">🏠</button>
+      <div class="title" id="lvTitle">Two Kinds</div>
+      <div class="stars" id="lvStars"></div>
+      <button class="btn soft" id="mute" aria-pressed="true" aria-label="Sound on">🔊</button>
+    </div>
+    <div class="chat">
+      <div class="toffee" id="toffee" aria-hidden="true">🦡</div>
+      <div class="bubble" aria-live="polite"><span id="say">Hello!</span></div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="movesPill">Moves: 0</span>
+      <span class="pill" id="goalPill">Goal: one kind in each jar</span>
+    </div>
+    <div id="shelfWrap">
+      <div id="shelf" data-rapid aria-label="Shelf of cookie jars"></div>
+      <div class="plank" aria-hidden="true"></div>
+    </div>
+    <div class="acts">
+      <button class="btn soft" id="hintBtn">💡 Hint</button>
+      <button class="btn soft" id="readBtn">🗣️ Read</button>
+      <button class="btn soft" id="againBtn">↺ Start over</button>
+      <button class="btn soft" id="mixBtn">🎲 New mix</button>
+    </div>
+  </div>
+</section>
+
+<div id="result" hidden role="dialog" aria-modal="true" aria-labelledby="rTitle">
+  <div class="card">
+    <p class="bigface" aria-hidden="true">🎉</p>
+    <h2 id="rTitle">All tidy!</h2>
+    <div class="rstars" id="rStars"></div>
+    <p id="rText"></p>
+    <div class="row">
+      <button class="btn" id="rNext">Next shelf</button>
+      <button class="btn soft" id="rAgain">New mix</button>
+      <button class="btn soft" id="rHome">Home</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- storage (never throws) ---------- */
+const NS = 'cowork-toffee-jars-';
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const $ = s => document.querySelector(s);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const reduced = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+
+/* LEVELS START */
+// k kinds, h cookies high, e spare jars. min/max: the fewest-moves answer of a fresh mix must fall in this range.
+const LEVELS = [
+  { name: 'Two Kinds',     k: 2, h: 3, e: 1, min: 3,  max: 5 },
+  { name: 'Three Kinds',   k: 3, h: 3, e: 2, min: 5,  max: 8 },
+  { name: 'Tall Jars',     k: 3, h: 4, e: 2, min: 8,  max: 11 },
+  { name: 'Four Kinds',    k: 4, h: 3, e: 2, min: 8,  max: 11 },
+  { name: 'Full Shelf',    k: 4, h: 4, e: 2, min: 12, max: 15 },
+  { name: 'One Spare Jar', k: 3, h: 4, e: 1, min: 11, max: 15, big: true, slack: 2 },
+  { name: "Baker's Shelf", k: 4, h: 4, e: 1, min: 14, max: 20, big: true, slack: 2 },
+];
+/* LEVELS END */
+let stars = load(NS + 'stars', []);
+if (!Array.isArray(stars)) stars = [];
+
+/* ENGINE START */
+const KINDS = 'abcde';
+const uniform = s => s.length > 0 && s.split('').every(c => c === s[0]);
+const jarDone = (s, h) => s.length === h && uniform(s);
+const solved = (J, h) => J.every(s => !s.length || jarDone(s, h));
+const keyOf = J => J.slice().sort().join('|');
+// the one rule: onto its own kind, or into an empty jar (and only while there is room)
+const canDrop = (J, i, j, h) => i !== j && J[i].length > 0 && J[j].length < h &&
+  (!J[j].length || J[j][J[j].length - 1] === J[i][J[i].length - 1]);
+function nextStates(J, h) {
+  const out = [];
+  for (let i = 0; i < J.length; i++) {
+    const s = J[i]; if (!s.length || jarDone(s, h)) continue;
+    let usedEmpty = false;
+    for (let j = 0; j < J.length; j++) {
+      if (!canDrop(J, i, j, h)) continue;
+      if (!J[j].length) { if (usedEmpty || uniform(s)) continue; usedEmpty = true; }   // empty jars are all alike; moving a tidy pile to one gets nowhere
+      const N = J.slice(); N[i] = s.slice(0, -1); N[j] = J[j] + s[s.length - 1];
+      out.push([N, i, j]);
+    }
+  }
+  return out;
+}
+// fewest moves to tidy every jar (Infinity = stuck), and a first move of one such plan
+function solve(J, h) {
+  if (solved(J, h)) return { d: 0, first: null };
+  const seen = new Set([keyOf(J)]);
+  let layer = [[J, null]], d = 0;
+  while (layer.length) {
+    d++; const nx = [];
+    for (const [S, f] of layer) for (const [N, i, j] of nextStates(S, h)) {
+      const k = keyOf(N); if (seen.has(k)) continue; seen.add(k);
+      const first = f || [i, j];
+      if (solved(N, h)) return { d, first };
+      nx.push([N, first]);
+    }
+    if (seen.size > 300000) return { d: Infinity, first: null };
+    layer = nx;
+  }
+  return { d: Infinity, first: null };
+}
+function deal(k, h, e) {
+  const all = []; for (let c = 0; c < k; c++) for (let i = 0; i < h; i++) all.push(KINDS[c]);
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  const J = []; for (let c = 0; c < k; c++) J.push(all.slice(c * h, c * h + h).join(''));
+  for (let i = 0; i < e; i++) J.push('');
+  return J;
+}
+function makePuzzle(L) {             // a fresh mix-up that can be tidied, with its fewest-moves answer inside the level's range
+  let best = null;
+  for (let t = 0; t < 600; t++) {
+    const J = deal(L.k, L.h, L.e);
+    if (J.some(s => jarDone(s, L.h))) continue;
+    const r = solve(J, L.h);
+    if (r.d === Infinity) continue;
+    if (r.d >= L.min && r.d <= L.max) return { J, opt: r.d };
+    if (!best) best = { J, opt: r.d };
+  }
+  return best || { J: ['aab', 'bba', ''], opt: 3 };
+}
+/* ENGINE END */
+
+/* ---------- sound: Music Box kit ---------- */
+let AC = null, master = null, muted = !!load(NS + 'muted', false);
+function ac() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.7;
+      master.connect(AC.destination);
+    } catch (e) { AC = null; return null; }
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function box(f, t = 0, dur = 0.7, vol = 0.22) {
+  const a = ac(); if (!a || muted) return;
+  const now = a.currentTime + t;
+  [[1, 1], [3, 0.28], [5.4, 0.1]].forEach(([m, v]) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine'; o.frequency.value = f * m;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(vol * v, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur / m);
+    o.connect(g); g.connect(master); o.start(now); o.stop(now + dur + 0.05);
+  });
+}
+const SFX = {
+  motif() { [784, 988, 1175, 1568].forEach((f, i) => box(f, i * 0.12, 0.8)); },
+  tap() { box(1175, 0, 0.3, 0.16); },
+  lift() { box(988, 0, 0.35, 0.18); },
+  drop() { box(784, 0, 0.45, 0.2); },
+  back() { box(880, 0, 0.25, 0.12); },
+  soft() { box(523, 0, 0.3, 0.14); },                    // "not there" - a quiet low chime, never a buzzer
+  lid() { box(1175, 0, 0.5); box(1568, 0.1, 0.7); },
+  hint() { box(1047, 0, 0.5, 0.16); box(1319, 0.12, 0.6, 0.16); },
+  win() { [784, 988, 1175, 1568, 1976].forEach((f, i) => box(f, i * 0.13, 1)); box(1568, 0.75, 1.4); },
+};
+function setMute(m) {
+  muted = m; save(NS + 'muted', m);
+  if (master) master.gain.value = m ? 0 : 0.7;
+  for (const b of [$('#mute'), $('#muteH')]) b.setAttribute('aria-pressed', String(!m));
+  $('#muteH').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
+  $('#mute').textContent = m ? '🔇' : '🔊';
+  $('#mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
+}
+
+/* ---------- speech ---------- */
+let lastSay = '';
+function say(t) { lastSay = t; $('#say').textContent = t; }
+function readAloud() {
+  try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(lastSay); u.rate = 0.95; u.pitch = 1.1; speechSynthesis.speak(u); } catch (e) {}
+}
+
+/* ---------- cookie art: every kind has its own shape as well as its own colour ---------- */
+const NAMES = { a: 'round chocolate chip', b: 'pink heart', c: 'yellow star', d: 'green square', e: 'blue ring' };
+const INK = '#1f2a44';
+function cookieSVG(k) {
+  const o = `stroke="${INK}" stroke-width="6" stroke-linejoin="round"`;
+  let body;
+  if (k === 'a') body = `<circle cx="50" cy="50" r="42" fill="#d99a52" ${o}/><circle cx="36" cy="38" r="7" fill="#4a2c17"/><circle cx="62" cy="34" r="6" fill="#4a2c17"/><circle cx="66" cy="60" r="7" fill="#4a2c17"/><circle cx="42" cy="66" r="6" fill="#4a2c17"/>`;
+  else if (k === 'b') body = `<path d="M50 88 C18 62 8 44 12 30 C16 12 40 10 50 28 C60 10 84 12 88 30 C92 44 82 62 50 88Z" fill="#f48fb1" ${o}/><path d="M32 34 l8 6 M62 32 l-6 8 M48 56 l8 -4" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`;
+  else if (k === 'c') body = `<path d="M50 6 L62 36 L94 38 L69 58 L78 90 L50 72 L22 90 L31 58 L6 38 L38 36Z" fill="#f6cf3a" ${o}/><circle cx="42" cy="48" r="4" fill="${INK}"/><circle cx="58" cy="48" r="4" fill="${INK}"/>`;
+  else if (k === 'd') body = `<rect x="10" y="10" width="80" height="80" rx="14" fill="#7cc7a0" ${o}/><circle cx="34" cy="34" r="6" fill="#2f7d4f"/><circle cx="66" cy="34" r="6" fill="#2f7d4f"/><circle cx="34" cy="66" r="6" fill="#2f7d4f"/><circle cx="66" cy="66" r="6" fill="#2f7d4f"/>`;
+  else body = `<circle cx="50" cy="50" r="42" fill="#7aa7e8" ${o}/><circle cx="50" cy="50" r="15" fill="#f4fbff" ${o}/>`;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${body}</svg>`;
+}
+
+/* ---------- state ---------- */
+let S = null, gidSeq = 0;
+function newGame(lv, same) {
+  const L = LEVELS[lv];
+  const P = same && S && S.lv === lv ? { J: S.start.slice(), opt: S.opt } : makePuzzle(L);
+  S = { gid: ++gidSeq, lv, L, J: P.J.slice(), start: P.J.slice(), opt: P.opt, limit: L.big ? P.opt + L.slack : 0,
+        moves: 0, held: -1, hint: false, over: false, busy: false, landed: -1 };
+  buildShelf();
+  $('#lvTitle').textContent = L.name + (L.big ? ' (Big kids)' : '');
+  showStars(); resetMix();
+  $('#result').hidden = true;
+  $('#toffee').classList.remove('cheer');
+  paint();
+  say(same ? 'Back to the start. Try a new plan!'
+    : L.big ? `Big kids shelf! Only one spare jar, and ${plural(S.limit, 'move', 'moves')} to tidy it. Plan before you tap.`
+    : lv === 0 ? "Hi, I'm Toffee! Tap a jar to lift its top cookie. Then tap the jar where it belongs."
+    : rnd(['Oh dear, I mixed them up again! Can you tidy my jars?', 'A fresh mix-up! One kind in each jar, please.', 'My cookies are all jumbled. You can fix it!']));
+  if (!same) SFX.motif();
+}
+function showStars() { const n = stars[S.lv] || 0; $('#lvStars').textContent = n ? '★'.repeat(n) + '☆'.repeat(3 - n) : ''; $('#lvStars').setAttribute('aria-label', n ? 'Best: ' + plural(n, 'star', 'stars') : 'No stars yet'); }
+
+function buildShelf() {
+  const sh = $('#shelf'); sh.innerHTML = '';
+  sh.style.setProperty('--h', S.L.h);
+  S.J.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'jar'; b.dataset.i = i;
+    b.innerHTML = '<span class="glass"></span>';
+    b.addEventListener('click', () => tapJar(i));
+    sh.appendChild(b);
+  });
+  fit();
+}
+const jarEl = i => $(`#shelf .jar[data-i="${i}"]`);
+function fit() {
+  if (!S) return;
+  const box = $('#shelfWrap'), n = S.J.length, h = S.L.h;
+  const w = box.clientWidth - 8, hh = box.clientHeight - 24;
+  const ck = Math.floor(Math.min(78, (w - (n - 1) * 6) / n - 16, (hh - 30) / (h + 1) - 3));
+  $('#shelf').style.setProperty('--ck', Math.max(30, ck || 48) + 'px');
+}
+function paint() {
+  const h = S.L.h;
+  S.J.forEach((s, i) => {
+    const b = jarEl(i), g = b.firstChild;
+    const done = jarDone(s, h);
+    g.innerHTML = s.split('').map((k, n) => {
+      const top = n === s.length - 1, held = top && S.held === i;
+      const lift = held ? ` style="--lift:calc(-1 * ((var(--ck) + 3px) * ${h - s.length} + var(--ck) * 1 + 14px))"` : '';
+      return `<span class="ck${held ? ' held' : ''}${top && S.landed === i ? ' landed' : ''}"${lift}>${cookieSVG(k)}</span>`;
+    }).join('');
+    b.classList.toggle('sel', S.held === i);
+    b.classList.toggle('done', done);
+    b.disabled = S.over;
+    const what = !s.length ? 'empty' : done ? `full of ${NAMES[s[0]]} cookies, all tidy` : `${plural(s.length, 'cookie', 'cookies')}, top one is a ${NAMES[s[s.length - 1]]}`;
+    b.setAttribute('aria-label', `Jar ${i + 1}: ${what}${S.held === i ? ', top cookie lifted' : ''}`);
+  });
+  S.landed = -1;
+  $('#movesPill').textContent = S.L.big ? 'Moves left: ' + Math.max(0, S.limit - S.moves) : 'Moves: ' + S.moves;
+  $('#hintBtn').disabled = S.over;
+  $('#againBtn').disabled = S.over || (S.moves === 0 && S.held < 0);
+}
+function clearRings() { document.querySelectorAll('#shelf .from,#shelf .to').forEach(e => e.classList.remove('from', 'to')); }
+function nope(i) { const b = jarEl(i); b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); SFX.soft(); }
+
+/* ---------- the one move: lift from a jar, drop in another ---------- */
+function tapJar(i) {
+  ac();
+  if (!S || S.over || S.busy) return;
+  const J = S.J, h = S.L.h;
+  if (S.held < 0) {                                  // lift
+    if (!J[i].length) { nope(i); say('That jar is empty. Tap a jar with cookies to lift the top one.'); return; }
+    if (jarDone(J[i], h)) { nope(i); say('That jar is already tidy! Pick a different jar.'); return; }
+    S.held = i; clearRings(); SFX.lift(); paint();
+    say(`You lifted a ${NAMES[J[i][J[i].length - 1]]} cookie. Tap the jar where it belongs.`);
+    return;
+  }
+  const from = S.held;
+  if (i === from) { S.held = -1; SFX.back(); paint(); say('Back it goes. Which jar will you lift from?'); return; }
+  if (J[i].length >= h) { nope(i); say('That jar is full. Try another jar.'); return; }
+  if (!canDrop(J, from, i, h)) { nope(i); say('The top cookie in that jar is a different kind. Find its own kind, or an empty jar.'); return; }
+  const c = J[from][J[from].length - 1];
+  J[from] = J[from].slice(0, -1); J[i] += c;
+  S.held = -1; S.moves++; S.landed = i; clearRings();
+  const lid = jarDone(J[i], h);
+  if (lid) SFX.lid(); else SFX.drop();
+  paint();
+  afterMove(lid);
+}
+function afterMove(lid) {
+  const h = S.L.h;
+  if (solved(S.J, h)) return win();
+  const r = solve(S.J, h), left = S.limit - S.moves;
+  if (S.L.big && left <= 0) return outOfMoves();
+  if (r.d === Infinity) say('Uh-oh, this shelf is stuck: no cookie has a place to go. Tap Start over and try a new plan!');
+  else if (S.L.big && r.d > left) say(`This shelf now needs more moves than you have left. Tap Start over and plan again!`);
+  else if (lid) say(rnd(['One jar is tidy! Lid on!', 'A whole jar done. Yum!', 'Lid on! Keep going!']));
+  else say(rnd(['Good drop!', 'Nice one! What next?', 'In it goes!', 'Tidy work!']));
+}
+function outOfMoves() {
+  const mine = S.gid;
+  S.busy = true;
+  say('Out of moves! The cookies hop back to the start. Try a new plan!');
+  SFX.soft();
+  setTimeout(() => { if (!S || S.gid !== mine) return; newGame(S.lv, true); }, 1500);
+}
+
+/* ---------- win ---------- */
+function win() {
+  S.over = true;
+  const mine = S.gid, extra = S.moves - S.opt;
+  let st = S.L.big ? (extra <= 0 ? 3 : extra <= 1 ? 2 : 1) : (extra <= 1 ? 3 : extra <= 4 ? 2 : 1);
+  if (S.hint) st = Math.min(st, 2);
+  if (st > (stars[S.lv] || 0)) { stars[S.lv] = st; save(NS + 'stars', stars); }   // saved the moment it is earned
+  showStars(); paint();
+  $('#toffee').classList.add('cheer');
+  say('Every jar is tidy! Thank you!');
+  SFX.win();
+  setTimeout(() => { if (!S || S.gid !== mine) return; showResult(st); }, 900);
+}
+function showResult(st) {
+  const last = S.lv === LEVELS.length - 1;
+  $('#rStars').textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
+  $('#rStars').setAttribute('aria-label', plural(st, 'star', 'stars'));
+  $('#rText').textContent = `You used ${plural(S.moves, 'move', 'moves')}. The fewest for this mix was ${S.opt}. ` +
+    (st === 3 ? 'Brilliant planning!' : S.hint ? 'Try a new mix without a hint for 3 stars.' : 'Plan a few moves ahead for 3 stars.');
+  $('#rNext').hidden = last;
+  $('#result').hidden = false;
+  (last ? $('#rAgain') : $('#rNext')).focus();
+}
+
+/* ---------- hint ---------- */
+function hint() {
+  if (!S || S.over || S.busy) return;
+  S.hint = true;
+  SFX.hint();
+  if (S.held >= 0) { S.held = -1; paint(); }
+  clearRings();
+  const r = solve(S.J, S.L.h), left = S.limit - S.moves;
+  if (r.d === Infinity) { say('This shelf is stuck. Tap Start over and try a new plan!'); return; }
+  if (S.L.big) {                       // Big kids: nudge the thinking, never ring or name a jar
+    const empty = S.J.some(s => !s.length);
+    let q;
+    if (r.d > left) q = `This shelf needs at least ${plural(r.d, 'more move', 'more moves')}, but you have ${left} left. Start over and plan from the first lift.`;
+    else q = `It needs ${plural(r.d, 'more move', 'more moves')} and you have ${left} left. ` +
+      (empty ? 'Your spare jar is precious: before you fill it, ask which kind could finish a whole jar soonest.'
+             : 'No jar is empty now. Which jar is closest to holding one kind, and what is sitting on top of the cookies it still needs?');
+    say('Big-kid tip: ' + q);
+    return;
+  }
+  const [i, j] = r.first;
+  jarEl(i).classList.add('from'); jarEl(j).classList.add('to');
+  say('Lift from the jar with the solid ring. Drop it in the jar with the dotted ring.');
+}
+
+/* ---------- tap-again confirm for New mix (only once a shelf is under way) ---------- */
+let armedAt = 0;
+const MLABEL = '🎲 New mix';
+function resetMix() { armedAt = 0; $('#mixBtn').textContent = MLABEL; }
+document.addEventListener('click', e => {
+  const o = e.target.closest && e.target.closest('button,input,select,a,label');
+  if (!o || o === $('#mixBtn') || !armedAt) return;
+  resetMix();
+}, true);
+$('#mixBtn').addEventListener('click', () => {
+  if (!S || S.busy) return;
+  const now = performance.now();
+  if (S.moves > 0 && !S.over) {
+    if (!armedAt) { armedAt = now; $('#mixBtn').textContent = 'Tap again'; return; }
+    if (now - armedAt < 700) return;
+  }
+  resetMix();
+  newGame(S.lv);
+});
+$('#againBtn').addEventListener('click', () => { if (!S || S.over || S.busy) return; SFX.tap(); newGame(S.lv, true); });
+
+/* ---------- home ---------- */
+function buildHome() {
+  $('#hero').innerHTML = cookieSVG('b') + cookieSVG('a') + '<span class="face">🦡</span>' + cookieSVG('c') + cookieSVG('d');
+  const box = $('#levels'); box.innerHTML = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button');
+    b.className = 'lv' + (L.big ? ' big' : '');
+    const n = stars[i] || 0;
+    b.innerHTML = `<span class="nm">${i + 1}. ${L.name}${L.big ? ' <span class="badge">Big kids</span>' : ''}</span>` +
+      `<span class="sz">${L.k} kinds · ${L.k + L.e} jars${L.big ? ' · move limit' : ''}</span><span class="st" aria-hidden="true">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>` +
+      `<span class="sr">${n} of 3 stars</span>`;
+    b.addEventListener('click', () => { ac(); go('game'); newGame(i); });
+    box.appendChild(b);
+  });
+}
+function go(where) {
+  try { speechSynthesis.cancel(); } catch (e) {}
+  $('#home').hidden = where !== 'home';
+  $('#gameScr').hidden = where !== 'game';
+  $('#result').hidden = true;
+  if (where === 'home') { if (S) { S.gid = ++gidSeq; S.over = true; } buildHome(); }
+  else requestAnimationFrame(fit);
+}
+
+/* ---------- wiring ---------- */
+$('#hintBtn').addEventListener('click', hint);
+$('#readBtn').addEventListener('click', readAloud);
+$('#homeBtn').addEventListener('click', () => go('home'));
+$('#mute').addEventListener('click', () => { setMute(!muted); if (!muted) { ac(); SFX.tap(); } });
+$('#muteH').addEventListener('click', () => { setMute(!muted); if (!muted) { ac(); SFX.tap(); } });
+$('#rNext').addEventListener('click', () => { const n = Math.min(S.lv + 1, LEVELS.length - 1); go('game'); newGame(n); });
+$('#rAgain').addEventListener('click', () => { go('game'); newGame(S.lv); });
+$('#rHome').addEventListener('click', () => go('home'));
+
+/* arrow keys: left / right along a row (jars, or buttons), up / down between rows; Enter / Space press */
+document.addEventListener('keydown', e => {
+  const dir = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!dir) return;
+  const live = b => !b.disabled && b.getClientRects().length;
+  let rows;
+  if (!$('#result').hidden) rows = [[...document.querySelectorAll('#result button')]];
+  else if (!$('#home').hidden) rows = [[...document.querySelectorAll('#home button')]];
+  else rows = ['.top', '#shelf', '.acts'].map(s => [...document.querySelectorAll(`#game ${s} button`)]);
+  rows = rows.map(r => r.filter(live)).filter(r => r.length);
+  if (!rows.length) return;
+  e.preventDefault();
+  const f = document.activeElement, ri = rows.findIndex(r => r.includes(f));
+  if (ri < 0) { (rows[Math.min(1, rows.length - 1)][0]).focus(); return; }
+  const row = rows[ri], ci = row.indexOf(f), across = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+  if (across || rows.length === 1) { row[(ci + dir + row.length) % row.length].focus(); return; }
+  const to = rows[ri + dir]; if (!to) return;
+  to[Math.min(to.length - 1, Math.round(ci * (to.length - 1) / Math.max(1, row.length - 1)))].focus();
+});
+
+try { new ResizeObserver(() => fit()).observe($('#shelfWrap')); } catch (e) { addEventListener('resize', fit); }
+setMute(muted);
+buildHome();
+
+/* double-tap guard: a second tap must not press the next screen's button */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
