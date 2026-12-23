@@ -153,6 +153,8 @@ async function confirmTrial(browser, address, cand, other) {
       let b = document.querySelector("[data-prc-target]");
       if (!b || !b.isConnected || !b.getClientRects().length) b = [...document.querySelectorAll("button,[role=button]")].find(x => x.getClientRects().length && [a, p].includes((x.innerText || x.textContent || "").replace(/\s+/g, " ").trim()));
       if (!b) return null;
+      // a redraw to a new screen leaves the old, hidden button marked too: keep the mark on the visible one only (22 Dec: List Rally false alarm)
+      document.querySelectorAll("[data-prc-target]").forEach(x => { if (x !== b) x.removeAttribute("data-prc-target"); });
       b.setAttribute("data-prc-target", "1"); b.scrollIntoView({ block: "center" });
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
       return top && (top === b || b.contains(top)) ? { x, y, label: (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim() } : null;
