@@ -159,12 +159,12 @@ const GAMES = {
     for (let n = 0; n <= 24; n++) o.push(n + '|shared by 2 friends|is ' + n + ' each.', n + ' left to share.', 'Only ' + n + ' left.', n + ' left.', 'The ants got ' + n + '.', 'And ' + n + ' for the ants!', 'One friend has|' + n + '|but another has only|' + n + '.'); for (let c = 2; c <= 8; c++) o.push('That pie has ' + c + ' slices|but there are 3 friends.');
     for (const k in PIE_WORD) o.push('Those are called ' + PIE_WORD[k] + '!'); return o; })()`,
   [K + '2026-10-20-rhyme-time-train.html']: `(() => { const o = ['One more! Listen to the end sound! Great job! You are a rhyme star!'];
-    for (const [, w] of SETS.flat()) o.push(w + '.', w + ' and|' + w + '!', w + ' and|' + w + '|' + w + '|rhyme!'); return o; })()`,
+    for (const [, w] of SETS.flat()) o.push(w + '.', w + '|and ' + w + '!', w + '|and ' + w + '|' + w + '|rhyme!'); return o; })()`,
   [K + '2026-10-21-rio-rhyme-island.html']: `(() => { const o = ['Do they rhyme? They rhyme!', "Yes! Right! They don't rhyme. Good ears! Listen again. Listen. Same sound at the end! Different endings! Try again! Try the other house.", 'Which house does it rhyme with? They all rhyme! Say them out loud! Hmm! Silly!', 'Careful, letters can trick you! Can you think of one? Tap a picture and its rhyme family sings! Sound on!',
       'Rhyme champion! Island done! Super ears! Every one right first time! Great rhyming! Your ears are getting strong! You did it! Every try makes your ears stronger!'];
     for (const x of WORDS) { const w = x.w; o.push(w + '.', w + '|' + w + '.', w + '?', 'What rhymes with|' + w + '?', 'Which one rhymes with|' + w + '?', 'Tap every word that rhymes with|' + w + '.');
       if (x.f.startsWith('-')) o.push('Hmm, no ' + w + ' rhymes on my island yet.'); else o.push(w + '|or ' + w + '?'); }
-    for (const [a, b] of SONGS) { const p = a.replace(/[{}]/g, ''); o.push(p + '...', p + '|' + b + '!'); }
+    for (const [a, b] of SONGS) { const p = a.replace(/[{}]/g, '').replace('The bee is', 'The bee, is'); o.push(p + '...', p + '|' + b + '!'); }
     for (const p of ['one pick does', 'some picks do']) { o.push('You found all the rhymes|but ' + p + ' not rhyme with|cat.'); }
     for (let m = 1; m <= Math.max(...Object.values(FAMS).map(f => f.length)); m++) for (let n = 0; n < m; n++) o.push('You found ' + n + ' of ' + m + ' rhymes.', 'You found ' + n + ' of ' + m + ' rhymes|but one pick does not rhyme with|cat.');
     return o; })()`,
