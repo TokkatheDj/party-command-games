@@ -178,6 +178,19 @@ def kid_rules(out):
                 a.setdefault("problems", []).extend("kids rule: " + p for p in m["problems"])
     except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
         log("big-kid check skipped: %s" % type(e).__name__)
+    # 22 Dec 2026: simple_fresh_check.js - the rule fits one sentence ("Rule: ...") and the game is not a sibling
+    # of an earlier kids game (Toffee's Cookie Tray passed everything else and was turned down as complicated and stale).
+    try:
+        r = subprocess.run([NODE, os.path.join(HERE, "simple_fresh_check.js")] + kids, cwd=HERE,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=NO_WINDOW)
+        res = {x["app"]: x for x in json.loads(r.stdout)["results"]}
+        for a in out.get("apps", []):
+            m = res.get(a["app"])
+            if m and not m["ok"]:
+                a["ok"] = False
+                a.setdefault("problems", []).extend("kids rule: " + p for p in m["problems"])
+    except (subprocess.SubprocessError, ValueError, KeyError, OSError) as e:
+        log("simple-and-fresh check skipped: %s" % type(e).__name__)
 
 
 def name_problems(out):
