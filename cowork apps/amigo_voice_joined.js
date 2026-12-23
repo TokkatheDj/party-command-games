@@ -158,6 +158,23 @@ const GAMES = {
     for (let n = 1; n <= 6; n++) o.push('12|shared by ' + n + (n === 1 ? ' friend' : ' friends') + '|is 4 each.', 'but there are ' + n + ' friends.', 'Which pie is cut fair for ' + n + ' friends?', n + ' friends|' + n + ' same size slices.', 'You need ' + n + '|and they must all be the same size.');
     for (let n = 0; n <= 24; n++) o.push(n + '|shared by 2 friends|is ' + n + ' each.', n + ' left to share.', 'Only ' + n + ' left.', n + ' left.', 'The ants got ' + n + '.', 'And ' + n + ' for the ants!', 'One friend has|' + n + '|but another has only|' + n + '.'); for (let c = 2; c <= 8; c++) o.push('That pie has ' + c + ' slices|but there are 3 friends.');
     for (const k in PIE_WORD) o.push('Those are called ' + PIE_WORD[k] + '!'); return o; })()`,
+  [K + '2026-10-20-rhyme-time-train.html']: `(() => { const o = ['One more! Listen to the end sound! Great job! You are a rhyme star!'];
+    for (const [, w] of SETS.flat()) o.push(w + '.', w + ' and|' + w + '!', w + ' and|' + w + '|' + w + '|rhyme!'); return o; })()`,
+  [K + '2026-10-21-rio-rhyme-island.html']: `(() => { const o = ['Do they rhyme? They rhyme!', "Yes! Right! They don't rhyme. Good ears! Listen again. Listen. Same sound at the end! Different endings! Try again! Try the other house.", 'Which house does it rhyme with? They all rhyme! Say them out loud! Hmm! Silly!', 'Careful, letters can trick you! Can you think of one? Tap a picture and its rhyme family sings! Sound on!',
+      'Rhyme champion! Island done! Super ears! Every one right first time! Great rhyming! Your ears are getting strong! You did it! Every try makes your ears stronger!'];
+    for (const x of WORDS) { const w = x.w; o.push(w + '.', w + '|' + w + '.', w + '?', 'What rhymes with|' + w + '?', 'Which one rhymes with|' + w + '?', 'Tap every word that rhymes with|' + w + '.');
+      if (x.f.startsWith('-')) o.push('Hmm, no ' + w + ' rhymes on my island yet.'); else o.push(w + '|or ' + w + '?'); }
+    for (const [a, b] of SONGS) { const p = a.replace(/[{}]/g, ''); o.push(p + '...', p + '|' + b + '!'); }
+    for (const p of ['one pick does', 'some picks do']) { o.push('You found all the rhymes|but ' + p + ' not rhyme with|cat.'); }
+    for (let m = 1; m <= Math.max(...Object.values(FAMS).map(f => f.length)); m++) for (let n = 0; n < m; n++) o.push('You found ' + n + ' of ' + m + ' rhymes.', 'You found ' + n + ' of ' + m + ' rhymes|but one pick does not rhyme with|cat.');
+    return o; })()`,
+  [K + '2026-11-09-flipsy-opposite-hat.html']: `(() => { const o = ["Let's count the flips. Try another! Hmm, try another! That's the same! Opposites! Yes! What pops out?", 'Ta-da! Perfect show! Great show! Tap anything to drop it in the magic hat! Voice on!'];
+    for (const w of PAIRS.flatMap(p => [p[2].w, p[3].w])) o.push(w + '.', w + '|' + w + '.', 'What is the opposite of|' + w + '?', 'We need the opposite of|' + w + '.', 'The hat flips|' + w + '|once.', 'The hat flips|' + w + '|twice.', 'The hat flips|' + w + '|three times.');
+    return o; })()`,
+  [K + '2026-10-08-wheres-pip-position-word-hide-and-seek.html']: `(() => { const o = ["Close your eyes! I'm going to hide! Peekaboo! You found me! Not there! Listen again. Hooray!", "Your turn! Tap a hiding place for me. Bo won't peek! Ready or not, here I come! Hmm, tricky! I'll just peek!", 'Found you, Pip! Woof woof! Silly me! Let me think again.'];
+    for (const r of ROOMS) { o.push('You found me four times in the ' + r.name + '!');
+      for (const c of r.covers) { const n = KINDS[c.kind].name; o.push("I'm " + c.verb + ' the ' + n + (c.word ? ', ' + c.word + ' ' + landSay(r, c.land) : '') + '!', 'Is Pip ' + c.verb + ' a ' + n + '?', 'I think Pip is ' + c.verb + ' the ' + n + '!'); if (c.word) o.push('Is Pip ' + c.word + ' ' + landSay(r, c.land) + '?'); }
+      for (const k in r.lands) o.push('Is Pip by the ' + r.lands[k] + '?'); } return o; })()`,
 };
 (async () => {
   const want0 = process.argv[2] || '';
