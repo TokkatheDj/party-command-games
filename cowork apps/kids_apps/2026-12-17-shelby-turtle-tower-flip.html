@@ -281,20 +281,32 @@ const sfx = {
   oops: () => slide(900, 260, 0.7, 0, 0.18)
 };
 function setMuted(m) {
-  muted = m; save(KEY + 'muted', m);
+  muted = m; save(KEY + 'muted', m); if (m) hush();
   if (master) master.gain.value = m ? 0 : 0.8;
   const b = $('muteHome'); b.textContent = m ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(m));
 }
 
 /* ---------------- speech ---------------- */
-function speak(text) {
-  try {
-    if (!('speechSynthesis' in window) || muted) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[^\w\s.,!?'-]/g, ' '));
-    u.rate = 0.95; u.pitch = 1.1; speechSynthesis.speak(u);
-  } catch (e) {}
-}
+function speak(text) { if (!muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(text)); }
+function hush() { if (window.AmigoVoice) AmigoVoice.cancel(); }
+// every line the game can say, for Amigo's recordings (| marks where a sentence may be cut)
+window.AMIGO_LINES = () => {
+  const o = ['Tap a turtle. It and every turtle on top of it flip over together!', 'Big kids: every flip turns turtles over too. Finish with all of them shell-up!',
+    'Wobble! That flip did not get the tower closer. Think again.', 'Flip! Nice flip!', 'Oh no, this tower needs more flips than you have left. Tap Start over and plan again!',
+    'Out of flips! The turtles hop back to the start. Try a new plan!', 'Back to the start. Start over and plan from the top.',
+    'Which is the biggest turtle that is not home yet? To go down to its spot it must be on top first. Which way up must it be, since flipping turns it over?',
+    'Hint: best is now 2 stars.', 'Too few flips left for this tower. Tap Start over and try again!', 'Tap the turtle with the pointing hand!',
+    'Hooray! A perfect sunny tower!', 'Tower done! New high score!'];
+  const pts = new Set();
+  for (let lv = 1; lv <= LEVELS.length; lv++) for (let s = 1; s <= 4; s++) pts.add(lv * 10 * s);
+  for (const p of pts) o.push('Plus ' + p + ' points.');
+  for (let n = 1; n <= 3; n++) o.push(plural(n, 'star', 'stars') + '.');
+  for (let n = 1; n <= 6; n++) o.push('The bottom ' + plural(n, 'turtle is', 'turtles are') + ' already home.');
+  for (let n = 1; n <= 12; n++) o.push(plural(n, 'flip', 'flips') + ' left.', 'Sort the tower in ' + plural(n, 'flip', 'flips') + ' or fewer.', 'You have ' + plural(n, 'flip', 'flips') + '.');
+  for (let n = 0; n <= 12; n++) o.push('It needs ' + plural(n || 1, 'more flip', 'more flips') + '|and you have ' + n + ' left.',
+    'This tower needs at least ' + plural(n || 1, 'more flip', 'more flips') + ',|but you have ' + n + ' left.');
+  return o;
+};
 
 /* ---------------- ui ---------------- */
 const $ = id => document.getElementById(id);
@@ -512,14 +524,14 @@ function disarmAll() { confirms.forEach(c => { c.armedAt = 0; c.btn.textContent 
 const midGame = () => !!S && !S.won && S.flips > 0;
 makeConfirm($('restartBtn'), 'Start over', 'Tap again to start over',
   () => midGame() && !S.busy && distOf(S.arr, !!S.L.signed) <= S.limit - S.flips, () => { if (S && !S.busy) { sfx.tap(); restartTower(); } });
-makeConfirm($('homeBtn'), 'Home', 'Tap again: Home', midGame, () => { S = null; endRun(); try { speechSynthesis.cancel(); } catch (e) {} buildHome(); showScreen('home'); });
+makeConfirm($('homeBtn'), 'Home', 'Tap again: Home', midGame, () => { S = null; endRun(); hush(); buildHome(); showScreen('home'); });
 
 $('hintBtn').addEventListener('click', () => { sfx.tap(); hint(); });
 $('readBtn').addEventListener('click', () => { ac(); speak($('msgTxt').textContent); });
 $('muteHome').addEventListener('click', () => { setMuted(!muted); if (!muted) sfx.tap(); });
 $('nextBtn').addEventListener('click', () => { sfx.tap(); startLevel(Math.min(S.li + 1, LEVELS.length - 1)); });
 $('againBtn').addEventListener('click', () => { sfx.tap(); startLevel(S.li); });
-$('winHome').addEventListener('click', () => { sfx.tap(); S = null; endRun(); buildHome(); showScreen('home'); });
+$('winHome').addEventListener('click', () => { sfx.tap(); S = null; endRun(); hush(); buildHome(); showScreen('home'); });
 
 /* arrow keys move between turtles; Enter / Space flips */
 $('tower').addEventListener('keydown', e => {
