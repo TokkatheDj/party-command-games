@@ -181,7 +181,8 @@ def apply(folder, want=""):
         html = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\r?\n", "", html, flags=re.S)
         html = html.replace("SpeechSynthesisUtterance", "AmigoLine").replace("speechSynthesis", "AmigoVoice")
         block = "\n".join([START, "<script>", "const AMIGO_CLIPS = " + json.dumps(clips, separators=(",", ":")) + ";", player, "</script>", END, ""])
-        at = re.compile(r"^[ \t]*<script\b", re.M).search(html, html.index("</head>")).start()      # after the head, so its charset line stays near the top
+        tag = re.compile(r"^[ \t]*<script\b", re.M)
+        at = (tag.search(html, html.index("</head>")) or tag.search(html)).start()      # after the head, so its charset line stays near the top; a built React app has its only scripts in the head
         game.write_bytes((html[:at] + block.replace("\n", nl) + html[at:]).encode("utf-8"))
         print("%4d recordings %5d KB  %s" % (len(clips), sum(map(len, clips.values())) // 1024, name))
 
