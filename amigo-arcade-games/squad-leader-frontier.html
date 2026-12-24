@@ -217,6 +217,7 @@ body.coopL #tools{right:auto;left:50%;transform:translateX(-50%)}
     <button class="big primary cont hide" id="btnRogue"></button>
     <button class="big pulse" id="btnNew">New Game</button>
     <button class="big alt" id="btnCoop" aria-pressed="false">👥 Co-pilot: OFF</button>
+    <button class="big alt" id="btnAmigo" aria-pressed="false">Amigo builds: OFF</button>
     <button class="big alt hide" id="btnShare" aria-pressed="false">🎮 Share one controller: OFF</button>
     <button class="big alt" id="btnHelp">How to Play</button>
     <button class="big alt hide" id="btnJoin">🎮 Join as P2</button>
@@ -1013,12 +1014,12 @@ function drawRivalSite(){   // while it rebuilds: the ruin, and how long is left
 /* More pets (23 Dec 2026, later). Each of the first five bosses leaves one too. G.pets = the ones you own (saved), G.pet = the one flying with you.
    Every job is a helper job, never a weapon: fetch, point the way, see in a blizzard, pull loot in. New pets go on the end: the two-player frame sends the position in this list. */
 const PETS={frost:{boss:18,job:'fetch',n:'Baby Frost Dragon',ic:'🐉',col:'#c4f3ff',d:'It follows you everywhere and fetches scrap and crystal for you.'},
-  prism:{boss:0,job:'crystal',n:'Baby Prism',ic:'🔮',col:'#c6f',d:'It points the way to the nearest crystal rock.'},
+  prism:{boss:0,job:'crystal',n:'Baby Prism',ic:'🔮',col:'#c6f',d:'Crystal rocks you break give 1 more crystal.'},
   star:{boss:1,job:'nest',n:'Baby Star',ic:'⭐',col:'#f55',d:'It points the way to the nearest enemy nest.'},
   hex:{boss:2,job:'storm',n:'Baby Hex',ic:'💠',col:'#2fb',d:'It sees through blizzards, so your little map works in the snow.'},
   crown:{boss:3,job:'pod',n:'Baby Crown',ic:'👑',col:'#fd4',d:'It points the way to pilots who need rescue.'},
   wheel:{boss:4,job:'magnet',n:'Baby Wheel',ic:'🧲',col:'#9f3',d:'It pulls scrap and crystal to you from much farther away.'}};
-const PET_KEYS=Object.keys(PETS),PET_AIM={crystal:'CRYSTAL',nest:'NEST',pod:'RESCUE'};
+const PET_KEYS=Object.keys(PETS),PET_AIM={nest:'NEST',pod:'RESCUE'};   // 23 Dec: the Baby Prism's CRYSTAL arrow is gone (it was always on screen); it finds extra crystal instead
 function petOwned(k){return !!(G&&G.pets&&G.pets[k]);}
 function petJob(){return G&&G.pet&&PETS[G.pet]&&respawnT<=0?PETS[G.pet].job:'';}
 function petAim(job){   // what a pointing pet points at: the nearest one, or nothing
@@ -1133,6 +1134,7 @@ function newGame(diff,casual,aim,talk){
     stats:{kills:0,parries:0,rescued:0,built:0,scrapGot:0,raidsWon:0,nests:0,deaths:0},
     structs:[{t:'core',x:0,y:0,lv:1,hp:STRUCTS.core.hp}],helpers:[]};
   G.casual=!!casual;
+  if(profile.amigoB!==undefined){if(casual)G.rogueB=profile.amigoB?1:0;else G.amigoB=!!profile.amigoB;}   // the start menu's Amigo switch, if it was ever tapped
   G.autoAim=aim===undefined?aimPick[diff]!==false:!!aim;
   if(casual)G.scrap=30;
   G.talk=talk===undefined?diff==='cadet':!!talk;
@@ -2089,7 +2091,7 @@ const keys={};
 let mouseFire=false,mouseShield=false,mouseAim=null,mouseSeen=0,touchMode=false,touchShield=false,touchFire=false;
 const stick={id:null,sx:0,sy:0,x:0,y:0};
 /* co-pilot: a second player flies the green P2 ship with a thumb on the right half of the screen (or the arrow keys) */
-const stick2={id:null,sx:0,sy:0,x:0,y:0},COOP_SPLIT=0.5,COOP_DOWN=5,COOP_RANGE=1100;
+const stick2={id:null,sx:0,sy:0,x:0,y:0},COOP_SPLIT=0.5,COOP_DOWN=5,COOP_RANGE=1400,COOP_LOST=1900;   // two tablets: P2 cannot fly further than RANGE from you, and is never pulled; left more than LOST behind, it warps to your side
 const P2_FIX_R=58,P2_FIX_HULL=0.7,P2_FIX_MATE=0.6,P2_RESCUE_R=48;   // P2 is the squad's medic: a repair beam for a hurt friend this close (points a second), and a downed wingmate is back the moment P2 reaches it. The reach is shorter than where P2 parks by itself (about 70 away), so a repair only happens when someone flies P2 right up to a friend
 const P2_EN=100,P2_SR=40,P2_PARRY=PARRY_WIN+PARRY_TOUCH,P2_BARRAGE=10;   // P2's shield: its own energy, a forgiving parry window; the barrage: 10 homing missiles
 let p2TouchShield=false;   // RANGE: how far P2 may roam when it has its own screen
@@ -2598,8 +2600,18 @@ function saveSummary(g){
   const line2=(q?'Next: '+q.title:(g.won3||(g.bossDead||[])[6]?'The Frontier is free!':g.won2?'The Mirror King is beaten':'The sector is yours'))+' · '+built+' building'+(built===1?'':'s')+(squad?' · '+squad+' pilot'+(squad>1?'s':''):'')+(g.casual?' · '+(g.deck||[]).length+' card'+((g.deck||[]).length===1?'':'s'):'');
   return {line1,line2,pct};
 }
+/* 23 Dec 2026: "Amigo builds" on the start menu. It shows the Story save's switch (or Rogue's, or the choice for a new game)
+   and a tap sets all of them the same. Nothing changes unless it is tapped. */
+function amigoStart(){const s=loadSave(false),r=loadSave(true),d=profile.amigoB;   // what each mode will really do: an untouched Story has you build, an untouched Rogue builds itself
+  return {s:s?!!s.amigoB:d!==undefined?!!d:false,r:r?r.rogueB!==0:d!==undefined?!!d:true};}
+function amigoLabel(){const b=$('btnAmigo');if(!b)return;const st=amigoStart(),on=st.s&&st.r,dot=v=>v?'<span style="color:#ffd866">● ON</span>':'<span style="color:#8fa6c8">○ OFF</span>';let face='';try{face=amigoPortrait(1);}catch(e){}   // the first call runs before the portraits are ready; the page calls again at its end
+  b.innerHTML=(face?'<img src="'+face+'" alt="" style="width:26px;height:26px;border-radius:50%;vertical-align:middle;margin-right:8px">':'')+'Amigo builds: '+(st.s===st.r?dot(st.s):'Story '+dot(st.s)+' · Rogue '+dot(st.r));
+  b.setAttribute('aria-pressed',on?'true':'false');b.style.borderColor=on?'#ffd866':'';}
+function amigoStartSet(on){
+  for(const casual of [false,true]){const g=loadSave(casual);if(!g)continue;if(casual)g.rogueB=on?1:0;else g.amigoB=!!on;try{localStorage.setItem(casual?CASUAL_KEY:SAVE_KEY,JSON.stringify(g));}catch(e){}}
+  profile.amigoB=!!on;saveProfile();amigoLabel();}
 function refreshTitle(){
-  seedProfile();
+  seedProfile();amigoLabel();
   {let el=$('titleStars');if(!el){el=document.createElement('p');el.id='titleStars';el.className='titlestars';$('title').appendChild(el);}
    const n=starsHave(),m=MEDALS.filter(x=>profile.best[x.id]).length;el.textContent='⭐ '+n+' star'+(n===1?'':'s')+' · 🏅 '+m+' / '+MEDALS.length+' medals';}
   for(const [id,casual,name] of [['btnContinue',false,'Story'],['btnRogue',true,'Rogue']]){
@@ -2639,6 +2651,7 @@ $('btnRogue').onclick=()=>{initAudio();const g=loadSave(true);if(g){snapTake(tru
 $('btnHelp').onclick=()=>{initAudio();showHelp();};
 $('btnShare').onclick=()=>{initAudio();setShare(!shareOne);SFX.power();};
 $('btnCoop').onclick=()=>{initAudio();setCoop(!coop);SFX.power();};coopLabel();
+$('btnAmigo').onclick=()=>{initAudio();const st=amigoStart();amigoStartSet(!(st.s&&st.r));SFX.ui();};   // mixed or off -> ON for both; both on -> OFF for both
 /* ---------- two devices: a second phone or tablet flies P2, on the home Wi-Fi through AppVerse (mp_relay.py) ----------
    Round 1: the other device is P2's thumb-stick and sees P2's shield; the game itself is drawn on the host. */
 const NET={ok:false,room:null,token:null,es:null,guest:null,peer:null,sendT:0,slowT:0,st:null,stAt:0,roomsT:0,lastSent:'',sentAt:0,ended:false,view:false,snd:null,played:{},seq:0,inSh:false,mbN:0,mbKey:false,sentSeq:{},rtt:0,needT:0,lastF:0,frames:0};
@@ -2675,7 +2688,7 @@ function netGot(m){
     return;
   }
   if(m.t==='joined'){
-    NET.peer=m.guest;netIn.at=0;netIn.sh=false;netIn.mb=0;
+    NET.peer=m.guest;netIn.at=0;netIn.sh=false;netIn.mb=0;netIn.seq=0;
     if(player&&!copilot)copilot=copilotMake();
     coopZoomOut();
     if(G)netSend({t:'w',g:G});NET.sendT=0;NET.slowT=0;
@@ -2687,6 +2700,7 @@ function netGot(m){
   }else if(m.t==='from'&&m.msg&&m.msg.t==='need'&&m.guest===NET.peer){
     if(G)netSend({t:'w',g:G});NET.slowT=0;
   }else if(m.t==='from'&&m.msg&&m.msg.t==='in'&&m.guest===NET.peer){
+    const sq=+m.msg.seq||0;if(sq&&sq<netIn.seq)return;   // an older thumb message that arrived late: the newer one stands
     const mx=+m.msg.mx||0,my=+m.msg.my||0,l=Math.hypot(mx,my);
     netIn.mx=l>1?mx/l:mx;netIn.my=l>1?my/l:my;netIn.at=performance.now();netIn.seq=+m.msg.seq||0;
     netIn.sh=!!m.msg.sh;const mb=+m.msg.mb||0;if(mb>netIn.mb){netIn.mb=mb;p2Missiles();}   // each new barrage press fires once
@@ -2758,7 +2772,7 @@ function netNear(o){return (Math.abs(o.x-player.x)<NET_NEAR&&Math.abs(o.y-player
 const NET_H=['guard','harvest','medic','recon'];
 function netFast(){
   const p=player,c=copilot;
-  return {t:'f',seq:netIn.seq,rs:respawnT>0?1:0,
+  return {t:'f',n:NET.fn=(NET.fn||0)+1,seq:netIn.seq,rs:respawnT>0?1:0,
     p:[p.x,p.y,p.ang,p.inv,p.laser,p.laserAng,p.pulse,p.boostT||0,p.sh.on?1:0,p.sh.t,p.sh.broken,p.energy,p.stormT||0].map(netR),
     c:c?[c.x,c.y,c.ang,c.sh,c.max,c.down,c.inv,c.kills,c.shots||0,c.hits||0,c.loot||0,c.en||0,c.mb||0,c.shOn?1:0,c.shT||0,c.parries||0,c.barrages||0,c.rescues||0,c.fixed||0,c.fx===null||c.fx===undefined?null:c.fx,c.fx===null||c.fx===undefined?null:c.fy].map(netR):null,   // new values only ever go on the end: an older guest reads by position
     m:p.mates.map(m=>[m.x,m.y,m.ang===undefined?null:m.ang,m.down,m.explore?1:0,m.guard?1:0,m.sh,m.max,m.rank,m.inv].map(netR).concat(m.name)),
@@ -2768,14 +2782,21 @@ function netFast(){
     pt:pet?[Math.round(pet.x),Math.round(pet.y),Math.round(pet.ang*100),netR(pet.t),PET_KEYS.indexOf(pet.k)]:null,
     hv:helpers.filter(o=>!(o.down>0)&&netNear(o)).slice(0,70).map(o=>[NET_H.indexOf(o.k),Math.round(o.x),Math.round(o.y),Math.round(o.ang*100),o.cargo]),
     pk:pickups.filter(netNear).map(q=>[Math.round(q.x),Math.round(q.y),q.k,q.it?q.it.r:0]),
-    po:pops.filter(netNear).map(q=>[Math.round(q.x),Math.round(q.y),q.txt,q.col,netR(q.t)])};
+    po:pops.filter(netNear).map(q=>[Math.round(q.x),Math.round(q.y),q.txt,q.col,netR(q.t)]),
+    ph:[Math.ceil(p.hp),maxHp(),Math.ceil(respawnT)],bn:bannerT>0?[banner,netR(bannerT)]:null};   // P2's own display: your hull, and the big banner while it shows
 }
 const netIdx=L=>L.reduce((a,o,i)=>(o.gone>0&&a.push(i),a),[]);
 function netSlow(){
   return {t:'s',st:structs.map(s=>[s.t,Math.round(s.x),Math.round(s.y),s.lv,Math.round(s.hp),netR(s.aim||0),netR(s.flash||0)]),
     ag:netIdx(asteroids),cg:netIdx(crates),hg:netIdx(hazards),nh:nests.map(n=>Math.round(n.hp)),la:lairs.filter(l=>l.awake).map(l=>l.id),
     g:{bossDead:G.bossDead,nestDead:G.nestDead,podDone:G.podDone,treasure:G.treasure,lvl:G.lvl,quest:G.quest,boon:G.boon,form:G.form},
-    ev:ev?{k:ev.k,x:ev.x,y:ev.y,r:ev.r,boot:ev.boot}:null};
+    ev:ev?{k:ev.k,x:ev.x,y:ev.y,r:ev.r,boot:ev.boot}:null,
+    rd:netRaid(),hud:[Math.floor(G.scrap),Math.floor(G.crystal)]};   // new keys go on the end: an older guest ignores them
+}
+function netRaid(){   // what Player 2 needs to see a raid coming: [seconds of warning, ships left, 1 if it is the Rival Hive's]
+  if(raidSpot)return [Math.ceil(raidSpot.t),0,raidSpot.rival?1:0];
+  const n=(raid?raid.left:0)+enemies.reduce((t,e)=>t+(e.raid&&!e.dead?1:0),0);
+  return n?[0,n,raid&&raid.rival?1:0]:null;
 }
 function netWorld(g){   // the host's game arrives: set the scene, but never as a game of our own
   if(!NET.guest||!g)return;
@@ -2787,10 +2808,11 @@ function netWorld(g){   // the host's game arrives: set the scene, but never as 
   player={x:G.x,y:G.y,ang:-Math.PI/2,hp:1,energy:1,sh:{on:false,t:0,cd:0,parried:false,broken:0},inv:0,laser:0,laserAng:0,pulse:0,boostT:0,stormT:1,mates:[],rapid:0,wide:0,missile:0};
   copilot=copilotMake();
   cam.zoom=VIEW_ZOOM[VIEW_ZOOM.length-1];cam.px=cam.py=0;cam.x=copilot.x;cam.y=copilot.y;nearT=0;
-  state='netview';ui=null;NET.view=true;NET.frames=0;NET.snd=null;
+  state='netview';ui=null;NET.view=true;NET.frames=0;NET.snd=null;NET.gotN=0;
   $('netPad').classList.add('view');$('title').classList.add('hide');
 }
 function netApplyFast(f){
+  if(f.n){if(f.n<NET.gotN&&NET.gotN-f.n<50)return;NET.gotN=f.n;}   // each frame travels as its own message: one that arrives late is dropped (a far smaller number means the host started again)
   const now=performance.now();
   if(f.seq&&NET.sentSeq[f.seq]){NET.rtt=now-NET.sentSeq[f.seq];delete NET.sentSeq[f.seq];}
   const P=player,a=f.p;
@@ -2808,6 +2830,7 @@ function netApplyFast(f){
   if(f.pt){if(!pet||Math.hypot(pet.x-f.pt[0],pet.y-f.pt[1])>300)pet={x:f.pt[0],y:f.pt[1],ang:f.pt[2]/100,joy:0};pet.k=PET_KEYS[f.pt[4]||0]||'frost';pet.tx=f.pt[0];pet.ty=f.pt[1];pet.ta=f.pt[2]/100;pet.t=f.pt[3];}else pet=null;
   const oh=helpers;helpers=(f.hv||[]).map((q,i)=>{const o=oh[i]&&oh[i].k===NET_H[q[0]]&&Math.hypot(oh[i].x-q[1],oh[i].y-q[2])<300?oh[i]:{x:q[1],y:q[2]};return Object.assign(o,{k:NET_H[q[0]],tx:q[1],ty:q[2],ang:o.ang===undefined?q[3]/100:o.ang,ta:q[3]/100,cargo:q[4],hp:1e9,down:0});});
   pops=f.po.map(q=>({x:q[0],y:q[1],txt:q[2],col:q[3],t:q[4]}));
+  NET.ph=f.ph||null;if(f.bn){if(f.bn[0]!==banner||bannerT<=0)banner=f.bn[0];bannerT=f.bn[1];}
 }
 function netSounds(q){   // P2's own sounds on P2's own device: shots, hits, kills, loot, going down, coming back
   const n={shots:q[8]||0,hits:q[9]||0,loot:q[10]||0,kills:q[7]||0,down:q[5]>0,parries:q[15]||0,barrages:q[16]||0,ready:(q[12]||0)>=100},o=NET.snd;NET.snd=n;
@@ -2830,19 +2853,57 @@ function netApplySlow(s){
   if(!(G.bossDead||[])[18]&&(s.g.bossDead||[])[18])winIcePaint(false);   // Player 2 helped beat the dragon: the paint is theirs too
   Object.assign(G,s.g);syncLairs();for(const l of lairs)l.awake=la.has(l.id);
   ev=s.ev;
+  NET.hud=s.hud||null;
+  const rd=s.rd;   // an older host sends none: then nothing is shown, as before
+  raidSpot=rd&&rd[0]>0?{t:rd[0],a:0,rival:!!rd[2]}:null;raid=rd&&rd[1]>0?{left:rd[1],rival:!!rd[2]}:null;
+}
+function netOwnShip(dt,glide){   // P2's own ship answers its thumb at once on its own tablet, then settles onto where the host says it is
+  const c=copilot;if(!c||c.down>0||c.tx===undefined||!player){glide(c);return;}
+  const mx=NET.mx||0,my=NET.my||0,sp=p2Speed(c),lag=Math.min(0.5,(NET.rtt||200)/1000+0.1);
+  c.x+=mx*sp*dt;c.y+=my*sp*dt;
+  {const dx=c.x-player.x,dy=c.y-player.y,d=Math.hypot(dx,dy);if(d>COOP_RANGE&&d<COOP_LOST){const lim=Math.max(COOP_RANGE,Math.hypot(c.tx-player.x,c.ty-player.y));if(d>lim){c.x=player.x+dx/d*lim;c.y=player.y+dy/d*lim;}}}   // the same wall the host uses
+  const ex=c.tx+mx*sp*lag-c.x,ey=c.ty+my*sp*lag-c.y,e=Math.hypot(ex,ey),idle=!mx&&!my;
+  c.idleN=idle?(c.idleN||0)+dt:0;   // just let go: the host is still catching up to that, so wait for it before correcting anything
+  if(!(idle&&(e<3||c.idleN<lag+0.15))){const k=Math.min(1,(e>260?10:idle?4:2.5)*dt);c.x+=ex*k;c.y+=ey*k;}   // then it settles all the way onto the host's spot, so a rescue or a repair lines up
 }
 function netViewFrame(dt){   // between snapshots: shots and enemies keep moving, ships glide to where the host last saw them
-  time+=dt;NET.frames++;
+  time+=dt;NET.frames++;if(raidSpot)raidSpot.t=Math.max(0,raidSpot.t-dt);bannerT=Math.max(0,bannerT-dt);
   for(const L of [enemies,bullets,ebullets])for(const o of L){o.x+=(o.vx||0)*dt;o.y+=(o.vy||0)*dt;}
   for(const q of pops){q.t-=dt;q.y-=30*dt;}
   const k=Math.min(1,12*dt),glide=o=>{if(o&&o.tx!==undefined){o.x+=(o.tx-o.x)*k;o.y+=(o.ty-o.y)*k;if(o.ta!==undefined)o.ang+=Math.atan2(Math.sin(o.ta-o.ang),Math.cos(o.ta-o.ang))*k;}};
-  glide(player);glide(copilot);player.mates.forEach(glide);helpers.forEach(glide);glide(pet);
+  glide(player);netOwnShip(dt,glide);player.mates.forEach(glide);helpers.forEach(glide);glide(pet);
   const me=copilot&&!copilot.down?copilot:player,f=Math.min(1,8*dt);
   cam.x+=(me.x-cam.x)*f;cam.y+=(me.y-cam.y)*f;
   nearT-=dt;if(nearT<=0){nearT=0.3;nearRocks=asteroids.filter(a=>a.gone<=0&&Math.abs(a.x-cam.x)<1100&&Math.abs(a.y-cam.y)<1100);}
   ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);
   drawStars();drawWorld();{const me=copilot&&!copilot.down?copilot:player;drawSnowfall(me,!!(copilot&&copilot.shOn));}
   drawPointer(player,'P1','#4df');
+  drawNetHud();
+}
+/* 23 Dec 2026: Player 2's own display. Until now the second tablet drew the world and nothing else: no boss health, no raid
+   warning, no banners. Everything here is drawn from what the host already sent; an older host just leaves parts of it out. */
+function netBossOf(me){let b=null,bd=1300;for(const e of enemies){if(!(e.type==='boss'||e.rivalCore||(e.type==='siege'&&e.max>0)))continue;const d=Math.min(dist(e,me),dist(e,player));if(d<bd){bd=d;b=e;}}return b;}
+function drawNetHud(){
+  if(!G||!player)return;
+  const me=copilot&&!copilot.down?copilot:player,top=(($('netTop')||{}).offsetHeight||0)/scale,x=10,y=top+10,w=Math.min(190,VW*0.34);
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  // what the squad has: level, player one's hull, scrap and crystal
+  ctx.fillStyle='rgba(8,12,26,.72)';ctx.fillRect(x-4,y-4,w+8,NET.hud?58:36);
+  ctx.fillStyle='#ffd866';ctx.font='bold 14px system-ui';ctx.fillText('LEVEL '+G.lvl,x,y+7);
+  if(NET.ph){const h=NET.ph;bar(x,y+16,w,12,h[0]/Math.max(1,h[1]),h[0]/Math.max(1,h[1])>0.35?'#6f6':'#f55');ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(h[2]>0?'P1 IS DOWN: BACK IN '+h[2]:'P1 HULL '+h[0]+'/'+h[1],x+4,y+22);}
+  if(NET.hud){ctx.font='bold 13px system-ui';ctx.fillStyle='#c9b48a';ctx.fillRect(x,y+38,10,10);ctx.fillStyle='#fff';ctx.fillText(''+NET.hud[0],x+16,y+44);const cx=x+w/2;ctx.fillStyle='#f6c';ctx.beginPath();ctx.moveTo(cx+5,y+37);ctx.lineTo(cx+10,y+44);ctx.lineTo(cx+5,y+51);ctx.lineTo(cx,y+44);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.fillText(''+NET.hud[1],cx+16,y+44);}
+  // a raid: the warning, then how many are left
+  const ry=top+22;ctx.textAlign='center';ctx.font='bold 15px system-ui';
+  if(raidSpot){ctx.fillStyle=Math.floor(time*3)%2?'#ff9d2e':'#ffd9a8';ctx.fillText((raidSpot.rival?'RIVAL HIVE ATTACKS IN ':'RAID COMING IN ')+Math.ceil(raidSpot.t)+'s',VW/2,ry);}
+  else if(raid){ctx.fillStyle=Math.floor(time*3)%2?'#f66':'#fbb';ctx.fillText((raid.rival?'🐝 RIVAL HIVE RAID! ':'RAID! ')+raid.left+' left',VW/2,ry);}
+  // the boss you are fighting
+  const bs=netBossOf(me);
+  if(bs){const bw=Math.min(VW-24,520),bx=(VW-bw)/2,by=VH-64,kind=BOSS_KINDS[bs.kind];
+    bar(bx,by,bw,14,bs.hp/bs.max,bs.armored?'#ffd866':(bs.col||'#f66'));ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';
+    ctx.fillText((bs.rivalCore?'RIVAL HIVE'+(bs.shield?' · ITS SHIPS ARE FIXING IT. CLEAR THEM!':bs.stun>0?' · STUNNED: HIT IT NOW!':''):bs.type==='siege'?'SIEGE SHIP':kind?kind.name:'BOSS')+(bs.armored?' · ARMORED: REFLECT!':''),bx+bw/2,by-10);}
+  // the big banner
+  if(bannerT>0&&banner){ctx.globalAlpha=Math.min(1,bannerT*2);ctx.fillStyle='#fff';let fs=Math.min(34,VW*0.07);ctx.font='bold '+fs+'px system-ui';const tw=ctx.measureText(banner).width,room=VW-24;if(tw>room){fs=Math.max(13,fs*room/tw);ctx.font='bold '+fs+'px system-ui';}glow('#4df',14);ctx.fillText(banner,VW/2,Math.max(top+104,VH*0.3));noGlow();ctx.globalAlpha=1;}
+  ctx.textAlign='left';
 }
 function netViewEnd(){   // back to this device's own title screen, with its own save untouched
   if(!NET.view)return;
@@ -2865,13 +2926,19 @@ $('netLeave').onclick=()=>{netLeave();};
  ms.addEventListener('pointerdown',e=>{stop(e);initAudio();NET.mbN++;});}
 window.addEventListener('resize',()=>{if(NET.guest)netPadSize();});
 const NET_R=70;   // how far the thumb moves for full speed
+function netPadRead(){   // P2's tablet has no player one, so any connected controller is P2's: the one being used wins
+  if(!navigator.getGamepads)return null;let list=[];try{list=[...navigator.getGamepads()].filter(q=>q&&q.connected&&q.buttons&&q.buttons.length);}catch(e){return null;}
+  return padByPos(list.find(q=>q.buttons.some(b=>b&&b.pressed)||(q.axes||[]).some(a=>Math.abs(a)>0.5))||list[0]||null);}
 function netPadFrame(now){
   // what the thumb (or the arrow keys / WASD) says, sent when it changes and every 200 ms while held
   let mx=0,my=0;
   if(keys.KeyA||keys.ArrowLeft)mx-=1;if(keys.KeyD||keys.ArrowRight)mx+=1;if(keys.KeyW||keys.ArrowUp)my-=1;if(keys.KeyS||keys.ArrowDown)my+=1;
   if(netStick.id!==null){const dx=netStick.x-netStick.sx,dy=netStick.y-netStick.sy,m=Math.hypot(dx,dy);if(m>6){const k=Math.min(1,m/NET_R);mx+=dx/m*k;my+=dy/m*k;}}
+  const gp=netPadRead();let gpSh=false;   // a controller plugged into P2's own tablet: either stick or the D-pad flies, X or a trigger is the shield, A or B fires the missiles
+  if(gp){const a=gp.axes||[],B=i=>!!gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>0.3),L=padDead(a[0]||0,a[1]||0),R=padDead(a[2]||0,a[3]||0);mx+=L[0]+R[0];my+=L[1]+R[1];if(B(12))my-=1;if(B(13))my+=1;if(B(14))mx-=1;if(B(15))mx+=1;gpSh=B(2)||B(6)||B(7);const fire=B(0)||B(1)||B(5);if(fire&&!NET.gpFire){NET.mbN++;initAudio();}NET.gpFire=fire;NET.gpOn=true;}
   if(keys.Period&&!NET.mbKey)NET.mbN++;NET.mbKey=!!keys.Period;   // a keyboard on the second device works too: / shield, . missiles
-  const shNow=NET.inSh||!!keys.Slash;
+  const shNow=NET.inSh||!!keys.Slash||gpSh;
+  {const l=Math.hypot(mx,my);NET.mx=l>1?mx/l:mx;NET.my=l>1?my/l:my;}
   const q=v=>Math.round(Math.max(-1,Math.min(1,v))*10)/10,key=q(mx)+','+q(my)+','+(shNow?1:0)+','+NET.mbN,moving=q(mx)!==0||q(my)!==0;
   if(key!==NET.lastSent||((moving||shNow)&&now-NET.sentAt>200)){NET.lastSent=key;NET.sentAt=now;NET.seq++;NET.sentSeq[NET.seq]=now;delete NET.sentSeq[NET.seq-50];netSend({t:'in',mx:q(mx),my:q(my),seq:NET.seq,sh:shNow?1:0,mb:NET.mbN});}
   if(NET.view&&copilot){const c=copilot,txt=(c.mb||0)>=100?'READY':Math.floor(c.mb||0)+'%';if($('nMissTxt').textContent!==txt)$('nMissTxt').textContent=txt;
@@ -2888,7 +2955,8 @@ function netPadFrame(now){
   else if(st.down>0)line='P2 is down: back in '+st.down;
   else line='Shield '+p2Hearts(st.sh,st.max)+'   '+p2Tally(st);
   const el=$('netSt');if(el.textContent!==line)el.textContent=line;
-  if(netStick.id===null&&!moving&&NET.view){
+  if(netStick.id===null&&!moving&&NET.view&&NET.gpOn){}   // a controller is in use: no thumb hint
+  else if(netStick.id===null&&!moving&&NET.view){
     nctx.fillStyle='rgba(182,255,58,.75)';nctx.textAlign='center';nctx.font='bold '+Math.min(18,W*0.042)+'px system-ui';nctx.fillText('Put your thumb anywhere to fly',(W-120)/2,H-24);   // left of the Shield and Missiles buttons
   }else if(netStick.id===null&&!moving){
     nctx.fillStyle='#b6ff3a';nctx.textAlign='center';nctx.font='bold '+Math.min(34,W*0.07)+'px system-ui';nctx.fillText('Put your thumb anywhere',W/2,H/2-10);
@@ -3588,7 +3656,7 @@ function copilotTick(c,dt){
   const p=player;
   {const m=p2Max();if(c.max!==m){if(m>c.max){c.sh+=m-c.max;if(!c.down)pop(c.x,c.y-44,'P2 LEVEL UP!','#b6ff3a',1.4);}c.max=m;c.sh=Math.min(c.sh,m);}}
   if(c.down>0){c.down-=dt;if(c.down<=0){c.down=0;c.sh=c.max;c.inv=1.5;copilotBeside();if(respawnT<=0)pop(c.x,c.y-30,'P2 IS BACK!','#b6ff3a',1.4);}c.fx=c.fy=null;return;}
-  let mx=0,my=0;
+  let mx=0,my=0;c.px0=c.x;c.py0=c.y;
   if(keys.ArrowLeft)mx-=1;if(keys.ArrowRight)mx+=1;if(keys.ArrowUp)my-=1;if(keys.ArrowDown)my+=1;
   if(NET.peer&&performance.now()-netIn.at<2000){mx+=netIn.mx;my+=netIn.my;}
   let wantSh=!!keys.Slash||p2TouchShield||(NET.peer&&performance.now()-netIn.at<2000&&netIn.sh);
@@ -3597,9 +3665,11 @@ function copilotTick(c,dt){
   if(stick2.id!==null){const dx=stick2.x-stick2.sx,dy=stick2.y-stick2.sy,m=Math.hypot(dx,dy);if(m>6){const k=Math.min(1,m/44);mx+=dx/m*k;my+=dy/m*k;}}
   const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml;}
   if(ml>0.05){const sp=p2Speed(c);c.x+=mx*sp*dt;c.y+=my*sp*dt;c.idle=0;}
-  else{c.idle+=dt;if(c.idle>(NET.peer?6:3)){const ca=Math.cos(p.ang),sa=Math.sin(p.ang),tx=p.x-10*ca-76*sa,ty=p.y-10*sa+76*ca,k=Math.min(1,2*dt);c.x+=(tx-c.x)*k;c.y+=(ty-c.y)*k;}}   // left alone, P2 drifts back to your side
+  else{c.idle+=dt;if(!NET.peer&&c.idle>3){const ca=Math.cos(p.ang),sa=Math.sin(p.ang),tx=p.x-10*ca-76*sa,ty=p.y-10*sa+76*ca,k=Math.min(1,2*dt);c.x+=(tx-c.x)*k;c.y+=(ty-c.y)*k;}}   // left alone, P2 drifts back to your side
   if(NET.peer){   // P2 has its own screen on the other device: free to roam, within range of you
-    const dx=c.x-p.x,dy=c.y-p.y,d=Math.hypot(dx,dy);if(d>COOP_RANGE){c.x=p.x+dx/d*COOP_RANGE;c.y=p.y+dy/d*COOP_RANGE;}
+    const dx=c.x-p.x,dy=c.y-p.y,d=Math.hypot(dx,dy),was=Math.hypot(c.px0-p.x,c.py0-p.y);
+    if(d>COOP_LOST){copilotBeside();pop(c.x,c.y-40,'P2 WARPED TO P1','#b6ff3a',1.6);}
+    else if(d>COOP_RANGE&&d>was){const lim=Math.max(COOP_RANGE,was);c.x=p.x+dx/d*lim;c.y=p.y+dy/d*lim;}   // a wall for P2's own thumb only: when YOU fly away, P2 stays where it is
   }else{   // one tablet: one camera follows you, so P2 is kept inside what you both can see
     const hw=VW/2/cam.zoom-30,hh=VH/2/cam.zoom-30,cx=cam.x+cam.px,cy=cam.y+cam.py;
     c.x=Math.max(cx-hw,Math.min(cx+hw,c.x));c.y=Math.max(cy-hh,Math.min(cy+hh,c.y));
@@ -4193,7 +4263,7 @@ function update(dt){
       if(Math.abs(a.x-b.x)<a.r+8&&Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r){
         a.hp-=b.dmg;b.dead=true;boom(b.x,b.y,a.crystal?'#f6c':'#a98',2,90);
         if(a.hp<=0){a.gone=120;a.hp=0;boom(a.x,a.y,a.crystal?'#f6c':'#a98',16,200);SFX.absorb();
-          drop(a.x,a.y,'scrap',Math.ceil(a.r/8));if(a.crystal)drop(a.x,a.y,'crystal',1+Math.floor(a.r/24));}
+          drop(a.x,a.y,'scrap',Math.ceil(a.r/8));if(a.crystal)drop(a.x,a.y,'crystal',1+Math.floor(a.r/24)+(petJob()==='crystal'?1:0));}
         break;
       }
     }
@@ -5012,7 +5082,7 @@ function drawHUD(){
   if(bs){const actW=touchMode?($('bShield').offsetWidth+14)*(G.autoAim?1:2)/scale+10:0,bw=Math.min(VW-24-actW,520),bx=touchMode?(document.body.classList.contains('coopL')?actW+12:12):(VW-bw)/2,by=VH-(touchMode?34:34);
     bar(bx,by,bw,14,bs.hp/bs.max,bs.armored?'#ffd866':bs.col);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText((bs.rivalCore?'RIVAL HIVE'+(bs.shield?' · ITS SHIPS ARE FIXING IT. CLEAR THEM!':bs.stun>0?' · STUNNED: HIT IT NOW!':''):bs.siege?'SIEGE SHIP':BOSS_KINDS[bs.kind].name)+(bs.armored?' · ARMORED: REFLECT!':''),bx+bw/2,by-10);ctx.textAlign='left';}
   if(raidSpot&&raidSpot.rival){ctx.fillStyle=Math.floor(time*3)%2?'#ff9d2e':'#ffd9a8';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText('RIVAL HIVE ATTACKS IN '+Math.ceil(raidSpot.t)+'s',VW/2,(VW/2+110>toolL&&VW/2-110<toolL+toolW)?toolH+14:24);ctx.textAlign='left';}
-  if(raid||enemies.some(e=>e.raid)){const n=(raid?raid.left:0)+enemies.filter(e=>e.raid).length;ctx.fillStyle=Math.floor(time*3)%2?'#f66':'#fbb';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText('RAID! '+n+' left',VW/2,(VW/2+70>toolL&&VW/2-70<toolL+toolW)?toolH+14:24);ctx.textAlign='left';}
+  else if(raid||enemies.some(e=>e.raid)){const n=(raid?raid.left:0)+enemies.filter(e=>e.raid).length;ctx.fillStyle=Math.floor(time*3)%2?'#f66':'#fbb';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText((raid&&raid.rival?'🐝 RIVAL HIVE RAID! ':'RAID! ')+n+' left',VW/2,(VW/2+70>toolL&&VW/2-70<toolL+toolW)?toolH+14:24);ctx.textAlign='left';}
   // Amigo on the radio
   msgRect=null;
   if(msg){
@@ -5118,7 +5188,8 @@ function frame(now){
   if(ui!=='build')drawHUD();
   drawPadCursor();
 }
-if(location.hash==='#test')window.__sf={FROST,FROST_LAIR,SNOW,inFrost,inBlizzard,frostBoss,frostOpen,nextLair,allBosses,winIcePaint,netApplySlow,netSlow,get veil(){return veil;},get banner(){return banner;},homeBossTick,liveHomeBoss,bossQuestLair,HOME_BOSS_WAIT,HOME_BOSS_AGAIN,WORLD,GEN_WORLD,get profile(){return profile;},MEDALS,SHOP_SHIPS,SKINS,starsHave,starsEarned,creditSave,medalTick,seedProfile,starBuy,shipUnlocked,shipPrice,shipLook,get raidSpot(){return raidSpot;},reconUp,refreshTitle,get helpers(){return helpers;},HIVE,get pet(){return pet;},RIVAL,RIVAL_BACK,rivalOn,rivalCore,rivalWait,rivalWon,rivalCap,rivalKids,rivalTick,rivalNear,rivalSize,rivalRaidTick,RIVAL_WARN,RIVAL_RAID_SECS,PET_KEYS,petOwned,petJob,petAim,pickPet,givePet,openSquad,PETS,petTick,rogueAuto,rogueNeeds,rogueDo,openDeck,FROST_BACK,frostWait,OUT_HIT,drawStruct,hiveOrder,setHive,buyCost,MORE_EACH,baseNeed,baseNeeds,autoIdea,doAll,needShort,get advSpot(){return advSpot;},get msgRect(){return msgRect;},CLEAR_MID,hiveTap,get hiveTrails(){return hiveTrails;},netApplyFast,HELPERS,buyHelper,helperCap,HARVEST_LOAD,hitStruct,baseCanFall,CORE_TOUGH,BASE_LOOT,BASE_REBUILD,get baseAlarm(){return baseAlarm;},coreStruct,sHp,get msgQ(){return msgQ;},allMaxed,spendPts,syncDots,SPARE_SCRAP,SPARE_CRYSTAL,get homeT(){return homeT;},set homeT(v){homeT=v;},killEnemy,set respawnT(v){respawnT=v;},questTick,startQuest,get sessionSnap(){return sessionSnap;},MOTHER_LAIR,BOSS_KINDS,finalTick,FINAL_LAIR,TWIN_LAIRS,SIDE,sideTick,sideOn,curQ,twinsDown,nextTwin,syncLairs,parryWin,get talkPick(){return talkPick;},gearShown,wakeBoss,threat,rampHp,rampHit,rampFire,rampPop,rampRaid,rampBoss,hurt,get msg(){return msg;},say,pad,get padActive(){return padActive;},get padFocus(){return padFocus;},mapRect,mapTo,keyHints,qText,helpHtml,get moving(){return moving;},get picked(){return picked;},get buildSel(){return buildSel;},get hover(){return hover;},placeProblem,refundOf,upCost,get G(){return G;},get player(){return player;},get enemies(){return enemies;},get structs(){return structs;},get bullets(){return bullets;},get ebullets(){return ebullets;},get raid(){return raid;},set raid(v){raid=v;},get ui(){return ui;},get state(){return state;},get respawnT(){return respawnT;},get pickups(){return pickups;},STICKERS,stickerTick,foundTreasure,exSafe,homeCap,countHome,coreRing,dropTurrets,tidySave,speak,CARD_COOL,EX_RANGE,get crates(){return crates;},VIEW_ZOOM,viewZoom,radarTap,radarHit,RADAR_ZOOM,get ev(){return ev;},set ev(v){ev=v;},get awayT(){return awayT;},set awayT(v){awayT=v;},startEvent,baseEventsTick,isHome,SFX,saveSummary,refreshTitle,get titleEnd(){return titleEnd;},renderSfx(name,secs,arg){audioRendering=true;const off=new OfflineAudioContext(2,44100*(secs||3),44100),keep=[AC,master,send,noiseBuf,musBus];buildAudio(off);if(name==='music'){musicOn=true;musBus.gain.value=MUS_VOL;let tt=0.02,st=0;const spb=60/76/4;while(tt<(secs||3)-0.5){musicStep(st,tt,arg==='boss',spb,arg==='calm');tt+=spb;st++;}}else SFX[name](arg);return off.startRendering().then(b=>{[AC,master,send,noiseBuf,musBus]=keep;gates={};audioRendering=false;const out=[];for(let ch=0;ch<b.numberOfChannels;ch++)out.push(Array.from(b.getChannelData(ch)));const L=out[0],R2=out[1];let peak=0,sum=0,bad=0,diff=0;const tailFrom=Math.floor(L.length*0.5);let tail=0;for(let i=0;i<L.length;i++){const v=L[i];if(!isFinite(v))bad++;peak=Math.max(peak,Math.abs(v),Math.abs(R2[i]));sum+=v*v;diff+=Math.abs(v-R2[i]);if(i>=tailFrom)tail+=v*v;}return {peak:+peak.toFixed(3),rms:+Math.sqrt(sum/L.length).toFixed(4),tail:+Math.sqrt(tail/(L.length-tailFrom)).toFixed(5),wide:+(diff/L.length).toFixed(5),bad};});},qInfo,cInfo,sayObjective,questHit,get questRect(){return questRect;},get arrowPulse(){return arrowPulse;},beaconTap,syncBeacon,get dpr(){return dpr;},set qualityCap(v){qualityCap=v;resize();},get TOOL_H(){return TOOL_H;},get TOOL_W(){return TOOL_W;},radarInfo(){const rs=Math.min(124,VW*0.23),toolH=TOOL_H/scale,rx=VW-rs-10,ry=toolH+6;return {rs,rx,ry,scale,dpr,VW,VH};},aimPick,DIFF,diffOf,get touchFire(){return touchFire;},CARDS,CARD_BY,RAR,dealHand,grantCard,pickCard,autoBuild,buildFree,countOf,BUILD_PLAN,get cardGap(){return cardGap;},set cardGap(v){cardGap=v;},nests,lairs,pods,asteroids,hazards,ZONES,SHIPS,KING_LAIR,zoneAt,makeItem,addItem,equip,sigItem,addContract,contractsTick,cHave,itemScore,maxEnergy,shipSpeed,parryWin,migrate,shieldR,get curZone(){return curZone;},get flareWarn(){return flareWarn;},get flareT(){return flareT;},set flareT(v){flareT=v;},get nearMines(){return nearMines;},update,newGame,save,loadSave,spawnE,startRaid,openBuild,closeUi,buildTap,toView:p=>p,cam,STRUCTS,QUESTS,placeProblem,maxHp,gunDmg,xpNeed,sumLv,mateSlots,keys,killNest,fireLaser,get copilot(){return copilot;},get share(){return share;},get shareOne(){return shareOne;},setShare,get padCount(){return padCount;},get coop(){return coop;},stick,stick2,copilotBeside,openPause,get nearRocks(){return nearRocks;},set nearRocks(v){nearRocks=v;},NET,netIn,netStick,netFast,netSlow,SNAP_E,P2_FIX_R,P2_RESCUE_R,copilotMedic,mateDamage,bossesBeaten,p2Hearts,p2Tally,get coopSidesLast(){return coopSidesLast;},p2Max,p2Speed,coopZoomOut,COOP_SPLIT,get pops(){return pops;},get calm(){return calm;},setCalm,get sfxOn(){return sfxOn;},setSfx,get shake(){return shake;},get drawnShake(){return drawnShake;},set shake(v){shake=v;},blinkOn,get musicOn(){return musicOn;},COOP_RANGE,p2Missiles,P2_PARRY,P2_SR,syncP2Act,get pointerLast(){return pointerLast;},set pointerLast(v){pointerLast=v;},get time(){return time;},netHost,netClose,netRooms,netJoin,netLeave,netProbe,
+amigoLabel();
+if(location.hash==='#test')window.__sf={FROST,FROST_LAIR,SNOW,inFrost,inBlizzard,frostBoss,frostOpen,nextLair,allBosses,winIcePaint,netApplySlow,netSlow,get veil(){return veil;},get banner(){return banner;},homeBossTick,liveHomeBoss,bossQuestLair,HOME_BOSS_WAIT,HOME_BOSS_AGAIN,WORLD,GEN_WORLD,get profile(){return profile;},MEDALS,SHOP_SHIPS,SKINS,starsHave,starsEarned,creditSave,medalTick,seedProfile,starBuy,shipUnlocked,shipPrice,shipLook,get raidSpot(){return raidSpot;},reconUp,refreshTitle,get helpers(){return helpers;},HIVE,get pet(){return pet;},RIVAL,RIVAL_BACK,rivalOn,rivalCore,rivalWait,rivalWon,rivalCap,rivalKids,rivalTick,rivalNear,rivalSize,rivalRaidTick,RIVAL_WARN,netRaid,netViewFrame,drawNetHud,netBossOf,netPadRead,netPadFrame,netOwnShip,copilotTick,COOP_LOST,amigoStart,amigoStartSet,copilotMake,RIVAL_RAID_SECS,PET_KEYS,petOwned,petJob,petAim,pickPet,givePet,openSquad,PETS,petTick,rogueAuto,rogueNeeds,rogueDo,openDeck,FROST_BACK,frostWait,OUT_HIT,drawStruct,hiveOrder,setHive,buyCost,MORE_EACH,baseNeed,baseNeeds,autoIdea,doAll,needShort,get advSpot(){return advSpot;},get msgRect(){return msgRect;},CLEAR_MID,hiveTap,get hiveTrails(){return hiveTrails;},netApplyFast,HELPERS,buyHelper,helperCap,HARVEST_LOAD,hitStruct,baseCanFall,CORE_TOUGH,BASE_LOOT,BASE_REBUILD,get baseAlarm(){return baseAlarm;},coreStruct,sHp,get msgQ(){return msgQ;},allMaxed,spendPts,syncDots,SPARE_SCRAP,SPARE_CRYSTAL,get homeT(){return homeT;},set homeT(v){homeT=v;},killEnemy,set respawnT(v){respawnT=v;},questTick,startQuest,get sessionSnap(){return sessionSnap;},MOTHER_LAIR,BOSS_KINDS,finalTick,FINAL_LAIR,TWIN_LAIRS,SIDE,sideTick,sideOn,curQ,twinsDown,nextTwin,syncLairs,parryWin,get talkPick(){return talkPick;},gearShown,wakeBoss,threat,rampHp,rampHit,rampFire,rampPop,rampRaid,rampBoss,hurt,get msg(){return msg;},say,pad,get padActive(){return padActive;},get padFocus(){return padFocus;},mapRect,mapTo,keyHints,qText,helpHtml,get moving(){return moving;},get picked(){return picked;},get buildSel(){return buildSel;},get hover(){return hover;},placeProblem,refundOf,upCost,get G(){return G;},get player(){return player;},get enemies(){return enemies;},get structs(){return structs;},get bullets(){return bullets;},get ebullets(){return ebullets;},get raid(){return raid;},set raid(v){raid=v;},get ui(){return ui;},get state(){return state;},get respawnT(){return respawnT;},get pickups(){return pickups;},STICKERS,stickerTick,foundTreasure,exSafe,homeCap,countHome,coreRing,dropTurrets,tidySave,speak,CARD_COOL,EX_RANGE,get crates(){return crates;},VIEW_ZOOM,viewZoom,radarTap,radarHit,RADAR_ZOOM,get ev(){return ev;},set ev(v){ev=v;},get awayT(){return awayT;},set awayT(v){awayT=v;},startEvent,baseEventsTick,isHome,SFX,saveSummary,refreshTitle,get titleEnd(){return titleEnd;},renderSfx(name,secs,arg){audioRendering=true;const off=new OfflineAudioContext(2,44100*(secs||3),44100),keep=[AC,master,send,noiseBuf,musBus];buildAudio(off);if(name==='music'){musicOn=true;musBus.gain.value=MUS_VOL;let tt=0.02,st=0;const spb=60/76/4;while(tt<(secs||3)-0.5){musicStep(st,tt,arg==='boss',spb,arg==='calm');tt+=spb;st++;}}else SFX[name](arg);return off.startRendering().then(b=>{[AC,master,send,noiseBuf,musBus]=keep;gates={};audioRendering=false;const out=[];for(let ch=0;ch<b.numberOfChannels;ch++)out.push(Array.from(b.getChannelData(ch)));const L=out[0],R2=out[1];let peak=0,sum=0,bad=0,diff=0;const tailFrom=Math.floor(L.length*0.5);let tail=0;for(let i=0;i<L.length;i++){const v=L[i];if(!isFinite(v))bad++;peak=Math.max(peak,Math.abs(v),Math.abs(R2[i]));sum+=v*v;diff+=Math.abs(v-R2[i]);if(i>=tailFrom)tail+=v*v;}return {peak:+peak.toFixed(3),rms:+Math.sqrt(sum/L.length).toFixed(4),tail:+Math.sqrt(tail/(L.length-tailFrom)).toFixed(5),wide:+(diff/L.length).toFixed(5),bad};});},qInfo,cInfo,sayObjective,questHit,get questRect(){return questRect;},get arrowPulse(){return arrowPulse;},beaconTap,syncBeacon,get dpr(){return dpr;},set qualityCap(v){qualityCap=v;resize();},get TOOL_H(){return TOOL_H;},get TOOL_W(){return TOOL_W;},radarInfo(){const rs=Math.min(124,VW*0.23),toolH=TOOL_H/scale,rx=VW-rs-10,ry=toolH+6;return {rs,rx,ry,scale,dpr,VW,VH};},aimPick,DIFF,diffOf,get touchFire(){return touchFire;},CARDS,CARD_BY,RAR,dealHand,grantCard,pickCard,autoBuild,buildFree,countOf,BUILD_PLAN,get cardGap(){return cardGap;},set cardGap(v){cardGap=v;},nests,lairs,pods,asteroids,hazards,ZONES,SHIPS,KING_LAIR,zoneAt,makeItem,addItem,equip,sigItem,addContract,contractsTick,cHave,itemScore,maxEnergy,shipSpeed,parryWin,migrate,shieldR,get curZone(){return curZone;},get flareWarn(){return flareWarn;},get flareT(){return flareT;},set flareT(v){flareT=v;},get nearMines(){return nearMines;},update,newGame,save,loadSave,spawnE,startRaid,openBuild,closeUi,buildTap,toView:p=>p,cam,STRUCTS,QUESTS,placeProblem,maxHp,gunDmg,xpNeed,sumLv,mateSlots,keys,killNest,fireLaser,get copilot(){return copilot;},set copilot(v){copilot=v;},get share(){return share;},get shareOne(){return shareOne;},setShare,get padCount(){return padCount;},get coop(){return coop;},stick,stick2,copilotBeside,openPause,get nearRocks(){return nearRocks;},set nearRocks(v){nearRocks=v;},NET,netIn,netStick,netFast,netSlow,SNAP_E,P2_FIX_R,P2_RESCUE_R,copilotMedic,mateDamage,bossesBeaten,p2Hearts,p2Tally,get coopSidesLast(){return coopSidesLast;},p2Max,p2Speed,coopZoomOut,COOP_SPLIT,get pops(){return pops;},get calm(){return calm;},setCalm,get sfxOn(){return sfxOn;},setSfx,get shake(){return shake;},get drawnShake(){return drawnShake;},set shake(v){shake=v;},blinkOn,get musicOn(){return musicOn;},COOP_RANGE,p2Missiles,P2_PARRY,P2_SR,syncP2Act,get pointerLast(){return pointerLast;},set pointerLast(v){pointerLast=v;},get time(){return time;},netHost,netClose,netRooms,netJoin,netLeave,netProbe,
   place(k,x,y){const d=STRUCTS[k],prob=placeProblem(k,x,y);if(prob)return prob;structs.push({t:k,x,y,lv:1,hp:d.hp,cool:0,aim:0,flash:0});G.stats.built++;questTick();return null;},
   shootAtShip(sp){const a=-1.2;ebullets.push({x:player.x+Math.cos(a)*200,y:player.y+Math.sin(a)*200,vx:-Math.cos(a)*(sp||300),vy:-Math.sin(a)*(sp||300),r:6,life:3,dmg:1});}};
 requestAnimationFrame(frame);
