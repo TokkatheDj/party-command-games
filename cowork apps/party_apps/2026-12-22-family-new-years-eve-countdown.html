@@ -282,7 +282,7 @@ function wakeAudio() {
       ac = new AC(); master = ac.createGain(); master.gain.value = soundOn ? .9 : 0;
       const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
       ac.onstatechange = () => { paintSound(); };
-      for (const k in CLIPS) { const b = Uint8Array.from(atob(CLIPS[k]), c => c.charCodeAt(0)).buffer; ac.decodeAudioData(b, a => { buf[k] = a; unbook(); }, () => {}); }
+      for (const k in CLIPS) { const b = Uint8Array.from(atob(CLIPS[k]), c => c.charCodeAt(0)).buffer; ac.decodeAudioData(b, a => { buf[k] = a; if (look(now()).kind === 'wait') unbook(); /* book the count again with the voice; never stop a song that is playing */ }, () => {}); }
     }
     if (ac.state !== 'running') { const p = ac.resume(); if (p && p.then) p.then(paintSound, () => {}); }
   } catch (e) {}
@@ -291,28 +291,39 @@ function tone(f, at, dur, vol, list) {
   [[1, 1], [2, .35], [4, .12]].forEach(([m, q]) => {
     const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * m;
     g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(vol * q, at + .012); g.gain.exponentialRampToValueAtTime(.0001, at + dur);
-    o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + .03); list.push(o);
+    o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + .03); o.at = at; list.push(o);
   });
 }
-function clip(k, at, list) { const s = ac.createBufferSource(); s.buffer = buf[k]; s.connect(master); s.start(at); list.push(s); }
+function clip(k, at, list) { const s = ac.createBufferSource(); s.buffer = buf[k]; s.connect(master); s.start(at); s.at = at; s.key = k; list.push(s); }
 /* Auld Lang Syne (traditional): [MIDI note, beats] */
 const SONG = [[60, 1], [65, 1.5], [65, .5], [65, 1], [69, 1], [67, 1.5], [65, .5], [67, 1], [69, 1], [65, 1.5], [65, .5], [69, 1], [72, 1], [74, 3], [74, 1],
   [72, 1.5], [69, .5], [69, 1], [65, 1], [67, 1.5], [65, .5], [67, 1], [69, 1], [65, 1.5], [62, .5], [62, 1], [60, 1], [65, 3]];
 const hz = m => 440 * 2 ** ((m - 69) / 12), BEAT = .62;
 function song(at, list) { for (const [m, b] of SONG) { if (at > ac.currentTime) { tone(hz(m), at, b * BEAT + .5, .34, list); if (b >= 1) tone(hz(m - 12), at, b * BEAT + .4, .12, list); } at += b * BEAT; } }
-function unbook() { if (booked) booked.list.forEach(n => { try { n.stop(); } catch (e) {} }); booked = null; }
+/* soft: a sound that has already started is left to finish, so booking again never cuts a number or a note off mid-word.
+   Gives back the recordings it left playing, so the same number is not said twice. */
+function unbook(soft) {
+  const kept = [];
+  if (booked) booked.list.forEach(n => { if (soft === true && ac && n.at <= ac.currentTime) { if (n.key) kept.push(n.key); return; } try { n.stop(); } catch (e) {} });
+  booked = null; return kept;
+}
 function book(t) {
-  if (!ac || ac.state !== 'running') { if (booked) unbook(); return; }
-  const gap = t - ac.currentTime * 1000;                      // wall clock minus audio clock
+  if (!ac || ac.state !== 'running') return;                  // still starting up, or paused: leave it; the check below puts it right
+  const gap = t - ac.currentTime * 1000, v = look(t);         // wall clock minus audio clock
+  const party = v.kind === 'party' && t - v.target < 30 * SEC;   // the greeting and the song are still to come, or playing
+  let kept = [];
   if (booked) {
-    const v = look(t), stale = v.kind === 'wait' && v.target !== booked.target;   // e.g. the kids' countdown is over: book the real one
-    if (stale || Math.abs(gap - booked.gap) > 120) unbook(); else return;
+    const stale = v.kind === 'wait' && v.target !== booked.target;   // e.g. the kids' countdown is over: book the real one
+    /* Before zero the numbers have to land on the second, so a small slip between the clocks is booked again. Once the party has
+       started a small slip is left alone: booking again there used to stop the greeting and the song for good, and a real
+       browser slips about once a minute (found in the 24 Dec 2026 rehearsal). */
+    if (stale) unbook(); else if (Math.abs(gap - booked.gap) > (v.kind === 'party' ? 1500 : 120)) kept = unbook(true); else return;
   }
-  const v = look(t); if (v.kind !== 'wait' || v.target - t > 90 * SEC) return;
+  if (!party && (v.kind !== 'wait' || v.target - t > 90 * SEC)) return;
   const zero = (v.target - gap) / 1000, list = [], soon = ac.currentTime + .02;
-  for (let n = 10; n >= 1; n--) { const at = zero - n; if (at < soon) continue; buf['n' + n] ? clip('n' + n, at, list) : tone(n > 3 ? 523.25 : 659.25, at, .5, .5, list); }
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, zero + i * .1, 1.6, .3, list));
-  const w = v.who === 'kids' ? 'kids' : 'happy'; if (buf[w]) clip(w, zero + .35, list);
+  for (let n = 10; n >= 1; n--) { const at = zero - n; if (at < soon || kept.includes('n' + n)) continue; buf['n' + n] ? clip('n' + n, at, list) : tone(n > 3 ? 523.25 : 659.25, at, .5, .5, list); }
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { if (zero + i * .1 >= soon) tone(f, zero + i * .1, 1.6, .3, list); });
+  const w = v.who === 'kids' ? 'kids' : 'happy'; if (buf[w] && zero + .35 >= soon && !kept.includes(w)) clip(w, zero + .35, list);
   if (v.who !== 'practice') song(zero + 3.2, list);
   booked = { target: v.target, gap, list };
 }
