@@ -122,11 +122,12 @@ def voice(game):
 def tidy():
     """A run that was cut off (shutdown, time limit) may leave a half-made game: put the original back."""
     for aside in TAKES.glob("*/original.html"):
-        game = HERE / "kids_apps" / (aside.parent.name + ".html")
-        if game.exists():
-            game.write_bytes(aside.read_bytes())
+        for d in ("kids_apps", "party_apps"):              # party games too (24 Dec 2026)
+            game = HERE / d / (aside.parent.name + ".html")
+            if game.exists():
+                game.write_bytes(aside.read_bytes())
         aside.unlink()
-    for draft in (HERE / "kids_apps").glob("_voicing-*.html"):
+    for draft in [*(HERE / "kids_apps").glob("_voicing-*.html"), *(HERE / "party_apps").glob("_voicing-*.html")]:
         draft.unlink()
 
 
