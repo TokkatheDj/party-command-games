@@ -173,7 +173,7 @@ def apply(folder, want=""):
         games.setdefault(g, {})[k] = got.get(g + "|" + k, [0, 0, None])[2]
     player = (HERE / "amigo_voice_player.js").read_text(encoding="utf-8").rstrip()
     for name, clips in games.items():
-        game = HERE / "kids_apps" / name
+        game = next(g for g in (HERE / d / name for d in ("kids_apps", "party_apps")) if g.exists())      # party games too (24 Dec 2026)
         html = game.read_bytes().decode("utf-8")
         have = clips_in(html)
         clips = {k: v or have[k] for k, v in clips.items()}
