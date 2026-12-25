@@ -2196,7 +2196,7 @@
              autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
       <button id="players-add-btn" onclick="addPlayer()">Add</button>
     </div>
-    <button id="players-clear-btn" onclick="clearPlayers()">Clear All</button>
+    <button id="players-clear-btn" onclick="askTwice(this, 'Tap again to remove everyone', clearPlayers)">Clear All</button>
   </div>
 </div>
 
@@ -2213,7 +2213,7 @@
     <button class="modal-close" onclick="document.getElementById('scoreboard-modal').style.display='none'">✕</button>
     <div class="modal-title">🏆 Scoreboard</div>
     <div id="scoreboard-list"><div class="no-players">Add players to track wins</div></div>
-    <button id="scoreboard-reset-btn" onclick="resetWins()">Reset Wins</button>
+    <button id="scoreboard-reset-btn" onclick="askTwice(this, 'Tap again to erase the wins', resetWins)">Reset Wins</button>
   </div>
 </div>
 
@@ -2923,8 +2923,8 @@ const TEAM_COLORS = [
 ];
 
 let allPlayerNames = []; // roster: managed via Players modal, persists across games
-let playerWins = {};     // {name: winCount}
-let playerTeams = {};    // {name: teamId | null}
+let playerWins = Object.create(null);     // {name: winCount}
+let playerTeams = Object.create(null);    // {name: teamId | null}
 let teamsEnabled = false;
 let playerNames = [];    // active game list: reset at each game start
 let elimCallback = null;
@@ -2932,7 +2932,9 @@ let elimCallback = null;
 function addPlayer() {
   const input = document.getElementById('player-name-input');
   const name  = input.value.trim();
-  if (!name || allPlayerNames.includes(name)) return;
+  if (!name) return;
+  // 25 Dec 2026: the score cards show names in capitals, so "Sam" and "SAM" looked like one player with two scores
+  if (allPlayerNames.some(n => n.toLowerCase() === name.toLowerCase())) { showHintToast('👥 That name is taken. Add a letter!'); return; }
   allPlayerNames.push(name);
   playerWins[name] = 0;
   playerTeams[name] = null;
@@ -2951,10 +2953,28 @@ function removePlayer(idx) {
   saveState();
 }
 
+// 25 Dec 2026: Clear All and Reset Wins ask first. The first tap changes the button, the second one (not a
+// double-tap) does it, and it goes back by itself after 4 seconds.
+function askTwice(btn, question, action) {
+  const now = performance.now();
+  if (!btn.askedAt) {
+    btn.askedAt = now;
+    btn.dataset.label = btn.textContent;
+    btn.textContent = question;
+    btn.askTimer = setTimeout(() => { btn.askedAt = 0; btn.textContent = btn.dataset.label; }, 4000);
+    return;
+  }
+  if (now - btn.askedAt < 700) return;
+  clearTimeout(btn.askTimer);
+  btn.askedAt = 0;
+  btn.textContent = btn.dataset.label;
+  action();
+}
+
 function clearPlayers() {
   allPlayerNames = [];
-  playerWins = {};
-  playerTeams = {};
+  playerWins = Object.create(null);
+  playerTeams = Object.create(null);
   renderPlayerList();
   renderScoreboard();
   saveState();
@@ -3050,7 +3070,8 @@ function selectEliminated(idx) {
   if (rglgRunning) rglgElim(1);
   // Record win when last player stands — but not when MC already handled it.
   if (playerNames.length === 1 && allPlayerNames.length > 1 && !mcHandlingWin) {
-    setTimeout(() => recordWin(playerNames[0]), 400);
+    const champion = playerNames[0];   // named now: a new game within 0.4 s used to give the win to its first player
+    setTimeout(() => recordWin(champion), 400);
   }
 }
 
@@ -4342,6 +4363,8 @@ function lavaSetSafe() {
 
 function lavaScheduleNext() {
   if (!lavaRunning) return;
+  clearTimeout(lavaTimeout);
+  clearTimeout(lavaWarningTimeout);
   const minWait = getLavaSetting('lava-min-wait');
   const maxWait = Math.max(getLavaSetting('lava-max-wait'), minWait + 2000);
   const delay   = rand(minWait, maxWait);
@@ -4478,7 +4501,7 @@ function lavaTrigger() {
 
   lavaVoice('lava', triggerPhrase.say, { rate: 0.72, pitch: 0.4, keepDefault: true });
   // Siren bursts on lava trigger
-  for (let i = 0; i < 3; i++) setTimeout(() => playSiren(1.3), i * 1100);
+  for (let i = 0; i < 3; i++) setTimeout(() => { if (lavaIsActive) playSiren(1.3); }, i * 1100);
 
   const durMin = getLavaSetting('lava-dur-min');
   const durMax = Math.max(getLavaSetting('lava-dur-max'), durMin + 2000);
@@ -4506,7 +4529,7 @@ function lavaTrigger() {
         lavaVoice('safe', safePhrase, { rate: 1.2, pitch: 1.1 });
         document.getElementById('lava-sub').textContent = safePhrase;
         lavaSetSafe();
-        if (!lavaManual) setTimeout(() => { if (lavaRunning) lavaScheduleNext(); }, 3000);
+        if (!lavaManual) { clearTimeout(lavaTimeout); lavaTimeout = setTimeout(lavaScheduleNext, 3000); }   // held, so Stop cancels it
       }
     }
   }, 1000);
@@ -4936,6 +4959,8 @@ function setRglgMode(mode) {
       rglgUpdateTriggerBtn();
     } else {
       document.getElementById('rglg-trigger-wrap').style.display = 'none';
+      clearTimeout(rglgTimeout);   // tapping Auto twice used to leave two timers running
+      document.getElementById('dramatic-overlay').classList.remove('show');
       if (rglgIsGreen) {
         const [minG, maxG] = RGLG_SPEEDS[rglgSpeed].green;
         rglgTimeout = setTimeout(() => { if (rglgRunning) rglgDramatic(); }, rand(minG, maxG));
@@ -4968,7 +4993,11 @@ function rglgManualTrigger() {
   rglgUpdateTriggerBtn();
 }
 
+let rglgRound = 0;   // goes up at every Start and Stop; a step from an older round does nothing
+
 function rglgStart() {
+  rglgRound++;
+  clearTimeout(rglgTimeout);
   playerNames = [...allPlayerNames];
   rglgRunning = true;
   rglgCmdUsed = [];
@@ -4984,6 +5013,7 @@ function rglgStart() {
 }
 
 function rglgStop() {
+  rglgRound++;
   rglgRunning = false;
   clearTimeout(rglgTimeout);
   synth.cancel();
@@ -5016,8 +5046,9 @@ function rglgGreen() {
   if (!rglgManual) {
     const [minG, maxG] = RGLG_SPEEDS[rglgSpeed].green;
     let scheduled = false;
+    const round = rglgRound;
     const scheduleNext = () => {
-      if (scheduled || !rglgRunning || !rglgIsGreen) return;
+      if (scheduled || round !== rglgRound || !rglgRunning || !rglgIsGreen) return;
       scheduled = true;
       clearTimeout(safetyTimer);
       rglgTimeout = setTimeout(() => { if (rglgRunning) rglgDramatic(); }, rand(minG, maxG));
@@ -5058,7 +5089,8 @@ function rglgDramatic() {
   const overlay = document.getElementById('dramatic-overlay');
   overlay.classList.add('show');
   const [minP, maxP] = RGLG_SPEEDS[rglgSpeed].pause;
-  setTimeout(() => {
+  clearTimeout(rglgTimeout);
+  rglgTimeout = setTimeout(() => {   // held, so Stop (or switching to Manual) cancels it
     overlay.classList.remove('show');
     if (rglgRunning) rglgRed();
   }, rand(minP, maxP));
@@ -5288,6 +5320,7 @@ function setMcMode(mode) {
       document.getElementById('mc-stop-music-wrap').style.display = 'flex';
     } else {
       document.getElementById('mc-stop-music-wrap').style.display = 'none';
+      clearTimeout(musicalChairsMusicTimer);
       musicalChairsMusicTimer = setTimeout(mcStopMusic, rand(5000, 18000));
     }
   } else {
@@ -5435,7 +5468,8 @@ function mcStopMusic() {
         } else {
           if (!name) document.getElementById('mc-sub').textContent =
             `🎉 ${musicalChairsPlayers} players left — next round!`;
-          setTimeout(() => { if (musicalChairsRunning) mcPlayRound(); }, 3000);
+          clearTimeout(musicalChairsMusicTimer);
+          musicalChairsMusicTimer = setTimeout(mcPlayRound, 3000);   // held, so Stop cancels it
         }
       });
     }
@@ -5498,8 +5532,8 @@ function loadState() {
     const read = s => { try { return JSON.parse(s); } catch (e) { return undefined; } };
     const names = p && read(p), wins = w && read(w), teams = t && read(t);
     if (Array.isArray(names)) allPlayerNames = names.filter(n => typeof n === 'string');
-    if (isObj(wins))  playerWins  = wins;
-    if (isObj(teams)) playerTeams = teams;
+    if (isObj(wins))  playerWins  = Object.assign(Object.create(null), wins);
+    if (isObj(teams)) playerTeams = Object.assign(Object.create(null), teams);
     if (te) teamsEnabled   = te === '1';
   } catch(e) {}
   renderPlayerList();
@@ -6560,7 +6594,7 @@ let charadeRunning = false;
 let charadeInterval = null;
 let charadeTimeLeft = 60;
 const CHARADE_SEC   = 60;
-let charadeScores   = {};
+let charadeScores   = Object.create(null);
 
 function charadesBuildPool() {
   charadePool = charadesCat === 'All'
@@ -6578,7 +6612,7 @@ function charadesRenderCats() {
 }
 
 function charadesResetScores() {
-  charadeScores = {};
+  charadeScores = Object.create(null);
   charadesRenderScores();
 }
 
@@ -6964,7 +6998,7 @@ let huntRunning  = false;
 let huntInterval = null;
 let huntTimeLeft = 30;
 const HUNT_SEC   = 30;
-let huntScores   = {};
+let huntScores   = Object.create(null);
 
 function huntRenderScores() {
   const row = document.getElementById('hunt-scores');
@@ -7061,9 +7095,10 @@ let memMatchN   = 2;
 let memCards    = [];
 let memFlipped  = [];
 let memLocked   = false;
-let memScores   = {};
+let memScores   = Object.create(null);
 let memTurnIdx  = 0;
 let memRunning  = false;
+let memRound    = 0;   // goes up with every new deck; a flip-back from the old deck does nothing
 
 function arrShuffle(arr) {
   const a = [...arr];
@@ -7128,11 +7163,12 @@ function memStart() {
   const deck   = [];
   colors.forEach(c => { for (let k = 0; k < memMatchN; k++) deck.push(c); });
   memCards   = arrShuffle(deck).map((c, i) => ({ color: c, id: i, state: 'hidden' }));
+  memRound++;
   memFlipped = [];
   memLocked  = false;
   memRunning = true;
   memTurnIdx = 0;
-  memScores  = {};
+  memScores  = Object.create(null);
   allPlayerNames.forEach(n => { memScores[n] = 0; });
   memRenderScores();
   memUpdateTurn();
@@ -7163,9 +7199,11 @@ function memFlipCard(i) {
 
   if (memFlipped.length === memMatchN) {
     memLocked = true;
+    const round = memRound;
     const allSame = memFlipped.every(idx => memCards[idx].color === memCards[memFlipped[0]].color);
     if (allSame) {
       setTimeout(() => {
+        if (round !== memRound) return;
         memFlipped.forEach(idx => {
           memCards[idx].state = 'matched';
           document.getElementById(`mw${idx}`).classList.replace('flipped', 'matched');
@@ -7184,6 +7222,7 @@ function memFlipCard(i) {
     } else {
       memFlipped.forEach(idx => document.getElementById(`mw${idx}`).classList.add('mismatch'));
       setTimeout(() => {
+        if (round !== memRound) return;
         memFlipped.forEach(idx => {
           memCards[idx].state = 'hidden';
           const w = document.getElementById(`mw${idx}`);
@@ -7255,7 +7294,7 @@ let qmRunning  = false;
 let qmTimer    = null;
 let qmTimeLeft = 15;
 const QM_SEC   = 15;
-let qmScores   = {};
+let qmScores   = Object.create(null);
 let qmTurnIdx  = 0;
 
 function qmScreenInit() {
@@ -7271,7 +7310,7 @@ function qmScreenInit() {
 
 function qmReset() {
   qmStop();
-  qmScores = {};
+  qmScores = Object.create(null);
   qmScreenInit();
 }
 
