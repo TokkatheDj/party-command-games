@@ -1,0 +1,520 @@
+<!-- CONCEPT: DRAFTING (open face-up pool, alternate grabs, best five-card poker hand) - Dibs!: twelve cards from a 32-card deck lie face-up between you and an arcade rival and nothing is hidden, so every grab both builds your hand and denies theirs. Rule: Take turns grabbing one face-up card from the table until you each hold five, then the better poker hand wins the round. First to 3 rounds wins the match | Players: 1 (vs AI, 3 levels) | ~5 min [style: Neon Arcade / sound: Chiptune] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dibs! - Open Poker Draft</title>
+<style>
+:root{
+  --bg:#0b0b1a; --panel:#16162e; --panel2:#22224a; --text:#f0f0ff; --muted:#a9a3c0;
+  --accent:#00e5ff; --rival:#ff7ae0; --ink:#0b0b1a; --face:#f0f0ff; --black:#1b1030; --red:#b0003a;
+  --gold:#ffd60a; --gap:8px;
+  --head:"Press Start 2P","Courier New",monospace; --body:"VT323","Courier New",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;padding:0;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  background:var(--bg);color:var(--text);font-family:var(--body);font-size:clamp(17px,4.6vw,21px);line-height:1.25}
+#app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:2px solid var(--accent);box-shadow:0 0 12px var(--accent)}
+h1{font-family:var(--head);font-weight:700;font-size:clamp(16px,5vw,22px);margin:0;color:var(--accent);text-shadow:0 0 10px var(--accent);flex:1;min-width:0;letter-spacing:1px}
+h2{font-family:var(--head);font-weight:700;font-size:clamp(12px,3.4vw,15px);color:var(--gold);margin:14px 0 6px}
+button{font-family:var(--body);font-size:inherit;cursor:pointer;border-radius:0;color:var(--ink)}
+.btn{min-height:44px;padding:6px 14px;background:var(--accent);color:var(--ink);border:2px solid var(--text);box-shadow:0 0 12px var(--accent);font-weight:700}
+.btn:active{transform:translateY(2px)}
+.btn.small{background:var(--panel2);color:var(--text);border:2px solid var(--accent);box-shadow:none;min-width:44px}
+.btn.small[aria-pressed="true"]{background:var(--black);color:#fff;border-color:var(--gold)}
+.btn:disabled{background:var(--panel);color:var(--muted);border-color:var(--muted);box-shadow:none;cursor:default}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+main{flex:1;min-height:0;overflow-y:auto;padding:10px 12px 14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+
+/* start screen */
+.tag{color:var(--muted);margin:2px 0 10px}
+.rule{background:var(--panel);border:2px solid var(--gold);padding:10px 12px;margin:0 0 10px;color:var(--text)}
+.rule b{color:var(--gold);font-family:var(--head);font-size:.75em;display:block;margin-bottom:4px}
+.meta{color:var(--muted);margin:0 0 10px}
+.levels{display:grid;gap:10px}
+.lvl{display:block;width:100%;text-align:left;min-height:60px;padding:8px 12px;background:var(--accent);color:var(--ink);border:2px solid var(--text);box-shadow:0 0 12px var(--accent)}
+.lvl strong{font-family:var(--head);font-size:.82em;display:block;margin-bottom:3px}
+details{background:var(--panel);border:2px solid var(--accent);margin-top:14px;padding:0 12px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accent);font-weight:700}
+details ul,details ol{margin:4px 0 12px;padding-left:22px}
+details li{margin-bottom:5px}
+.stats{color:var(--muted);margin-top:12px}
+
+/* game screen */
+#game{display:flex;flex-direction:column;gap:6px}
+#game>*{flex-shrink:0}
+.score{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--panel);border:2px solid var(--panel2);padding:4px 10px}
+.score .me{color:var(--accent);white-space:nowrap} .score .them{color:var(--rival);text-align:right;white-space:nowrap}
+.score .mid{color:var(--muted);text-align:center;flex:1;min-width:0}
+.pips{display:flex;gap:4px;justify-content:center;align-items:center;height:18px}
+.pip{width:14px;height:10px;border:2px solid var(--accent);background:var(--accent)}
+.pip.a{border-color:var(--rival);background:var(--rival)}
+.pip.done{background:transparent}
+.pip.now{height:18px;border-color:var(--text)}
+.hand{background:var(--panel);border:2px solid var(--panel2);padding:5px 8px 7px}
+.hand.me{border-color:var(--accent)} .hand.them{border-color:var(--rival)}
+.hand.won{border-color:var(--gold);box-shadow:0 0 12px var(--gold)}
+.hand .lab{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.hand .who{font-weight:700} .hand.me .who{color:var(--accent)} .hand.them .who{color:var(--rival)}
+.hand .what{color:var(--text);text-align:right;min-width:0;overflow-wrap:anywhere}
+.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.slot{height:clamp(36px,6dvh,50px);border:2px dashed var(--muted);display:flex;align-items:center;justify-content:center;font-size:1.25em;font-weight:700}
+.slot.full{border:2px solid var(--black);background:var(--face);color:var(--black);animation:pop .22s ease-out}
+.slot.full.red{color:var(--red)}
+#status{min-height:2.6em;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text);padding:0 4px}
+.table{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap)}
+.card{position:relative;height:clamp(56px,10.4dvh,108px);min-height:44px;padding:0;background:var(--face);color:var(--black);border:3px solid var(--black);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;animation:deal .25s ease-out both;animation-delay:calc(var(--i)*35ms)}
+.card.red{color:var(--red)}
+.card .r{font-size:1.75em;font-weight:700}
+.card .s{font-size:1.9em}
+.card:not(:disabled):hover,.card:not(:disabled):focus-visible{box-shadow:0 0 12px var(--accent);border-color:var(--accent)}
+.card:not(:disabled):active{transform:scale(.95)}
+.card:disabled{background:var(--panel);border:2px dashed var(--panel2);color:var(--muted);cursor:default;animation:none}
+.card:disabled .r{font-size:.9em} .card:disabled .s{display:none}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions .btn{flex:1;min-width:0}
+#result{background:var(--panel);border:2px solid var(--gold);padding:10px 12px;text-align:center}
+#result p{margin:0 0 8px}
+#result .big{font-family:var(--head);font-size:.75em;color:var(--gold);line-height:1.5}
+@keyframes deal{from{transform:translateY(-14px) scale(.8)}to{transform:none}}
+@keyframes pop{from{transform:scale(.6)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.card,.slot.full{animation:none}}
+@media (orientation:landscape) and (max-height:520px){
+  #app{max-width:900px}
+  header{padding:4px 12px}
+  #game{display:grid;grid-template-columns:1.25fr 1fr;grid-template-areas:"score them" "status them" "table me" "table pips" "table act";gap:6px 12px;align-content:start;align-items:start}
+  .score{grid-area:score} .pips{grid-area:pips} #them{grid-area:them} #me{grid-area:me} #status{grid-area:status} .table{grid-area:table} #act{grid-area:act}
+  .card{height:54px;flex-direction:row;gap:4px} .card .r,.card .s{font-size:1.5em}
+  .slot{height:40px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>DIBS!</h1>
+    <button class="btn small" id="mute" aria-pressed="false">Mute</button>
+    <button class="btn small" id="quit" hidden>Quit</button>
+  </header>
+
+  <main id="start">
+    <p class="tag">An open poker draft. Every card is face-up, so every grab is also a block.</p>
+    <p class="rule"><b>THE RULE</b><span id="ruleText">Take turns grabbing one face-up card from the table until you each hold five, then the better poker hand wins the round.</span></p>
+    <p class="meta">1 player vs the machine &middot; first to 3 rounds &middot; about 5 minutes</p>
+    <h2>PICK A RIVAL</h2>
+    <div class="levels">
+      <button class="lvl" data-lvl="0"><strong>ROOKIE: BYTE</strong>Grabs what helps its own hand, and now and then grabs anything.</button>
+      <button class="lvl" data-lvl="1"><strong>PRO: PIXEL</strong>Builds its hand and takes the cards you need.</button>
+      <button class="lvl" data-lvl="2"><strong>BOSS: VECTOR</strong>Reads every grab through to the end of the round.</button>
+    </div>
+    <p class="stats" id="stats"></p>
+    <details>
+      <summary>How to Play</summary>
+      <ul>
+        <li>Twelve cards from a 32-card deck (7 up to Ace, four suits) are dealt face-up. Tap a card to take it. Nothing is hidden.</li>
+        <li>The opener takes 1 card, then you each take 2 at a time, and the other player takes the last 1. The row of blocks shows whose grab is next: blue is you, pink is the rival. You open odd rounds, the rival opens even rounds.</li>
+        <li>When you both hold five cards, the better poker hand wins the round. Two hands that are exactly equal score nothing.</li>
+        <li>First to win 3 rounds wins the match.</li>
+        <li><b>Take back</b> undoes your grab, as long as the rival has not moved yet.</li>
+        <li>Tip: a card your rival needs is sometimes worth more than a card you need. Opening a round is a small edge, so make your opening rounds count.</li>
+      </ul>
+      <h2>HANDS, BEST FIRST</h2>
+      <ol>
+        <li>Straight flush: five in a row, all one suit</li>
+        <li>Four of a kind</li>
+        <li>Full house: three of a kind plus a pair</li>
+        <li>Flush: five of one suit</li>
+        <li>Straight: five in a row, such as 9 10 J Q K (the Ace is always high)</li>
+        <li>Three of a kind</li>
+        <li>Two pair</li>
+        <li>Pair</li>
+        <li>High card</li>
+      </ol>
+    </details>
+  </main>
+
+  <main id="game" hidden>
+    <div class="score"><span class="me" id="scMe">YOU 0</span><span class="mid" id="scMid">Round 1</span><span class="them" id="scAi">RIVAL 0</span></div>
+    <section class="hand them" id="them" aria-label="Rival's hand"><div class="lab"><span class="who" id="aiName">RIVAL</span><span class="what" id="aiWhat"></span></div><div class="slots" id="aiSlots"></div></section>
+    <div id="status" role="status" aria-live="polite"><span id="statusText"></span></div>
+    <div class="table" id="table"></div>
+    <div class="pips" id="pips" aria-hidden="true"></div>
+    <section class="hand me" id="me" aria-label="Your hand"><div class="lab"><span class="who">YOU</span><span class="what" id="meWhat"></span></div><div class="slots" id="meSlots"></div></section>
+    <div id="act">
+      <div class="actions" id="actions">
+        <button class="btn small" id="undo" disabled>Take back</button>
+      </div>
+      <div id="result" role="status" hidden>
+        <p class="big" id="resBig"></p>
+        <p id="resText"></p>
+        <div class="actions">
+          <button class="btn" id="next">Next round</button>
+          <button class="btn" id="again" hidden>Play again</button>
+          <button class="btn small" id="change" hidden>Change rival</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* ---------- cards ---------- */
+const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'], SUITN = ['Spades', 'Hearts', 'Diamonds', 'Clubs'];
+const RL = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+const RN = { 7: 'Seven', 8: 'Eight', 9: 'Nine', 10: 'Ten', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
+const RP = { 7: 'Sevens', 8: 'Eights', 9: 'Nines', 10: 'Tens', 11: 'Jacks', 12: 'Queens', 13: 'Kings', 14: 'Aces' };
+const rl = r => RL[r] || String(r);
+const cardName = c => RN[c.r] + ' of ' + SUITN[c.s];
+const isRed = c => c.s === 1 || c.s === 2;
+function freshDeck() {
+  const d = [];
+  for (let s = 0; s < 4; s++) for (let r = 7; r <= 14; r++) d.push({ r, s });
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }   // Fisher-Yates
+  return d;
+}
+function groups(cards) {
+  const cnt = {};
+  cards.forEach(c => { cnt[c.r] = (cnt[c.r] || 0) + 1; });
+  const grp = Object.keys(cnt).map(Number).sort((a, b) => cnt[b] - cnt[a] || b - a);
+  return { cnt, grp, shape: grp.map(r => cnt[r]).join('') };
+}
+function ev(cards) {                       // exactly five cards -> comparable score
+  const { grp, shape } = groups(cards);
+  const flush = cards.every(c => c.s === cards[0].s);
+  const straight = grp.length === 5 && grp[0] - grp[4] === 4;
+  const cat = straight && flush ? 8 : shape === '41' ? 7 : shape === '32' ? 6 : flush ? 5 : straight ? 4 : shape === '311' ? 3 : shape === '221' ? 2 : shape === '2111' ? 1 : 0;
+  let score = cat;
+  for (let k = 0; k < 5; k++) score = score * 15 + (grp[k] || 0);
+  return { score, cat, grp };
+}
+function describe(cards) {                 // works for 0-5 cards
+  if (!cards.length) return 'No cards yet';
+  const { grp, shape } = groups(cards);
+  if (cards.length === 5) {
+    const e = ev(cards);
+    if (e.cat === 8) return 'Straight Flush, ' + RN[grp[0]] + ' high';
+    if (e.cat === 5) return 'Flush, ' + RN[grp[0]] + ' high';
+    if (e.cat === 4) return 'Straight, ' + RN[grp[0]] + ' high';
+  }
+  if (shape[0] === '4') return 'Four ' + RP[grp[0]];
+  if (shape[0] === '3' && shape[1] === '2') return 'Full House, ' + RP[grp[0]] + ' over ' + RP[grp[1]];
+  if (shape[0] === '3') return 'Three ' + RP[grp[0]];
+  if (shape[0] === '2' && shape[1] === '2') return 'Two Pair, ' + RP[grp[0]] + ' and ' + RP[grp[1]];
+  if (shape[0] === '2') return 'Pair of ' + RP[grp[0]];
+  return RN[grp[0]] + ' high';
+}
+
+/* ---------- round model + AI (pure functions over R) ---------- */
+function newR(first) {
+  const o = first === 'H' ? 'A' : 'H';
+  return { cards: freshDeck().slice(0, 12), owner: Array(12).fill(null), order: [first, o, o, first, first, o, o, first, first, o], pick: 0,
+    sc: new Map(), memo: { H: new Map(), A: new Map() } };
+}
+const freeIdx = R => R.owner.map((o, i) => o ? -1 : i).filter(i => i >= 0);
+const handIdx = (R, s) => R.owner.map((o, i) => o === s ? i : -1).filter(i => i >= 0);
+function scMask(R, m) {
+  let v = R.sc.get(m);
+  if (v === undefined) { const cs = []; for (let i = 0; i < 12; i++) if (m & (1 << i)) cs.push(R.cards[i]); v = ev(cs).score; R.sc.set(m, v); }
+  return v;
+}
+function opt(R, hand, pool, need) {        // best hand this side could still reach if nobody else took anything
+  let base = 0; hand.forEach(i => { base |= 1 << i; });
+  if (need <= 0) return scMask(R, base);
+  let best = -1; const n = pool.length;
+  (function rec(start, left, m) {
+    if (!left) { const v = scMask(R, m); if (v > best) best = v; return; }
+    for (let i = start; i <= n - left; i++) rec(i + 1, left - 1, m | (1 << pool[i]));
+  })(0, need, base);
+  return best;
+}
+function heur(R, side, i, lvl) {
+  const pool = freeIdx(R).filter(x => x !== i), mine = handIdx(R, side).concat(i);
+  const me = opt(R, mine, pool, 5 - mine.length);
+  if (lvl === 0) return me;
+  const oh = handIdx(R, side === 'A' ? 'H' : 'A');
+  return me - 0.7 * opt(R, oh, pool, 5 - oh.length);
+}
+function mm(R, side, hm, am, p) {          // exact result of the round for `side`: 1 win, 0 tie, -1 loss
+  const key = hm * 4096 + am, memo = R.memo[side];
+  let v = memo.get(key);
+  if (v !== undefined) return v;
+  if (p === 10) { const a = scMask(R, side === 'A' ? am : hm), b = scMask(R, side === 'A' ? hm : am); v = a > b ? 1 : a < b ? -1 : 0; }
+  else {
+    const who = R.order[p], max = who === side, used = hm | am;
+    v = max ? -2 : 2;
+    for (let i = 0; i < 12; i++) {
+      if (used & (1 << i)) continue;
+      const w = who === 'H' ? mm(R, side, hm | (1 << i), am, p + 1) : mm(R, side, hm, am | (1 << i), p + 1);
+      if (max ? w > v : w < v) { v = w; if (v === (max ? 1 : -1)) break; }
+    }
+  }
+  memo.set(key, v);
+  return v;
+}
+function choose(R, side, lvl) {
+  const free = freeIdx(R);
+  if (lvl === 0 && Math.random() < 0.3) return free[Math.floor(Math.random() * free.length)];
+  let cand = free;
+  if (lvl === 2) {
+    let hm = 0, am = 0; R.owner.forEach((o, i) => { if (o === 'H') hm |= 1 << i; else if (o === 'A') am |= 1 << i; });
+    const vals = free.map(i => side === 'H' ? mm(R, side, hm | (1 << i), am, R.pick + 1) : mm(R, side, hm, am | (1 << i), R.pick + 1));
+    const best = Math.max(...vals);
+    cand = free.filter((_, k) => vals[k] === best);
+  }
+  let bi = cand[0], bv = -Infinity;
+  for (const i of cand) { const h = heur(R, side, i, Math.max(lvl, lvl === 2 ? 1 : 0)); if (h > bv) { bv = h; bi = i; } }
+  return bi;
+}
+function roundResult(R) {                  // 'H', 'A' or null (tie)
+  const h = ev(handIdx(R, 'H').map(i => R.cards[i])).score, a = ev(handIdx(R, 'A').map(i => R.cards[i])).score;
+  return h > a ? 'H' : a > h ? 'A' : null;
+}
+function sim(lh, la, n) {                  // AI vs AI, for balance sweeps
+  const out = { H: 0, A: 0, tie: 0, hFirst: 0, aFirst: 0 };
+  for (let g = 0; g < n; g++) {
+    const first = g % 2 ? 'A' : 'H', R = newR(first);
+    while (R.pick < 10) { const s = R.order[R.pick]; R.owner[choose(R, s, s === 'H' ? lh : la)] = s; R.pick++; }
+    const w = roundResult(R);
+    if (w) { out[w]++; if (w === first) out[first === 'H' ? 'hFirst' : 'aFirst']++; } else out.tie++;
+  }
+  return out;
+}
+
+/* ---------- sound: Chiptune kit ---------- */
+let AC = null, master = null, pulseWave = null, noiseBuf = null;
+let muted = !!load('cowork-dibs-mute', false);
+function audio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.45;
+      const comp = AC.createDynamicsCompressor();
+      master.connect(comp); comp.connect(AC.destination);
+      const n = 32, re = new Float32Array(n), im = new Float32Array(n);
+      for (let k = 1; k < n; k++) re[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * 0.25);   // 25% pulse
+      pulseWave = AC.createPeriodicWave(re, im);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.2, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state === 'suspended') AC.resume();
+  } catch (e) { AC = null; }
+  return AC;
+}
+function note(f, t, dur, wave, vol) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  if (wave === 'pulse') o.setPeriodicWave(pulseWave); else o.type = 'square';
+  o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function snare(t, vol) {
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 1800;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 0.14);
+}
+const arp = (fs, t, wave, vol, last) => fs.forEach((f, i) => note(f, t + i * 0.02, i === fs.length - 1 ? (last || 0.12) : 0.03, wave, vol));
+function sfx(name) {
+  if (!audio()) return;
+  try {
+    const t = AC.currentTime + 0.01;
+    if (name === 'grab') arp([523, 659, 784], t, 'square', 0.16);
+    else if (name === 'rival') arp([392, 330, 262], t, 'pulse', 0.18);
+    else if (name === 'back') arp([784, 523], t, 'pulse', 0.12, 0.08);
+    else if (name === 'no') { snare(t, 0.2); note(110, t, 0.12, 'square', 0.14); }
+    else if (name === 'deal') { for (let i = 0; i < 4; i++) snare(t + i * 0.07, 0.07); }
+    else if (name === 'start') [392, 523, 659, 784].forEach((f, i) => note(f, t + i * 0.09, 0.14, 'pulse', 0.18));
+    else if (name === 'win') { [523, 659, 784, 1047].forEach((f, i) => note(f, t + i * 0.09, 0.16, 'square', 0.16)); arp([1047, 1319, 1568], t + 0.4, 'pulse', 0.14, 0.3); }
+    else if (name === 'lose') { [392, 330, 262, 196].forEach((f, i) => note(f, t + i * 0.11, 0.16, 'pulse', 0.17)); snare(t + 0.44, 0.16); }
+    else if (name === 'tie') { note(330, t, 0.14, 'pulse', 0.15); note(330, t + 0.16, 0.14, 'pulse', 0.15); }
+    else if (name === 'match') { [392, 523, 659, 784, 1047].forEach((f, i) => { note(f, t + i * 0.1, 0.18, 'square', 0.15); note(f / 2, t + i * 0.1, 0.18, 'pulse', 0.1); }); arp([1047, 1319, 1568], t + 0.55, 'square', 0.15, 0.5); snare(t + 0.55, 0.12); }
+  } catch (e) {}
+}
+
+/* ---------- game ---------- */
+const NAMES = ['BYTE', 'PIXEL', 'VECTOR'], NICE = ['Byte', 'Pixel', 'Vector'], TARGET = 3;
+let G = null;
+let stats = load('cowork-dibs-stats', null);
+if (!stats || !Array.isArray(stats.w) || !Array.isArray(stats.p)) stats = { w: [0, 0, 0], p: [0, 0, 0] };
+
+function later(ms, fn) { const g = G, t = ++g.tok; setTimeout(() => { if (G === g && g.tok === t) fn(); }, ms); }
+function say(html) { $('statusText').innerHTML = html; }
+const sym = c => rl(c.r) + SUITS[c.s];
+
+function showStart() {
+  G = null;
+  $('game').hidden = true; $('start').hidden = false; $('quit').hidden = true;
+  $('stats').textContent = stats.p.some(x => x) ? 'Matches won: ' + NICE.map((n, i) => n + ' ' + stats.w[i] + ' of ' + stats.p[i]).join(' \u00b7 ') : '';
+  $('start').scrollTop = 0;
+}
+function newMatch(level) {
+  G = { level, you: 0, ai: 0, round: 0, tok: 0, over: false, R: null, undo: [], done: false };
+  $('start').hidden = true; $('game').hidden = false; $('quit').hidden = false;
+  $('aiName').textContent = NAMES[level];
+  $('game').scrollTop = 0;
+  sfx('start');
+  newRound();
+}
+function newRound() {
+  G.round++; G.done = false; G.undo = [];
+  G.R = newR(G.round % 2 ? 'H' : 'A');
+  $('result').hidden = true; $('actions').hidden = false; $('status').hidden = false; $('pips').hidden = false;
+  $('me').classList.remove('won'); $('them').classList.remove('won');
+  const tb = $('table'); tb.innerHTML = '';
+  G.R.cards.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'card' + (isRed(c) ? ' red' : ''); b.style.setProperty('--i', i); b.dataset.i = i;
+    b.innerHTML = '<span class="r" aria-hidden="true">' + rl(c.r) + '</span><span class="s" aria-hidden="true">' + SUITS[c.s] + '</span><span class="sr"></span>';
+    tb.appendChild(b);
+  });
+  if (G.round > 1) sfx('deal');
+  render();
+  turn(G.R.order[0] === 'A' ? NAMES[G.level] + ' opens this round.' : '');
+}
+function render() {
+  const R = G.R;
+  $('scMe').textContent = 'YOU ' + G.you; $('scAi').textContent = NAMES[G.level] + ' ' + G.ai;
+  $('scMid').textContent = 'Round ' + G.round + ' \u00b7 to ' + TARGET;
+  [...$('table').children].forEach((b, i) => {
+    const o = R.owner[i], c = R.cards[i];
+    b.disabled = !!o;
+    b.querySelector('.r').textContent = o ? (o === 'H' ? 'YOURS' : 'TAKEN') : rl(c.r);
+    b.querySelector('.sr').textContent = cardName(c) + (o ? (o === 'H' ? ', in your hand' : ', taken by ' + NICE[G.level]) : '');
+  });
+  for (const [side, slots, what] of [['H', 'meSlots', 'meWhat'], ['A', 'aiSlots', 'aiWhat']]) {
+    const hand = handIdx(R, side).map(i => R.cards[i]).sort((a, b) => b.r - a.r || a.s - b.s);
+    const old = $(slots).children.length ? [...$(slots).children].filter(x => x.classList.contains('full')).map(x => x.dataset.k) : [];
+    let h = '';
+    for (let k = 0; k < 5; k++) {
+      const c = hand[k];
+      if (!c) { h += '<div class="slot"></div>'; continue; }
+      const key = c.r + '-' + c.s;
+      h += '<div class="slot full' + (isRed(c) ? ' red' : '') + '" data-k="' + key + '"' + (old.includes(key) ? ' style="animation:none"' : '') + '><span aria-hidden="true">' + sym(c) + '</span><span class="sr">' + cardName(c) + '</span></div>';
+    }
+    $(slots).innerHTML = h;
+    $(what).textContent = describe(hand);
+  }
+  $('pips').innerHTML = R.order.map((s, p) => '<span class="pip ' + (s === 'A' ? 'a' : 'h') + (p < R.pick ? ' done' : p === R.pick ? ' now' : '') + '"></span>').join('');
+  $('undo').disabled = !G.undo.length || G.done;
+}
+function turn(prefix) {                    // announce whose grab it is and, if it is the rival's, schedule it
+  const R = G.R, pre = prefix ? prefix + ' ' : '';
+  if (R.pick >= 10) return finishRound();
+  if (R.order[R.pick] === 'H') {
+    const two = R.order[R.pick + 1] === 'H';
+    say(pre + '<b>Your grab.</b> ' + (two ? 'You take 2 in a row.' : 'Tap a card.'));
+  } else {
+    say(pre + NICE[G.level] + ' is choosing\u2026');
+    later(prefix && !G.undo.length ? 1000 : 750, aiMove);
+  }
+}
+function aiMove() {
+  const R = G.R;
+  if (G.done || R.pick >= 10 || R.order[R.pick] !== 'A') return;
+  G.undo = [];
+  const i = choose(R, 'A', G.level);
+  R.owner[i] = 'A'; R.pick++;
+  sfx('rival');
+  render();
+  const msg = NICE[G.level] + ' took the ' + cardName(R.cards[i]) + '.';
+  if (R.pick >= 10) { say(msg); later(900, finishRound); }
+  else if (R.order[R.pick] === 'A') { say(msg + ' One more\u2026'); later(800, aiMove); }
+  else turn(msg);
+}
+function grab(i) {
+  if (!G || G.done) return;
+  const R = G.R;
+  if (R.owner[i]) return;
+  if (R.pick >= 10 || R.order[R.pick] !== 'H') { sfx('no'); return; }
+  R.owner[i] = 'H'; R.pick++; G.undo.push(i);
+  sfx('grab');
+  render();
+  if (R.pick < 10 && R.order[R.pick] === 'H') { G.tok++; say('<b>Your grab.</b> One more card.'); return; }
+  say(R.pick >= 10 ? 'Counting the hands\u2026' : NICE[G.level] + ' is choosing\u2026');
+  later(1000, () => { G.undo = []; $('undo').disabled = true; if (R.pick >= 10) finishRound(); else aiMove(); });
+}
+function takeBack() {
+  if (!G || G.done || !G.undo.length) return;
+  const R = G.R, i = G.undo.pop();
+  G.tok++;                                  // cancels the rival's pending move
+  R.owner[i] = null; R.pick--;
+  sfx('back');
+  render();
+  say('<b>Your grab.</b> The ' + cardName(R.cards[i]) + ' is back on the table.');
+}
+function finishRound() {
+  if (G.done) return;
+  const R = G.R; G.done = true; G.undo = []; G.tok++;
+  const w = roundResult(R);
+  const hd = describe(handIdx(R, 'H').map(i => R.cards[i])), ad = describe(handIdx(R, 'A').map(i => R.cards[i]));
+  if (w === 'H') G.you++; else if (w === 'A') G.ai++;
+  G.over = G.you >= TARGET || G.ai >= TARGET;
+  if (G.over) { stats.p[G.level]++; if (G.you > G.ai) stats.w[G.level]++; save('cowork-dibs-stats', stats); }   // saved the moment it is earned
+  render();
+  $('me').classList.toggle('won', w === 'H'); $('them').classList.toggle('won', w === 'A');
+  const name = NICE[G.level];
+  let line;
+  if (w === 'H') line = 'Your ' + hd + ' beats ' + name + "'s " + ad + (hd === ad ? ' on the side cards' : '') + '.';
+  else if (w === 'A') line = name + "'s " + ad + ' beats your ' + hd + (hd === ad ? ' on the side cards' : '') + '.';
+  else line = 'You both hold ' + hd + '. Nobody scores.';
+  say(w === 'H' ? '<b>Round to you.</b>' : w === 'A' ? '<b>Round to ' + name + '.</b>' : '<b>Dead heat.</b>');
+  $('resBig').textContent = G.over ? (G.you > G.ai ? 'YOU WIN THE MATCH ' + G.you + '-' + G.ai : NAMES[G.level] + ' WINS THE MATCH ' + G.ai + '-' + G.you) : (w === 'H' ? 'ROUND TO YOU' : w === 'A' ? 'ROUND TO ' + NAMES[G.level] : 'DEAD HEAT');
+  $('resText').textContent = line;
+  $('next').hidden = G.over; $('again').hidden = !G.over; $('change').hidden = !G.over;
+  $('actions').hidden = true; $('status').hidden = true; $('pips').hidden = true; $('result').hidden = false;
+  sfx(G.over ? (G.you > G.ai ? 'match' : 'lose') : w === 'H' ? 'win' : w === 'A' ? 'lose' : 'tie');
+  $('result').scrollIntoView({ block: 'nearest' });
+}
+
+/* ---------- controls ---------- */
+$('table').addEventListener('click', e => { const b = e.target.closest('button.card'); if (b) grab(+b.dataset.i); });
+document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () => newMatch(+b.dataset.lvl)));
+$('undo').addEventListener('click', takeBack);
+$('next').addEventListener('click', () => { if (G && G.done && !G.over) newRound(); });
+$('again').addEventListener('click', () => { if (G) newMatch(G.level); });
+$('change').addEventListener('click', showStart);
+$('mute').setAttribute('aria-pressed', String(muted));
+$('mute').addEventListener('click', () => {
+  muted = !muted; save('cowork-dibs-mute', muted);
+  $('mute').setAttribute('aria-pressed', String(muted));
+  if (master) master.gain.value = muted ? 0 : 0.45;
+  if (!muted) sfx('back');
+});
+(function confirmButton(btn, label, ask, act) {          // two-tap confirm: 700 ms pause, disarms on any other tap
+  let armedAt = 0;
+  const reset = () => { armedAt = 0; btn.textContent = label; };
+  btn.addEventListener('click', () => {
+    const now = performance.now();
+    if (G && G.over) { reset(); act(); return; }           // nothing left to lose once the match is over
+    if (!armedAt) { armedAt = now; btn.textContent = ask; return; }
+    if (now - armedAt < 700) return;
+    reset(); act();
+  });
+  document.addEventListener('click', e => { const o = e.target.closest && e.target.closest('button,input,select,a,label,summary');
+    if (!o || o === btn || !armedAt) return; reset(); }, true);
+})($('quit'), 'Quit', 'Sure?', showStart);
+
+window.DIBS = { sim, get state() { return G; } };
+showStart();
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;   // fast-tap areas, keyboard and scripted clicks: leave alone
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
