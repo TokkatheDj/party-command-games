@@ -69,6 +69,12 @@ if (-not $AnyTime) {
             $manifestItems = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $SchedHome "manifest.json") | ConvertFrom-Json
             $entry = $null
             foreach ($mi in $manifestItems) { if ($mi.safeName -eq $Name) { $entry = $mi; break } }
+            # 25 Dec 2026: a routine on a rota only runs on its own days (Rota.ps1).
+            . (Join-Path $SchedHome "Rota.ps1")
+            if (-not (Test-RotaDay $entry (Get-Date))) {
+                W "OFF DAY: '$Name' is in rota group $($entry.rota); today is group $(Get-RotaGroup (Get-Date))"
+                exit 0
+            }
             if ($entry -and $entry.localAt) {
                 # 9 Nov 2026: measure against when Windows ACTUALLY fires the task, not the manifest's
                 # localAt. The triggers store a fixed UTC moment, so after the clocks went back on 1 Nov
@@ -78,6 +84,10 @@ if (-not $AnyTime) {
                 try {
                     $boundary = (Get-ScheduledTask -TaskName ([string]$entry.taskName) -ErrorAction Stop).Triggers[0].StartBoundary
                 } catch { $boundary = $null }   # unreadable -> Get-MinutesLate falls back to localAt
+                # 25 Dec 2026: a WEEKLY trigger fires at its wall-clock time all year (19:00:02 on 19 Nov, 10 and
+                # 17 Dec), unlike the daily ones, so its stored offset made every on-time run "+60 min late" and
+                # the weekly briefing was skipped every week after the clocks went back. Use localAt for it.
+                if ($entry.triggerType -eq "Weekly") { $boundary = $null }
                 $r = Get-MinutesLate -Now (Get-Date) -StartBoundary $boundary -LocalAt ([string]$entry.localAt)
                 if ($r -and ($r.Late -gt $LateMin -or $r.Late -lt -5)) {
                     W ("SKIP: late start ({0:+0;-0} min from its {1} firing, by the {2}) - the machine was asleep when it was due; Invoke-CatchUp reruns missed routines one at a time" -f $r.Late, $entry.localAt, $r.From)
