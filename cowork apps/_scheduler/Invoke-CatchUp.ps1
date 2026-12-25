@@ -68,6 +68,7 @@ if ($Apply) {
     }
 }
 
+. (Join-Path $Sched "Rota.ps1")
 $items = Get-Content -Raw -LiteralPath $Manifest | ConvertFrom-Json
 $now = Get-Date
 $dates = 0..($Days - 1) | ForEach-Object { $now.Date.AddDays(-$_).ToString("yyyy-MM-dd") }
@@ -77,6 +78,9 @@ foreach ($m in $items) {
     # Weekly routines only count on their own day; simplest correct thing is to
     # leave them to their own trigger.
     if ($m.triggerType -eq "Weekly") { continue }
+
+    # Not missed if today is not its day (25 Dec 2026, Rota.ps1).
+    if (-not (Test-RotaDay $m $now)) { continue }
 
     # Only consider slots whose time has already passed today.
     $slot = [datetime]::ParseExact($m.localAt, "HH:mm", $null)
