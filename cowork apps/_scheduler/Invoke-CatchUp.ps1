@@ -145,7 +145,21 @@ foreach ($m in $todo) {
 
     W "=== catch-up START '$($m.safeName)' (missed $($m.localAt))$(if($extra){" +$($extra.Count) args"}) ==="
     # Serial on purpose: & blocks until the routine finishes.
-    & $Wrapper -Name $m.safeName @extra
+    # -AnyTime (25 Dec 2026): this script runs from catchup-hidden.vbs, so the wrapper's parent process is
+    # wscript and its late-start guard took every rerun for a late scheduled run and SKIPPED it ("SKIP: late
+    # start ... Invoke-CatchUp reruns missed routines"). No rerun really ran from 30 Oct to 24 Dec, while this
+    # log said "3 exited clean". A catch-up rerun is late by definition.
+    # Named, not positional (25 Dec 2026): splatting the ARRAY @extra handed "-Root" and "-OutReport" to the
+    # wrapper as plain values, so a Bug-check rerun never got its root or its report path. Turn the tokens into
+    # a hashtable: "-Key value" pairs, and a bare "-Key" is a switch.
+    $named = @{}
+    for ($k = 0; $k -lt $extra.Count; $k++) {
+        if ($extra[$k] -notmatch '^-([A-Za-z]\w*)$') { W "WARN: extraArgs token '$($extra[$k])' has no -Name before it -- ignored"; continue }
+        $key = $Matches[1]
+        if ($k + 1 -lt $extra.Count -and $extra[$k + 1] -notmatch '^-[A-Za-z]\w*$') { $named[$key] = $extra[$k + 1]; $k++ }
+        else { $named[$key] = $true }
+    }
+    & $Wrapper -Name $m.safeName -AnyTime @named
     $rc = $LASTEXITCODE
 
     # The wrapper records WHY a run was degraded on its DONE line. Read it back:
