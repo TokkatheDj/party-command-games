@@ -105,8 +105,9 @@ foreach ($m in $items) {
                 }
                 $block = ($lines[$i..($end - 1)]) -join "`n"
                 # 19 Nov 2026: also a run stopped by any usage limit ("5-hour", "weekly") or an API error.
-                # Not signed-out: a rerun cannot help until someone signs this machine in again.
-                $barren = ($block -match "session limit") -or ($block -match "degraded=(empty-output|api-error|[\w-]*limit)")
+                # 25 Dec 2026: signed-out too. Someone has usually signed in again by the evening; if not, the
+                # sweep below stops at the first rerun that is refused.
+                $barren = ($block -match "session limit") -or ($block -match "degraded=(empty-output|api-error|signed-out|[\w-]*limit)")
                 if (-not $barren) { $ran = $true; break }
             }
         }
@@ -135,6 +136,7 @@ if (-not $Apply) {
 }
 
 $ok = 0
+$tried = 0
 $reasons = @()
 foreach ($m in $todo) {
     # Some routines carry extraArgs in the manifest and are WRONG without them --
@@ -177,17 +179,19 @@ foreach ($m in $todo) {
     }
 
     W "=== catch-up DONE '$($m.safeName)' exit=$rc$(if($why){" ($why)"}) ==="
+    $tried++
     if ($rc -eq 0) { $ok++ } else { $reasons += $why }
+    if ($rc -ne 0 -and $why -eq 'signed-out') { W "STOP: Claude is signed out on this machine -- the other reruns would be refused too"; break }
 }
 
 # Do NOT report this as "N/3 clean". On 2026-08-31 all three reruns wrote their
 # file and the summary still said "1/3 clean", because two hit the turn cap AFTER
 # producing output and only lost their closing chat summary. Reporting exit codes
 # as if they were output made a working night look half-failed.
-$degraded = $todo.Count - $ok
+$degraded = $tried - $ok
 $detail = if ($reasons) { " (" + (($reasons | Where-Object { $_ } | Group-Object |
             ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ", ") + ")" } else { "" }
-W "catch-up finished: $($todo.Count) rerun -- $ok exited clean, $degraded degraded$detail"
+W "catch-up finished: $tried rerun -- $ok exited clean, $degraded degraded$detail"
 if ($degraded -gt 0) {
     W "  NOTE: degraded is not the same as produced nothing. A max-turns run usually"
     W "  writes its app or report before hitting the cap and only loses the summary."

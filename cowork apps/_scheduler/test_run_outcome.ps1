@@ -36,11 +36,49 @@ $nov9 = "API Error: Can't reach the API server - check your internet or DNS (ENO
 Check "9 Nov Crafts: an API error FIRST, then a finished app, is a healthy run" ($null -eq (Get-RunOutcome $nov9)) "got '$(Get-RunOutcome $nov9)'"
 $lost = "$pad`nAPI Error: Connection lost mid-response. The response above may be incomplete.`n$hook"
 Check "an API error on the last real line (before the hook noise) is a failed run" ((Get-RunOutcome $lost) -eq 'api-error')
-Check "the catch-up pattern reads the new tags" (("degraded=5-hour-limit" -match "degraded=(empty-output|api-error|[\w-]*limit)") -and ("degraded=api-error" -match "degraded=(empty-output|api-error|[\w-]*limit)") -and -not ("degraded=signed-out" -match "degraded=(empty-output|api-error|[\w-]*limit)") -and -not ("degraded=max-turns" -match "degraded=(empty-output|api-error|[\w-]*limit)"))
+Check "the catch-up pattern reads the new tags" (("degraded=5-hour-limit" -match "degraded=(empty-output|api-error|signed-out|[\w-]*limit)") -and ("degraded=api-error" -match "degraded=(empty-output|api-error|signed-out|[\w-]*limit)") -and ("degraded=signed-out" -match "degraded=(empty-output|api-error|signed-out|[\w-]*limit)") -and -not ("degraded=max-turns" -match "degraded=(empty-output|api-error|signed-out|[\w-]*limit)"))
 
 # --- signed out ---
 Check "'Please run /login' is signed-out" ((Get-RunOutcome "Invalid API key $([char]0xB7) Please run /login") -eq 'signed-out')
 Check "an expired token is signed-out" ((Get-RunOutcome "$pad`nOAuth token has expired. $pad") -eq 'signed-out')
+
+$fail1 = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs'
+$fail2 = "Failed to authenticate: OAuth session expired and could not be refreshed"
+Check "24 Dec Educational: refused at the start is signed-out" ((Get-RunOutcome "$fail1`n$hook") -eq 'signed-out') "got '$(Get-RunOutcome $fail1)'"
+Check "17 Oct Card games: the older wording, twice, with the hook noise between" ((Get-RunOutcome "$fail2`n$hook`n$fail2`n$hook") -eq 'signed-out')
+Check "a long reply that ends in the refusal is signed-out" ((Get-RunOutcome "$pad`n$fail1") -eq 'signed-out')
+Check "refused first, then a finished reply, is healthy" ($null -eq (Get-RunOutcome "$fail2`n$pad`nI built it.`nIt passed.`nThe page is saved."))
+Check "a report that quotes the refusal mid-line is healthy" ($null -eq (Get-RunOutcome "$pad`nThree runs said Failed to authenticate yesterday."))
+
+# --- every routine's save folder can be read from its prompt ---
+$noFolder = @()
+foreach ($p in Get-ChildItem (Join-Path $PSScriptRoot "Routines\*.txt")) {
+    $d = Get-RoutineFolder (Get-Content -LiteralPath $p.FullName -Raw -Encoding UTF8)
+    if (-not $d) { $noFolder += $p.BaseName } elseif (-not (Test-Path -LiteralPath $d)) { Check "$($p.BaseName) folder exists" $false $d }
+}
+Check "only the three report routines have no app folder" (($noFolder -join ' ') -eq 'App-weekly-briefing Bug-check Daily-app-check') "got '$noFolder'"
+
+# --- signed out: go by the saved page ---
+$so = Join-Path ([System.IO.Path]::GetTempPath()) ("signedout-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path "$so\mine", "$so\neighbour" | Out-Null
+try {
+    $ph = "<!DOCTYPE html><script>/*__JS__*/</script>"; $full = "<!DOCTYPE html><script>go()</script>"
+    Set-Content -LiteralPath "$so\mine\yesterday.html" -Value $full
+    (Get-Item "$so\mine\yesterday.html").CreationTime = (Get-Date).AddDays(-1)
+    $since = (Get-Date).AddMinutes(-1)
+    (Get-Item "$so\mine\yesterday.html").LastWriteTime = (Get-Date)
+    Check "nothing new saved -> signed-out (yesterday's page, edited today, does not count)" ((Resolve-SignedOut $fail1 "$so\mine" $since) -eq 'signed-out')
+    Set-Content -LiteralPath "$so\neighbour\half.html" -Value $ph; Set-Content -LiteralPath "$so\neighbour\done.html" -Value $full
+    Check "a neighbour's page does not count" ((Resolve-SignedOut $fail1 "$so\mine" $since) -eq 'signed-out')
+    Set-Content -LiteralPath "$so\mine\half.html" -Value $ph
+    Check "only a page with placeholders -> signed-out, and it is set aside" ((Resolve-SignedOut $fail1 "$so\mine" $since) -eq 'signed-out' -and (Test-Path "$so\mine\half.html.unfinished"))
+    Check "the neighbour's half-written page is left alone" (Test-Path "$so\neighbour\half.html")
+    Set-Content -LiteralPath "$so\mine\short-straw.html" -Value $full
+    Check "24 Dec Card games: page saved, then refused, while saying nothing was touched -> built" ((Resolve-SignedOut "nothing has been touched`n$fail1" "$so\mine" $since) -eq 'built')
+    Check "a report routine with a real report -> built" ((Resolve-SignedOut "$pad`n$fail1" $null $since) -eq 'built')
+    Check "a report routine with only the refusal -> signed-out" ((Resolve-SignedOut "$warn`n$fail1`n$hook" $null $since) -eq 'signed-out')
+    Check "a missing folder is signed-out, not a crash" ((Resolve-SignedOut $fail1 "$so\gone" $since) -eq 'signed-out')
+} finally { Remove-Item -LiteralPath $so -Recurse -Force -ErrorAction SilentlyContinue }
 
 # --- the sign-in warning's dates ---
 $e = Get-SignInExpiry $good

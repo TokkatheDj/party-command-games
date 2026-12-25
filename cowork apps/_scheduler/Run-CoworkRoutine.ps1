@@ -195,6 +195,13 @@ if (Wait-Job $job -Timeout ($TimeoutMin * 60)) {
     try {
         . (Join-Path $SchedHome "RunOutcome.ps1")
         $degraded = Get-RunOutcome $fullOut
+        if ($degraded -eq 'signed-out') {
+            W "WARN: Claude is SIGNED OUT on this machine -- every routine stops until someone runs: claude auth login"
+            if ((Resolve-SignedOut -Text $fullOut -Folder (Get-RoutineFolder $prompt) -Since $runStart -Say ${function:W}) -eq 'built') {
+                W "the sign-in lapsed after '$Name' had saved its work -- counted as built"
+                $degraded = $null
+            }
+        }
         $exp = Get-SignInExpiry $fullOut
         if ($exp) { W "WARN: this machine's Claude sign-in ends between $($exp.From) and $($exp.To) -- renew it (claude auth login, or claude setup-token) or every routine stops" }
     } catch {
@@ -207,7 +214,8 @@ if (Wait-Job $job -Timeout ($TimeoutMin * 60)) {
     if ($degraded) {
         W "WARN: '$Name' finished DEGRADED ($degraded) -- may not have produced an app"
         # A max-turns run usually did write its app; the others can leave a page with no code in it.
-        if ($degraded -ne 'max-turns') {
+        # Signed-out has already looked at its own folder; this sweep covers every folder.
+        if ($degraded -ne 'max-turns' -and $degraded -ne 'signed-out') {
             try { $null = Rename-UnfinishedApps -Root $Root -Since $runStart -Say ${function:W} }
             catch { W "WARN: could not look for unfinished pages ($($_.Exception.Message))" }
         }
