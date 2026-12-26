@@ -188,13 +188,14 @@
      release is ignored and it rings on. We can see that happen - the key stays drawn "down" after we let it
      go, on a page where a single press does come back up - and from then on that page gets one note at a
      time: a new note lets go of the last one, and letting go falls back to a note still held underneath. */
-  var phys = [], mono = false, kind = "", suspects = [], presses = new WeakMap(), lit = new WeakMap();
+  var phys = [], mono = false, kind = "", suspects = [], presses = new WeakMap(), lit = new WeakMap(), poly = false, newest = null;
 
   function press(raw, k, vel) {
     var s = spot(k), id = nextId++;
     if (s.covered) { API.last = { on: raw, played: null, covered: true }; return null; }
     ourIds[id] = 1;
     presses.set(k.el, (presses.get(k.el) || 0) + 1);
+    newest = k.el;
     // detail 1 = a mouse press (a click with detail 0 means "Enter on a focused button" and some keys play on that too)
     var base = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: s.x, clientY: s.y, screenX: s.x, screenY: s.y, button: 0, buttons: 1 };
     var h = held[raw] = { k: k, target: s.target, id: id, base: base, x: s.x, y: s.y, restCls: String(k.el.className) };
@@ -245,7 +246,14 @@
     if (!k || !k.el.isConnected) { rescan(); return; }
     if (press(raw, k, vel)) API.last = { on: raw, played: note };
   }
+  // Hold / Latch / Sustain switched on: keys stay lit on purpose
+  function holdIsOn() {
+    return [].some.call(document.querySelectorAll("button,[role=button]"), function (b) {
+      return /^\W*(hold|latch|sustain)\b/i.test(b.textContent) && (b.getAttribute("aria-pressed") === "true" || /(^|\s)(on|active|lit|sel|selected)(\s|$)/.test(String(b.className)));
+    });
+  }
   function goMono(stuck) {                                           // let everything go, free the stuck key, carry on with the newest note
+    if (poly || holdIsOn()) return;
     mono = API.mono = true;
     // every key we were holding may be stuck, not only the one we caught: tap each once to make the app let go
     var all = stuck.slice();
@@ -271,6 +279,9 @@
     var others = heldNotes().length > 1, was = String(held[raw].k.el.className), h = release(raw), el = h.k.el, n = presses.get(el);
     // letting go of one key made a DIFFERENT key, still under a finger, pop up: this page can only follow one key
     if (rest.some(function (o) { return o.k.el.isConnected && String(o.k.el.className) !== o.downCls; })) { goMono([h.k]); return; }
+    // An OLDER key let go, it popped up, and the others stayed down: this page follows every finger, so it is never a one-note page
+    // (26 Dec: an organ's Hold button, turned on later, looked like stuck keys).
+    if (!poly && rest.length && lifted !== newest && h.downCls !== h.restCls && was === h.downCls && String(el.className) !== was) poly = API.poly = true;
     // a key that pops back up the instant we let go tells us at once that this page un-presses its keys
     if (!kind && h.downCls !== h.restCls && was === h.downCls && String(el.className) !== was) kind = "releases";
     // Judge a moment later, and only if nobody has touched that key since: on a big keyboard two keys an octave
