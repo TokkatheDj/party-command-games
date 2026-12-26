@@ -188,12 +188,13 @@
      release is ignored and it rings on. We can see that happen - the key stays drawn "down" after we let it
      go, on a page where a single press does come back up - and from then on that page gets one note at a
      time: a new note lets go of the last one, and letting go falls back to a note still held underneath. */
-  var phys = [], mono = false, kind = "", suspects = [];
+  var phys = [], mono = false, kind = "", suspects = [], presses = new WeakMap(), lit = new WeakMap();
 
   function press(raw, k, vel) {
     var s = spot(k), id = nextId++;
     if (s.covered) { API.last = { on: raw, played: null, covered: true }; return null; }
     ourIds[id] = 1;
+    presses.set(k.el, (presses.get(k.el) || 0) + 1);
     // detail 1 = a mouse press (a click with detail 0 means "Enter on a focused button" and some keys play on that too)
     var base = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: s.x, clientY: s.y, screenX: s.x, screenY: s.y, button: 0, buttons: 1 };
     var h = held[raw] = { k: k, target: s.target, id: id, base: base, x: s.x, y: s.y, restCls: String(k.el.className) };
@@ -207,6 +208,10 @@
     fire(s.target, "mousedown", MouseEvent, base);
     faking = null;
     h.downCls = String(k.el.className);
+    if (h.downCls !== h.restCls) lit.set(k.el, h.downCls);
+    var now = heldNotes();
+    h.clean = now.length === 1;
+    if (!h.clean) now.forEach(function (n) { held[n].clean = false; });
     return h;
   }
   function release(raw) {
@@ -233,6 +238,10 @@
     var note = fold(raw);
     if (note === null) return;
     var k = keyFor(note);
+    if (k && !k.el.isConnected) {                                    // the page just redrew its piano (a new sound was picked): look again now, or this note is lost
+      look();
+      note = fold(raw); k = note === null ? null : keyFor(note);
+    }
     if (!k || !k.el.isConnected) { rescan(); return; }
     if (press(raw, k, vel)) API.last = { on: raw, played: note };
   }
@@ -241,6 +250,8 @@
     // every key we were holding may be stuck, not only the one we caught: tap each once to make the app let go
     var all = stuck.slice();
     heldNotes().forEach(function (n) { if (all.indexOf(held[n].k) < 0) all.push(held[n].k); release(n); });
+    // and so may keys let go earlier: any that still look pressed with no finger on them
+    API.keys.forEach(function (k) { if (lit.get(k.el) === String(k.el.className) && !all.some(function (o) { return o.el === k.el; })) all.push(k); });
     all.forEach(function (k) { if (k.el.isConnected && press("tap", k, 60)) release("tap"); });
     if (phys.length) pressNote(phys[phys.length - 1], 90);
   }
@@ -254,27 +265,98 @@
   function noteOff(raw) {
     phys = phys.filter(function (n) { return n !== raw; });
     if (!held[raw]) return;                                          // one-note-at-a-time page: a later note already took over
-    var others = heldNotes().length > 1, h = release(raw);
-    var marks = h.downCls !== h.restCls, stillDown = marks && String(h.k.el.className) === h.downCls;
-    if (!others) {
-      if (!kind && marks) {
-        kind = stillDown ? "latches" : "releases";                   // "latches": keys stay lit on purpose (a chosen note, a timed glow)
-        var stuck = suspects.filter(function (x) { return String(x.k.el.className) === x.downCls; }).map(function (x) { return x.k; });
-        suspects = [];
-        if (kind === "releases" && stuck.length) goMono(stuck);
-      }
-    } else if (stillDown) {
-      if (kind === "releases") goMono([h.k]);
-      else if (!kind) suspects.push({ k: h.k, downCls: h.downCls });  // can't tell yet: wait for a single press to show how this page behaves
-    }
+    var lifted = held[raw].k.el, rest = mono ? [] : heldNotes().map(function (n) { return held[n]; }).filter(function (o) {
+      return o.k.el !== lifted && o.downCls !== o.restCls && String(o.k.el.className) === o.downCls;
+    });
+    var others = heldNotes().length > 1, was = String(held[raw].k.el.className), h = release(raw), el = h.k.el, n = presses.get(el);
+    // letting go of one key made a DIFFERENT key, still under a finger, pop up: this page can only follow one key
+    if (rest.some(function (o) { return o.k.el.isConnected && String(o.k.el.className) !== o.downCls; })) { goMono([h.k]); return; }
+    // a key that pops back up the instant we let go tells us at once that this page un-presses its keys
+    if (!kind && h.downCls !== h.restCls && was === h.downCls && String(el.className) !== was) kind = "releases";
+    // Judge a moment later, and only if nobody has touched that key since: on a big keyboard two keys an octave
+    // apart can share one on-screen key, and some apps let a key glow for a moment after it is let go (26 Dec: an organ
+    // was cut down to one note at a time by hands playing perfectly well).
+    if (!mono && h.downCls !== h.restCls) setTimeout(function () { judge(h, others, n); }, 450);
     if (mono && phys.length && !heldNotes().length) pressNote(phys[phys.length - 1], 90);   // back to the note still held underneath
   }
+  function onKey(el) { return heldNotes().some(function (n) { return held[n].k.el === el; }); }
+  function isStuck(x) { return x.k.el.isConnected && !onKey(x.k.el) && presses.get(x.k.el) === x.n && String(x.k.el.className) === x.downCls; }
+  function judge(h, others, n) {
+    var me = { k: h.k, downCls: h.downCls, n: n };
+    if (!mono && kind === "releases" && suspects.length) {
+      var old = suspects.filter(isStuck).map(function (x) { return x.k; });
+      suspects = [];
+      if (old.length) { goMono(old); return; }
+    }
+    if (mono || onKey(h.k.el) || presses.get(h.k.el) !== n) return;
+    var down = isStuck(me);
+    if (!others) {
+      if (kind || !h.clean) return;                                  // only a note played all by itself shows how the page behaves
+      kind = down ? "latches" : "releases";                          // "latches": keys stay lit on purpose (a chosen note, a timed glow)
+      var stuck = suspects.filter(isStuck).map(function (x) { return x.k; });
+      suspects = [];
+      if (kind === "releases" && stuck.length) goMono(stuck);
+    } else if (down) {
+      if (kind === "releases") goMono([h.k]);
+      else if (!kind) suspects.push(me);                             // can't tell yet: wait for a single press to show how this page behaves
+    }
+  }
   function allOff() { phys = []; heldNotes().forEach(release); }
+
+  /* ---------- drum pads (26 Dec) ----------
+     Pads send on MIDI channel 10, numbered from 36. On a page with presets, samples or sound slots, pad 1 picks
+     the first, pad 2 the second, and so on. On a page with none, a pad plays a note as before. */
+  function padChoices() {
+    var ids = ["presets", "bank", "slots"];
+    for (var i = 0; i < ids.length; i++) {
+      var box = document.getElementById(ids[i]);
+      if (!box || box.tagName === "SELECT") continue;
+      var B = "button,[role=button]", kids = [].slice.call(box.children), real = kids.filter(function (c) { return c.matches(B) || c.querySelector(B); });
+      var list = (real.length > 2 ? real : kids).map(function (c) { return c.matches(B) ? c : c.querySelector(B) || c; });
+      // a pad must never save over, load over or delete someone's work (Zonemap's slots are Save 1, Save 2 ...)
+      if (list.length > 2 && !list.some(function (c) { return /^\W*(save|load|delete|clear|reset|export|import)\b/i.test(c.textContent.trim()); })) return list;
+    }
+    var sel = document.querySelector("select#presetSel, select#preset");
+    if (sel) return [].filter.call(sel.options, function (o) { return !o.disabled && o.value !== "" && !/^\W*(choose|presets?)\b/i.test(o.textContent.trim()); });
+    return null;
+  }
+  function pad(note) {
+    var list = padChoices();
+    if (!list) return false;
+    var i = note - 36, el = list[i];
+    if (!el) return true;                                            // more pads than presets: a spare pad stays quiet
+    var sel = el.tagName === "OPTION" ? el.closest("select") : null, words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), name = "";
+    while (name.length < 3 && words.nextNode()) name = (name + " " + words.currentNode.data).replace(/\s+/g, " ").trim();
+    name = name.slice(0, 24);
+    allOff();                                                        // changing the sound under a held key could leave it ringing
+    if (sel) {
+      sel.value = el.value;
+      ["input", "change"].forEach(function (t) { sel.dispatchEvent(new Event(t, { bubbles: true })); });
+      var next = (sel.closest("label") || sel).nextElementSibling;   // "Preset [...] LOAD": choosing is not enough on some pages
+      if (next && next.tagName === "BUTTON" && /^load$/i.test(next.textContent.trim())) next.click();
+    } else {
+      var o = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, button: 0 }, id = nextId++, q = Object.assign({ pointerId: id, pointerType: "mouse", isPrimary: true }, o);
+      ourIds[id] = 1;
+      if (window.PointerEvent) fire(el, "pointerdown", PointerEvent, q);
+      fire(el, "mousedown", MouseEvent, o);
+      if (window.PointerEvent) fire(el, "pointerup", PointerEvent, q);
+      fire(el, "mouseup", MouseEvent, o); fire(el, "click", MouseEvent, o);
+      setTimeout(function () { delete ourIds[id]; }, 500);
+    }
+    API.lastPad = { pad: i + 1, name: name };
+    say("Pad " + (i + 1) + ": " + name, "on");
+    return true;
+  }
 
   function onMidi(ev) {
     var d = ev.data;
     if (!d || d.length < 2) return;
     var cmd = d[0] & 0xf0;
+    if (cmd === 0x90 && d[2] > 0) { API.heard = (API.heard || 0) + 1; API.lastRaw = { channel: (d[0] & 0x0f) + 1, note: d[1] }; }
+    if ((d[0] & 0x0f) === 9 && d[1] >= 36 && d[1] <= 51 && (cmd === 0x90 || cmd === 0x80) && padChoices()) {
+      if (cmd === 0x90 && d[2] > 0) pad(d[1]);
+      return;
+    }
     if (cmd === 0x90 && d[2] > 0) noteOn(d[1], d[2]);
     else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) noteOff(d[1]);
     else if (cmd === 0xb0 && (d[1] === 123 || d[1] === 120)) allOff();   // "all notes off" from the keyboard
@@ -320,14 +402,14 @@
   var timer = null;
   function rescan() {
     if (timer) return;                                               // one look per 700 ms, however busy the page is
-    timer = setTimeout(function () {
-      timer = null;
-      var found = null;
-      try { found = findPiano(); } catch (e) { found = null; }
-      if (!found) { if (!API.keys.length) API.state = access ? API.state : "no-piano"; return; }
-      API.keys = found; API.low = found[0].midi; API.high = found[found.length - 1].midi;
-      if (!chip) { API.state = "found"; say("Connect keyboard"); }
-    }, 700);
+    timer = setTimeout(function () { timer = null; look(); }, 700);
+  }
+  function look() {
+    var found = null;
+    try { found = findPiano(); } catch (e) { found = null; }
+    if (!found) { if (!API.keys.length) API.state = access ? API.state : "no-piano"; return; }
+    API.keys = found; API.low = found[0].midi; API.high = found[found.length - 1].midi;
+    if (!chip) { API.state = "found"; say("Connect keyboard"); }
   }
   function start() {
     rescan();
