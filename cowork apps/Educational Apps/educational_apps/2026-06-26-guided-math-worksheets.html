@@ -12854,7 +12854,7 @@ function loadSavedSets(){
   catch(e){ return []; }
 }
 function persistSavedSets(sets){
-  try{ localStorage.setItem(SETS_KEY, JSON.stringify(sets)); } catch(e){}
+  try{ localStorage.setItem(SETS_KEY, JSON.stringify(sets)); return true; } catch(e){ return false; }
 }
 
 function renderSavedSetList(){
@@ -12874,20 +12874,28 @@ function renderSavedSetList(){
   }).join('');
 }
 
+// 26 Dec 2026: a 21st set used to delete the oldest one and still say Saved. Now nothing is deleted.
+var MAX_SETS = 20;
 function saveCurrentSet(){
   var nameInput = document.getElementById('tp-save-name');
   var status = document.getElementById('tp-save-status');
   var name = nameInput ? nameInput.value.trim() : '';
   if(!name){ if(status) status.textContent = 'Please enter a name first.'; return; }
   var sets = loadSavedSets();
+  if(sets.length >= MAX_SETS){
+    if(status) status.textContent = 'Not saved: you already have '+sets.length+' sets, and '+MAX_SETS+' is the most. Delete one below, then save again.';
+    return;
+  }
   var state = collectEditorState();
   state.name = name;
   state.savedAt = new Date().toLocaleDateString();
   sets.unshift(state);
-  if(sets.length > 20) sets = sets.slice(0, 20); // cap at 20
-  persistSavedSets(sets);
+  if(!persistSavedSets(sets)){
+    if(status) status.textContent = 'Not saved: this browser is out of space. Delete a set below, then save again.';
+    return;
+  }
   if(nameInput) nameInput.value = '';
-  if(status){ status.textContent = '✓ Saved "'+name+'"'; setTimeout(function(){status.textContent='';},3000); }
+  if(status){ var said = status.textContent = '✓ Saved "'+name+'"'; setTimeout(function(){ if(status.textContent===said) status.textContent=''; },3000); }
   renderSavedSetList();
 }
 
@@ -13471,24 +13479,24 @@ function importSavedSets(input) {
       var existing = loadSavedSets();
       // Merge unique sets by checking names
       var merged = existing.slice();
-      var addedCount = 0;
+      var addedCount = 0, noRoom = 0;
       imported.forEach(function(newSet) {
         if (newSet && newSet.name) {
           // Check if name already exists
           var dup = merged.some(function(s){ return s.name === newSet.name; });
-          if (!dup) {
+          if (!dup && merged.length >= MAX_SETS) noRoom++;
+          else if (!dup) {
             merged.unshift(newSet);
             addedCount++;
           }
         }
       });
-      if (merged.length > 20) merged = merged.slice(0, 20); // Cap at 20
-      persistSavedSets(merged);
+      if (!persistSavedSets(merged)) throw new Error('this browser is out of space. Delete a set, then import again.');
       renderSavedSetList();
       var status = document.getElementById('tp-share-status');
       if(status) {
-        status.textContent = '✓ Imported ' + addedCount + ' new sets!';
-        setTimeout(function(){ status.textContent = ''; }, 3000);
+        var said = status.textContent = '✓ Imported ' + addedCount + ' new sets!' + (noRoom ? ' ' + noRoom + ' did not fit, because ' + MAX_SETS + ' is the most. Delete some sets, then import the file again.' : '');
+        if (!noRoom) setTimeout(function(){ if (status.textContent === said) status.textContent = ''; }, 3000);
       }
     } catch (err) {
       alert('Error importing sets: ' + err.message);
