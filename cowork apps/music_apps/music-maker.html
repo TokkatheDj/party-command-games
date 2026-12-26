@@ -2968,11 +2968,13 @@ samplePads.forEach((p,i)=>{
   };
   rec.onclick = async ()=>{
     audio();
+    if(p.micWait || recTapTooSoon(p)) return;   // still waiting for the mic, or a double-tap
     if(p.recording){ // second tap = stop early
       if(p.mr && p.mr.state!=="inactive") p.mr.stop();
       return;
     }
-    try{ await getMic(); }catch(e){ return; }
+    p.micWait = true;
+    try{ await getMic(); }catch(e){ return; }finally{ p.micWait = false; }
     p.recording = true; d.classList.add("recording"); rec.textContent="■ STOP";
     const mr = new MediaRecorder(micStream);
     p.mr = mr;
@@ -3218,8 +3220,11 @@ function finishLooperRec(L){
   toast(L.label+" loop saved — repeats every "+bars+" bar"+(bars>1?"s":""));
 }
 
+/* 25 Dec 2026: record and stop share a button; a second tap within 0.6 s is a double-tap (it wiped the loop just recorded) */
+function recTapTooSoon(o){ const t = performance.now(); if(t - (o.recTapAt || -1e9) < 600) return true; o.recTapAt = t; return false; }
 function looperToggleRec(L){
   audio();
+  if(recTapTooSoon(L)) return;
   if(L.state==="armed"){ L.state = L.events.length ? "playing" : "empty"; looperStatus(L); return; }
   if(L.state==="recording"){ finishLooperRec(L); return; }
   L.events = []; L.pending = {}; L.lenBeats = 0;
@@ -3433,6 +3438,7 @@ function addRecItem(song){
 
 recBtn.onclick = ()=>{
   audio();
+  if(recTapTooSoon(recBtn)) return;   // a double-tap on Stop started another recording
   if(songRecorder && songRecorder.state==="recording"){
     songRecorder.stop();
     return;

@@ -1965,6 +1965,16 @@
   
   
 
+<script>
+/* 25 Dec 2026, shared double-tap guard: Truth / Dare turn into NEXT, so a double-tap skipped the prompt.
+   A tap is ignored if it lands within 400 ms and a fingertip's width of a tap on something that has since left the screen. */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button,[onclick]');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
 </head>
 <body>
 
@@ -4477,6 +4487,8 @@ function lavaWarn() {
 
 function lavaTrigger() {
   if (!lavaRunning) return;
+  clearTimeout(lavaTimeout);          // set off early (key fob): the waiting one must not fire again mid-round
+  clearTimeout(lavaWarningTimeout);
   clearInterval(lavaWarnInterval);
   lavaIsActive = true;
   lavaEmberDensity = 2;
@@ -4544,6 +4556,7 @@ function lavaTriggerSafe() {
   speak(safePhrase, { rate: 1.2, pitch: 1.1 });
   document.getElementById('lava-sub').textContent = safePhrase;
   lavaSetSafe();
+  if (!lavaManual) { clearTimeout(lavaTimeout); lavaTimeout = setTimeout(lavaScheduleNext, 3000); }   // Auto carries on after an early "safe"
 }
 
 function buildFlames() {
@@ -5051,6 +5064,8 @@ function rglgGreen() {
       if (scheduled || round !== rglgRound || !rglgRunning || !rglgIsGreen) return;
       scheduled = true;
       clearTimeout(safetyTimer);
+      if (rglgManual) return;      // switched to Manual while the command was being spoken
+      clearTimeout(rglgTimeout);
       rglgTimeout = setTimeout(() => { if (rglgRunning) rglgDramatic(); }, rand(minG, maxG));
     };
     let safetyTimer = setTimeout(scheduleNext, 4000); // fallback if onend never fires / muted
@@ -5213,6 +5228,7 @@ function hotPotatoSetPassing() {
 function hotPotatoScheduleBurn() {
   const minMs = parseInt(document.getElementById('hp-min-time').value) * 1000;
   const maxMs = Math.max(parseInt(document.getElementById('hp-max-time').value) * 1000, minMs + 2000);
+  clearTimeout(hotPotatoBurnTimeout);   // tapping Auto twice used to leave two running
   hotPotatoBurnTimeout = setTimeout(() => hotPotatoBurn(), rand(minMs, maxMs));
 }
 
@@ -5457,9 +5473,10 @@ function mcStopMusic() {
           screen.className = 'screen active mc-winner';
           document.getElementById('mc-icon').textContent   = '🏆';
           document.getElementById('mc-status').textContent = '🏆 WINNER!';
-          document.getElementById('mc-sub').textContent    = playerNames.length
+          // Only name a winner when one name is left; after a Skip the list is longer and the first name may be out
+          document.getElementById('mc-sub').textContent    = playerNames.length === 1
             ? `🎉 ${playerNames[0]} wins!` : '🎉 Last one standing!';
-          if (playerNames.length) recordWin(playerNames[0]);
+          if (playerNames.length === 1) recordWin(playerNames[0]);
           speak('We have a winner!', { rate: 1.15, pitch: 1.1 });
           playChime([523, 659, 784, 1047, 1319]);
           musicalChairsRunning = false;
@@ -5663,6 +5680,7 @@ function fdScheduleNext() {
   if (!fdRunning || fdManual) return;
   const key = fdIsDancing ? 'dance' : 'freeze';
   const [min, max] = FD_SPEEDS[fdSpeed][key];
+  clearTimeout(fdTimeout);   // tapping Auto twice used to leave two running
   fdTimeout = setTimeout(() => {
     if (!fdRunning) return;
     if (fdIsDancing) { fdFreeze(); } else { fdDance(); }
@@ -6223,8 +6241,10 @@ function shellLoad() {
   btn.textContent = '🎩 PLAY!';
 }
 
+let shellRun = 0;   // goes up on every start and stop, so a shuffle left running can tell it is over
 async function shellStart() {
   if (shellBusy) return;
+  const run = ++shellRun;
   shellBusy = true;
   shellState = 'playing';
 
@@ -6253,10 +6273,15 @@ async function shellStart() {
   shellSetStatus('👀 Watch the ball!');
   document.getElementById('shell-ball').style.opacity = '1';
   await shellSleep(300);
+  if (run !== shellRun) return;
   await shellLift([shellBallCup], true);
+  if (run !== shellRun) return;
   await shellSleep(700);
+  if (run !== shellRun) return;
   await shellLift([shellBallCup], false);
+  if (run !== shellRun) return;
   await shellSleep(500);
+  if (run !== shellRun) return;
 
   // 2. Shuffle
   shellSetStatus('🔀 Follow the cup!');
@@ -6272,6 +6297,7 @@ async function shellStart() {
     [shellCupSlots[a], shellCupSlots[b]] = [shellCupSlots[b], shellCupSlots[a]];
     shellUpdatePos(false);
     await shellSleep(SHELL_SWAP_MS + 70);
+    if (run !== shellRun) return;
   }
 
   // 3. Guess phase
@@ -6283,6 +6309,7 @@ async function shellStart() {
 
 async function shellGuess(cupIdx) {
   if (shellState !== 'guess' || shellBusy) return;
+  const run = shellRun;
   shellBusy = true;
   shellState = 'result';
 
@@ -6295,8 +6322,10 @@ async function shellGuess(cupIdx) {
 
   // Lift all cups
   await shellLift([0,1,2], true);
+  if (run !== shellRun) return;
   document.getElementById('shell-ball').style.opacity = '1';
   await shellSleep(150);
+  if (run !== shellRun) return;
 
   // Highlight
   document.getElementById(`shell-cup-${shellBallCup}`).classList.add('shell-win');
@@ -6306,9 +6335,11 @@ async function shellGuess(cupIdx) {
   playChime(correct ? [523,659,784,1047] : [330,280,220]);
 
   await shellSleep(1500);
+  if (run !== shellRun) return;
 
   // Lower and hide ball
   await shellLift([0,1,2], false);
+  if (run !== shellRun) return;
   document.getElementById('shell-ball').style.opacity = '0';
   [0,1,2].forEach(i => document.getElementById(`shell-cup-${i}`).classList.remove('shell-win','shell-lose'));
 
@@ -6321,6 +6352,7 @@ async function shellGuess(cupIdx) {
 }
 
 function shellStop() {
+  shellRun++;
   shellState = 'idle';
   shellBusy  = false;
 }
@@ -6843,10 +6875,8 @@ function todSetCat(cat) {
 function todPick(type) {
   const pool = type === 'truth' ? TRUTHS[todCat] : DARES[todCat];
   const used = type === 'truth' ? todUsedTruths : todUsedDares;
-  if (used.length >= pool.length) {
-    if (type === 'truth') todUsedTruths = [];
-    else todUsedDares = [];
-  }
+  // 25 Dec 2026: empty the SAME list the loop below reads; swapping in a new one left the loop running for ever
+  if (used.length >= pool.length) used.length = 0;
   let idx;
   do { idx = rand(0, pool.length - 1); } while (pool.length > 1 && used.includes(idx));
   used.push(idx);
@@ -7471,14 +7501,20 @@ function vboxMainSetFx(fx) {
   }
 }
 
+let vboxMicWait = false, vboxTapAt = -1e9;
 async function vboxMainToggleRec() {
+  // 25 Dec 2026: ignore a double-tap, and taps while the mic is still starting (they made two recorders)
+  if (vboxMicWait || performance.now() - vboxTapAt < 600) return;
+  vboxTapAt = performance.now();
   if (vboxMainRecording) { vboxMainRecording.mediaRecorder.stop(); return; }
+  vboxMicWait = true;
   const btn = document.getElementById('vbox-main-rec-btn');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const mr = new MediaRecorder(stream);
     const chunks = [];
     vboxMainRecording = { mediaRecorder: mr };
+    vboxMicWait = false;
     btn.textContent = '⏹'; btn.classList.add('recording');
     document.getElementById('vbox-main-hint').textContent = 'Recording… tap ⏹ to stop';
     vboxMainSeconds = 0;
@@ -7510,6 +7546,7 @@ async function vboxMainToggleRec() {
     };
     mr.start();
   } catch(e) {
+    vboxMicWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
     vboxMainRecording = null;
   }

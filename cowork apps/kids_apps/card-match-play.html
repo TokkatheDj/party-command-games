@@ -1825,7 +1825,9 @@ class MemoryGame {
       const mixed = this.getMixColor(color1, color2);
       const isMixedActive = this.activePairs && this.activePairs.some(p => p.type === 'color-mix' && p.mixColor === mixed);
 
-      if (mixed && isMixedActive) {
+      const partnersLeft = mixed && isMixedActive && this.mixLeavesPartners();
+      if (mixed && isMixedActive && !partnersLeft) this.sayMix('Nice mixing! But another mix needs one of those colors. Try a different pair.');
+      if (partnersLeft) {
         // Success Color Mix Match!
         this.isBoardLocked = true;
         
@@ -1931,6 +1933,33 @@ class MemoryGame {
         this.isBoardLocked = false;
       }, 1200);
     }
+  }
+
+  // 25 Dec 2026: Color Mixer cards can be paired in more than one way, so a good mix could leave cards that no longer
+  // mix with anything. A mix counts only if every card still face down can find a partner afterwards.
+  mixLeavesPartners() {
+    const active = new Set(this.activePairs.filter(p => p.type === 'color-mix').map(p => p.mixColor));
+    const left = [...this.board.querySelectorAll('.card')]
+      .filter(c => c.dataset.type === 'color-mix' && !c.classList.contains('matched') && c !== this.firstCard && c !== this.secondCard)
+      .map(c => c.dataset.color).sort();
+    const seen = {};
+    const ok = (cs) => {
+      if (!cs.length) return true;
+      const k = cs.join(); if (k in seen) return seen[k];
+      return seen[k] = cs.some((c, i) => i > 0 && c !== cs[i - 1] && active.has(this.getMixColor(cs[0], c)) && ok(cs.filter((_, j) => j && j !== i)));
+    };
+    return ok(left);
+  }
+
+  sayMix(text) {
+    let el = document.getElementById('mix-note');
+    if (!el) {
+      el = document.createElement('p'); el.id = 'mix-note'; el.setAttribute('role', 'status');
+      el.style.cssText = 'text-align:center;font-weight:700;margin:0 0 .6rem;grid-column:1/-1;';
+      this.board.before(el);
+    }
+    el.textContent = text;
+    clearTimeout(this._mixNote); this._mixNote = setTimeout(() => { el.textContent = ''; }, 4000);
   }
 
   getMixColor(c1, c2) {
