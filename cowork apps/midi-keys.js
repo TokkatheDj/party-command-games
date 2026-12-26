@@ -370,7 +370,7 @@
     var cmd = d[0] & 0xf0;
     if (cmd === 0x90 && d[2] > 0) { API.heard = (API.heard || 0) + 1; API.lastRaw = { channel: (d[0] & 0x0f) + 1, note: d[1] }; }
     if ((d[0] & 0x0f) === 9 && d[1] >= 36 && d[1] <= 51 && (cmd === 0x90 || cmd === 0x80) && padChoices()) {
-      if (cmd === 0x90 && d[2] > 0) pad(d[1] + (shift && d[1] < 44 ? 8 : 0)); else paint(d[1] - 36);
+      if (cmd === 0x90 && d[2] > 0) pad(d[1]); else paint(d[1] - 36);
       return;
     }
     if (cmd === 0x90 && d[2] > 0) noteOn(d[1], d[2]);
@@ -387,7 +387,7 @@
      The numbers are the MiniLab 3's two known sets; the Keyboard Set-Up page can save the real ones (MAPKEY). */
   var MAPKEY = "midi-keys.map", LIGHTKEY = "midi-keys.lights";
   var MAP = { knobs: [[74, 71, 76, 77, 93, 18, 19, 16], [86, 87, 89, 90, 110, 111, 116, 117]], faders: [[82, 83, 85, 17], [14, 15, 30, 31]],
-    shiftKnobs: [], shiftFaders: [], mod: 1, sustain: 64, shift: 27, turn: 28, shiftTurn: 29, press: 118, shiftPress: 119, loop: 105, stop: 106, play: 107, rec: 108, tap: 109 };
+    shiftKnobs: [], shiftFaders: [], steps: [], mod: 1, sustain: 64, shift: 27, turn: 28, shiftTurn: 29, press: 118, shiftPress: 119, loop: 105, stop: 106, play: 107, rec: 108, tap: 109 };
   try { var saved = JSON.parse(localStorage.getItem(MAPKEY) || "null"); if (saved && saved.map) Object.keys(saved.map).forEach(function (k) { if (k in MAP) MAP[k] = saved.map[k]; }); } catch (e) {}
   var NEVER = /reset|random|surprise|delete|clear|save|export|import|erase|load|download|remove|undo|replace|again|new\b/i;
   var shift = false, bank = 0, last = {}, aim = new WeakMap(), modBase = null, ctl = [], ctlAt = 0;
@@ -453,8 +453,11 @@
     grip.y -= px; grip.go("pointermove", 1);
     clearTimeout(grip.t); grip.t = setTimeout(letGo, 400);
   }
-  function turn(c, was, v) {
-    if (c.drawn) {
+  function turn(c, was, v, steps) {
+    if (steps) {
+      if (c.drawn) drag(c.el, (v - 64) * 1.6 * (c.flip ? -1 : 1));
+      else { var p = aim.get(c.el); setN(c.el, Math.max(0, Math.min(1, (p && p.v === c.el.value ? p.n : getN(c.el)) + (v - 64) / 100))); }
+    } else if (c.drawn) {
       var edge = v > was ? v > 102 : v < 25;                         // speed up near the knob's own end so the full range is always reachable
       drag(c.el, (v - was) / 127 * 160 * (edge ? 2.5 : 1) * (c.flip ? -1 : 1));
     } else {
@@ -559,11 +562,12 @@
     if (cc === MAP.tap) { if (hit) push(button(/^\W*tap\b/i), "Tap"); return; }
     var sk = at(MAP.shiftKnobs, true), sf = at(MAP.shiftFaders, true), k = at(MAP.knobs), f = at(MAP.faders);
     if (sk < 0 && sf < 0 && k < 0 && f < 0) return;
-    if (was === undefined || was === v) return;                      // the first message only tells us where the knob is
+    var steps = MAP.steps.indexOf(cc) >= 0;                          // this knob sends small steps around 64, not a position
+    if (steps ? v === 64 : was === undefined || was === v) return;                      // the first message only tells us where the knob is
     L = layout();
     var up = shift || (k < 0 && sk >= 0) || (f < 0 && sf >= 0);
-    if (k >= 0 || (sk >= 0 && f < 0)) { i = (k >= 0 ? k : sk) + 8 * bank + (up ? 8 : 0); if (L.knobs[i]) turn(L.knobs[i], was, v); else say("Nothing on this knob here", "on"); }
-    else { i = f >= 0 ? f : sf; var c = (up ? L.moreFaders : L.faders)[i]; if (c) turn(c, was, v); else say("Nothing on this slider here", "on"); }
+    if (k >= 0 || (sk >= 0 && f < 0)) { i = (k >= 0 ? k : sk) + 8 * bank + (up ? 8 : 0); if (L.knobs[i]) turn(L.knobs[i], was, v, steps); else say("Nothing on this knob here", "on"); }
+    else { i = f >= 0 ? f : sf; var c = (up ? L.moreFaders : L.faders)[i]; if (c) turn(c, was, v, steps); else say("Nothing on this slider here", "on"); }
   }
 
   var pedalDown = false, waiting = [];
