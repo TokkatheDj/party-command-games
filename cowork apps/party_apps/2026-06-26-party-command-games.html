@@ -3467,7 +3467,7 @@ function showScreen(id) {
 }
 
 function backToMenu(game) {
-  if (game === 'lava')  { lavaStop(); lavaCanvasDestroy(); }
+  if (game === 'lava')  { lavaStop(); vboxRecCancel(); lavaCanvasDestroy(); }
   if (game === 'simon') simonStop();
   if (game === 'rglg')  rglgStop();
   if (game === 'hp')    hotPotatoStop();
@@ -3521,11 +3521,26 @@ function vboxUpdateUI(key) {
   if (recBtn)   recBtn.textContent = has ? '🔄 Re-record' : '🎙 Record';
 }
 
+// 25 Dec 2026: one mic at a time. A double-tap is ignored, and leaving the game (vboxRecCancel) switches off
+// a mic that is still starting: its turn number no longer matches when it arrives.
+let vboxRecWait = false, vboxRecTapAt = -1e9, vboxRecTurn = 0;
+function vboxRecCancel() {
+  vboxRecTurn++;
+  vboxRecWait = false;
+  if (vboxRecording) { try { vboxRecording.mediaRecorder.stop(); } catch(e) {} }
+}
+
 async function vboxToggleRec(key) {
+  if (vboxRecWait || performance.now() - vboxRecTapAt < 600) return;
+  vboxRecTapAt = performance.now();
   if (vboxRecording) { vboxRecording.mediaRecorder.stop(); return; }
+  const turn = vboxRecTurn;
+  vboxRecWait = true;
   const recBtn = document.getElementById('vbox-rec-' + key);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (turn !== vboxRecTurn) { stream.getTracks().forEach(t => t.stop()); return; }
+    vboxRecWait = false;
     const mr = new MediaRecorder(stream);
     const chunks = [];
     vboxRecording = { key, mediaRecorder: mr, chunks };
@@ -3543,6 +3558,8 @@ async function vboxToggleRec(key) {
     };
     mr.start();
   } catch(e) {
+    if (turn !== vboxRecTurn) return;
+    vboxRecWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
     vboxRecording = null;
   }
@@ -7501,16 +7518,18 @@ function vboxMainSetFx(fx) {
   }
 }
 
-let vboxMicWait = false, vboxTapAt = -1e9;
+let vboxMicWait = false, vboxTapAt = -1e9, vboxMicTurn = 0; // leaving Voice Box moves the turn on
 async function vboxMainToggleRec() {
   // 25 Dec 2026: ignore a double-tap, and taps while the mic is still starting (they made two recorders)
   if (vboxMicWait || performance.now() - vboxTapAt < 600) return;
   vboxTapAt = performance.now();
   if (vboxMainRecording) { vboxMainRecording.mediaRecorder.stop(); return; }
   vboxMicWait = true;
+  const turn = vboxMicTurn;
   const btn = document.getElementById('vbox-main-rec-btn');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (turn !== vboxMicTurn) { stream.getTracks().forEach(t => t.stop()); return; }
     const mr = new MediaRecorder(stream);
     const chunks = [];
     vboxMainRecording = { mediaRecorder: mr };
@@ -7546,6 +7565,7 @@ async function vboxMainToggleRec() {
     };
     mr.start();
   } catch(e) {
+    if (turn !== vboxMicTurn) return;
     vboxMicWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
     vboxMainRecording = null;
@@ -7594,12 +7614,18 @@ function vboxMainClear() {
 
 let vboxLiveStream = null;
 let vboxLiveNodes  = [];
+let vboxLiveWait = false, vboxLiveTurn = 0; // the same guard for Live
 
 async function vboxToggleLive() {
+  if (vboxLiveWait) return;
   if (vboxLiveStream) { vboxStopLive(); return; }
+  const turn = vboxLiveTurn;
+  vboxLiveWait = true;
   const btn = document.getElementById('vbox-live-btn');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (turn !== vboxLiveTurn) { stream.getTracks().forEach(t => t.stop()); return; }
+    vboxLiveWait = false;
     vboxLiveStream = stream;
     const ctx = getAudioCtx();
     const src = ctx.createMediaStreamSource(stream);
@@ -7615,11 +7641,15 @@ async function vboxToggleLive() {
     vboxLiveNodes = applyVoiceFx(ctx, src, vboxMainFx, 1.0);
     vboxLiveNodes.unshift(src);
   } catch(e) {
+    if (turn !== vboxLiveTurn) return;
+    vboxLiveWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
   }
 }
 
 function vboxStopLive() {
+  vboxLiveTurn++;
+  vboxLiveWait = false;
   if (vboxLiveStream) { vboxLiveStream.getTracks().forEach(t => t.stop()); vboxLiveStream = null; }
   vboxLiveNodes.forEach(n => {
     try { if (n.stop) n.stop(); } catch(e) {}
@@ -7634,6 +7664,8 @@ function vboxStopLive() {
 }
 
 function vboxMainStop() {
+  vboxMicTurn++;
+  vboxMicWait = false;
   clearInterval(vboxMainTimerInterval);
   if (vboxMainRecording) { try { vboxMainRecording.mediaRecorder.stop(); } catch(e) {} vboxMainRecording = null; }
   vboxMainStopActiveNodes();
