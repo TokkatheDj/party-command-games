@@ -63,7 +63,9 @@
   function shaped(el) {
     if (SKIP.test(el.tagName) || el.namespaceURI !== "http://www.w3.org/1999/xhtml") return null;
     var r = el.getBoundingClientRect();
-    if (r.height < 40 || r.width < 8 || r.width > 240 || r.height < r.width * 1.15) return null;
+    if (r.height < 40 || r.width < 8 || r.width > 240) return null;
+    // taller than wide, or (26 Dec) a big key that a wide window has stretched: Wave Carver's piano was missed at laptop width
+    if (r.height < r.width * 1.15 && (r.height < 56 || r.height < r.width * 0.45)) return null;
     var cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none") return null;
     return r;
