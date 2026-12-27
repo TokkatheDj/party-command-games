@@ -953,7 +953,7 @@ function rivalHp(n){return Math.round(gunDmg()*6.6*RIVAL_HP*diffOf().siege*(1+Ma
 function rivalCap(n){if(n===undefined){const c=rivalCore();n=c?c.n:rivalSize();}return Math.min(12,5+Math.ceil(Math.min(n,30)/6)+Math.min(2,Math.floor(rivalWon()/2)));}   // its swarm: never more than 12, so a slow tablet keeps up and a pilot can dodge
 function rivalNear(o,d){return rivalOn()&&rivalWait()<=0&&Math.hypot(o.x-RIVAL.x,o.y-RIVAL.y)<d;}
 function rivalKids(){let n=0;for(const o of enemies)if(o.rivalKid&&!o.dead)n++;return n;}
-const RIVAL_WARN=20,RIVAL_RAID_MAX=12,RIVAL_RAID_SECS=60;let rivalSafe=0;   // buildings stay safe a few seconds after its raid ends, for shots still in flight
+const RIVAL_WARN=20,RIVAL_RAID_MAX=12,RIVAL_RAID_SECS=60,RIVAL_SOON=5;let rivalSafe=0,rivalSoon=null;   // buildings stay safe a few seconds after its raid ends, for shots still in flight
 function rivalRaidTick(){   // it fights back: once it has rebuilt after a win, its swarm flies at your base. Only when you are home to meet it, and always with a warning
   const R=G.rival;if(R.hit===undefined)R.hit=R.won;   // hit = the last win it has already answered; an old save owes nothing
   if(R.won<=R.hit||rivalWait()>0||raid||raidSpot||ev||G.quest<5||G.quest===18||respawnT>0||liveHomeBoss())return;   // never on top of a raid, an event, the final invasion or a boss at your door
@@ -973,7 +973,13 @@ function rivalTick(){
   rivalRaidTick();
   const d=Math.hypot(player.x-RIVAL.x,player.y-RIVAL.y);
   if(!G.tips.rival&&G.lvl>=6&&helpers.length>=3&&isHome()&&!msg&&!msgQ.length&&!ui&&!raid&&!ev){G.tips.rival=1;say('Commander, the radar found another hive, far to the south-west. It has a swarm of its own! Open the map to see it. Put your hive on Fight and bring your Guards.');save();}
-  if(rivalCore()||rivalWait()>0||d>1500||(rivalWon()&&d<760))return;   // built when you come near; a rebuilt one never pops up on top of you
+  if(rivalCore()||rivalWait()>0||d>1500||respawnT>0){rivalSoon=null;return;}   // built when you come near
+  if(rivalWon()&&d<760){   // you waited at its spot: it comes back anyway, with a few seconds' warning (it used to stay away for as long as you did)
+    if(!rivalSoon||rivalSoon.g!==G){rivalSoon={g:G,t:G.playT+RIVAL_SOON};banner='⚠️ THE RIVAL HIVE IS COMING BACK!';bannerT=3;SFX.wave();vib(40);}
+    if(G.playT<rivalSoon.t)return;
+    banner='🐝 THE RIVAL HIVE IS BACK!';bannerT=2.5;player.inv=Math.max(player.inv,1.5);   // if you sit right on it, it nudges you aside unhurt
+  }
+  rivalSoon=null;
   const e=spawnE('siege',RIVAL.x,RIVAL.y,rivalLv(),{rivalCore:true,col:RIVAL.col,f:2,g:3});
   e.n=rivalSize();e.hp=e.max=rivalHp(e.n);
   if(!G.tips.rivalIn){G.tips.rivalIn=1;say('There it is: the Rival Hive! Its ships fix it while they fly. Shoot down half of them, and the hive is stunned. Then hit it!');}
@@ -1004,10 +1010,14 @@ function rivalDown(e){
   say(again?'You beat the Rival Hive again! It will be back, and a little stronger.':'You beat the Rival Hive, Commander! Your hive is the best in the sector. It will rebuild in a few minutes, a little stronger.');
   save();
 }
+function rivalBump(e,safe){   // the hive is solid: bumping it dents you and stops you at its wall. It used to destroy the hive outright, like bumping a small ship
+  if(!safe)hurt(1);
+  const p=player,d=Math.hypot(p.x-e.x,p.y-e.y),a=d>1?Math.atan2(p.y-e.y,p.x-e.x):Math.PI/2;p.x=e.x+Math.cos(a)*(e.r+15);p.y=e.y+Math.sin(a)*(e.r+15);
+}
 function drawRivalSite(){   // while it rebuilds: the ruin, and how long is left
   if(!rivalOn()||rivalCore()||!onView(RIVAL.x,RIVAL.y,120))return;
   const w=rivalWait();ctx.save();ctx.translate(RIVAL.x,RIVAL.y);ctx.strokeStyle=RIVAL.col;ctx.globalAlpha=0.45;ctx.lineWidth=3;ctx.setLineDash([10,12]);poly(6,58,0.52);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
-  ctx.fillStyle=RIVAL.col;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(w>0?'Rival Hive: back in '+Math.floor(w/60)+':'+String(w%60).padStart(2,'0'):'Rival Hive',0,-74);ctx.textAlign='left';ctx.restore();
+  ctx.fillStyle=RIVAL.col;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(w>0?'Rival Hive: back in '+Math.floor(w/60)+':'+String(w%60).padStart(2,'0'):rivalSoon?'Rival Hive: back in '+Math.max(1,Math.ceil(rivalSoon.t-G.playT)):'Rival Hive',0,-74);ctx.textAlign='left';ctx.restore();
 }
 /* Pets (23 Dec 2026). G.pet is saved: 'frost' = the baby Frost Dragon, won by beating its parent. It follows you, fetches loot,
    can't be hurt and doesn't fight. The live one (pet) is rebuilt from G.pet, so a save never holds its position. */
@@ -4289,7 +4299,8 @@ function update(dt){
     if(!e.raid&&!e.trainer&&!e.siege&&!e.rivalCore&&e.type!=='boss'&&dist(e,p)>1900)e.dead=true;
     // contact with the ship
     if(respawnT<=0&&dist(e,p)<e.r+14){
-      if(e.type==='boss'||e.type==='tank'||e.elite){hurt(1+Math.floor(e.lv/6));if(e.type!=='boss'){e.x+=(e.x-p.x)*0.3;e.y+=(e.y-p.y)*0.3;}}
+      if(e.rivalCore)rivalBump(e,s.on&&s.t<=(s.w||parryWin())*1.5);
+      else if(e.type==='boss'||e.type==='tank'||e.elite){hurt(1+Math.floor(e.lv/6));if(e.type!=='boss'){e.x+=(e.x-p.x)*0.3;e.y+=(e.y-p.y)*0.3;}}
       else if(s.on&&s.t<=(s.w||parryWin())*1.5)killEnemy(e,1);
       else{hurt(1);killEnemy(e,1);}
     }
