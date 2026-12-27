@@ -450,7 +450,8 @@
   function layout() {
     var all = controls(), four = [], take = function (re) { for (var i = 0; i < all.length; i++) if (re.test(all[i].name) && four.indexOf(all[i]) < 0) { four.push(all[i]); return; } };
     [/^(amp )?(attack|atk)/i, /^(amp )?(decay|dec\b)/i, /^(amp )?(sustain|sus\b)/i, /^(amp )?(release|rel\b)/i].forEach(take);
-    if (four.length < 4) { four = []; [/^volume|^master|swell/i, /reverb|space|room/i, /attack/i, /release/i, /echo|delay/i, /tempo|bpm/i].forEach(function (re) { if (four.length < 4) take(re); }); }
+    if (four.length < 4) { four = []; [/^volume|^master|swell/i, /reverb|space|room/i, /attack/i, /release/i, /echo|delay/i, /tempo|bpm/i].forEach(function (re) { if (four.length < 4) take(re); });
+      if (all.length <= 8) [/^speed/i, /^bounce/i].forEach(function (re) { if (four.length < 4) take(re); }); }   // 27 Dec: Marble Keys, sliders 3 and 4
     var rest = all.length > 8 ? all.filter(function (c) { return four.indexOf(c) < 0; }) : all;
     return { faders: four, knobs: rest, moreFaders: all.length > 8 ? [/^volume|^master|swell/i, /reverb|space|room/i, /echo|delay/i, /tempo|bpm/i].map(function (re) { return rest.filter(function (c) { return re.test(c.name); })[0]; }).filter(Boolean) : [] };
   }
