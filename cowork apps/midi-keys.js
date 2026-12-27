@@ -366,11 +366,35 @@
     return true;
   }
 
+  /* One press is one note (27 Dec 2026). A MiniLab shows up as several connections that can all send the same key,
+     so one press reached the page twice. The connection that starts a note owns it until it lets go; the same key
+     from another connection is an echo. A pad and a key may share a number, so they are kept apart. */
+  var owner = {}, lastFrom = {}, lastAt = {};
+  function echo(ev, cmd, d) {
+    if (cmd !== 0x90 && cmd !== 0x80) return false;
+    var id = ((d[0] & 0x0f) === 9 ? "pad" : "key") + d[1], t = ev.target || {}, from = String(t.id || t.name || "keyboard"), now = performance.now();
+    if (cmd === 0x90 && d[2] > 0) {
+      if (owner[id] ? owner[id] !== from : lastFrom[id] !== undefined && lastFrom[id] !== from && now - lastAt[id] < 40) return true;
+      owner[id] = lastFrom[id] = from; lastAt[id] = now;
+      return false;
+    }
+    if (owner[id] !== undefined && owner[id] !== from) return true;
+    if (owner[id] === undefined && lastFrom[id] !== undefined && lastFrom[id] !== from) return true;   // the echo of a key already let go
+    delete owner[id];
+    return false;
+  }
+  // a connection that went away can no longer let go of its keys
+  function dropGone() {
+    var here = {}; access.inputs.forEach(function (i) { if (i.state !== "disconnected") here[String(i.id || i.name || "keyboard")] = 1; });
+    Object.keys(owner).forEach(function (id) { if (!here[owner[id]]) { delete owner[id]; if (id.slice(0, 3) === "key") noteOff(+id.slice(3)); } });
+  }
+
   function onMidi(ev) {
     var d = ev.data;
     if (!d || d.length < 2) return;
     var side = /MIDIIN\d|\b(din|mcu|alv)\b/i.test((ev.target && ev.target.name) || "");   // the MiniLab's extra ports: keys only, never knobs
     var cmd = d[0] & 0xf0;
+    if (echo(ev, cmd, d)) return;
     if (cmd === 0x90 && d[2] > 0) { API.heard = (API.heard || 0) + 1; API.lastRaw = { channel: (d[0] & 0x0f) + 1, note: d[1] }; }
     if ((d[0] & 0x0f) === 9 && d[1] >= 36 && d[1] <= 51 && (cmd === 0x90 || cmd === 0x80) && padChoices()) {
       if (cmd === 0x90 && d[2] > 0) pad(d[1]); else paint(d[1] - 36);
@@ -378,7 +402,7 @@
     }
     if (cmd === 0x90 && d[2] > 0) noteOn(d[1], d[2]);
     else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) noteOff(d[1]);
-    else if (cmd === 0xb0 && (d[1] === 123 || d[1] === 120)) allOff();   // "all notes off" from the keyboard
+    else if (cmd === 0xb0 && (d[1] === 123 || d[1] === 120)) { owner = {}; allOff(); }   // "all notes off" from the keyboard
     else if (cmd === 0xb0 && !side) onControl(d[1], d[2]);
     else if (cmd === 0xe0 && !side) pitchBend(d[2] * 128 + d[1]);
   }
@@ -693,6 +717,7 @@
   function inputs() { var n = 0; if (access) access.inputs.forEach(function () { n++; }); return n; }
   function wire() {
     access.inputs.forEach(function (inp) { inp.onmidimessage = onMidi; });
+    dropGone();
     var n = inputs();
     API.state = n ? "on" : "waiting-for-keyboard";
     var want = false; try { want = localStorage.getItem(LIGHTKEY) === "1"; } catch (e) {}
