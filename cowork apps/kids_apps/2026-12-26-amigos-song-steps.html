@@ -152,9 +152,9 @@ const group=()=>{const n=G.notes.find(x=>!x.state);return n?G.notes.filter(x=>!x
 function mark(){for(const p in keyEl)keyEl[p].classList.remove('next');if(G&&G.mode==='wait'&&(!G.big||G.slip>=2))group().forEach(n=>keyEl[n.p]&&keyEl[n.p].classList.add('next'))}
 // a real keyboard may be any size and in any octave, so the same letter counts; the exact key is preferred
 const pick=(list,p)=>list.find(n=>n.p===p)||list.find(n=>n.p%12===p%12);
-function press(p,vel,src,stamp){const quiet=src==='midi'&&own;if(!quiet){damp(p);const g=tone(p,vel);if(g)ringing[p]=g}
+function press(p,vel,src,stamp,again){const quiet=src==='midi'&&own;if(!quiet){damp(p);const g=tone(p,vel);if(g)ringing[p]=g}
  let k=p;if(!keyEl[k]){while(k>hi)k-=12;while(k<lo)k+=12}if(keyEl[k])keyEl[k].classList.add('down');
- if(!G)return;
+ if(!G||again)return;
  if(G.mode==='wait'){const g=group(),n=pick(g,p);if(!g.length||performance.now()-begun<250)return;if(n){n.state=1;G.streak=0;G.hits++;if(g.length===1){G.time=Math.max(G.time,n.t);G.slip=0}mark();if(!G.notes.some(x=>!x.state))G.endAt=G.time+n.d}
   else{G.wrong++;G.streak++;G.slip++;if(G.streak===3){G.streak=0;head(amigo('miss'))}mark()}}
  else if(G.mode==='time'){const now=stamp&&Math.abs(performance.now()-stamp)<500?stamp:performance.now(),t=G.time+(now-G.last)/G.beat,win=Math.min(.45,230/G.beat);const near=G.notes.filter(n=>!n.state&&Math.abs(n.t-t)<=win).sort((a,b)=>Math.abs(a.t-t)-Math.abs(b.t-t)),n=pick(near,p);if(n){n.state=1;G.hits++}else if(t>-win)G.extra++}}
@@ -206,8 +206,12 @@ let hidAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden
 
 /* ---------- USB music keyboard ---------- */
 let access=null;
-function onMidi(e){const d=e.data;if(!d||d.length<3)return;const c=d[0]&0xf0;if(c===0x90&&d[2]>0)press(d[1],.35+d[2]/127*.65,'midi',e.timeStamp);else if(c===0x80||c===0x90)release(d[1]);else if(c===0xb0&&(d[1]===123||d[1]===120))letGo()}
-function wire(){const names=[];access.inputs.forEach(i=>{if(i.state==='disconnected')return;i.onmidimessage=onMidi;names.push(i.name||'Music keyboard')});$('midi').textContent=names.length?'🎹 Connected: '+names[0]:'🎹 Plug in your keyboard';$('midi').className=names.length?'go':'soft';$('own').hidden=!names.length;if(!names.length)letGo()}
+// One press is one note. A MiniLab shows up as several connections that can all send the same key, and four repeated notes went by in two presses (27 Dec 2026).
+const holds={},lastOn={};
+function onMidi(e){const d=e.data;if(!d||d.length<3)return;const c=d[0]&0xf0,p=d[1],from=e.currentTarget||e.target,now=performance.now();
+ if(c===0x90&&d[2]>0){const soon=now-(lastOn[p]||-99)<40;if(holds[p]?holds[p]!==from:soon&&lastOn['by'+p]!==from)return;holds[p]=from;lastOn['by'+p]=from;lastOn[p]=now;press(p,.35+d[2]/127*.65,'midi',e.timeStamp,soon)}
+ else if(c===0x80||c===0x90){if(holds[p]===from){delete holds[p];release(p)}}else if(c===0xb0&&(d[1]===123||d[1]===120)){for(const p in holds)delete holds[p];letGo()}}
+function wire(){const names=[];access.inputs.forEach(i=>{if(i.state==='disconnected')return;i.onmidimessage=onMidi;names.push(i.name||'Music keyboard')});for(const p in holds)if(![...access.inputs.values()].some(i=>i===holds[p]&&i.state!=='disconnected')){delete holds[p];release(+p)}$('midi').textContent=names.length?'🎹 Connected: '+names[0]:'🎹 Plug in your keyboard';$('midi').className=names.length?'go':'soft';$('own').hidden=!names.length;if(!names.length)letGo()}
 function connect(){audio();if(!navigator.requestMIDIAccess){$('midi').textContent='🎹 Use Chrome or Edge on a computer';return}navigator.requestMIDIAccess({sysex:false}).then(a=>{access=a;a.onstatechange=wire;wire()}).catch(()=>{$('midi').textContent='🎹 The browser blocked it. Tap to try again'})}
 $('midi').onclick=connect;
 try{if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted')navigator.requestMIDIAccess({sysex:false}).then(a=>{access=a;a.onstatechange=wire;wire()}).catch(()=>{})}).catch(()=>{})}catch(e){}
