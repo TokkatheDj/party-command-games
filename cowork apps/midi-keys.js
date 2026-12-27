@@ -477,6 +477,7 @@
   var AT_START = [[/fm-poly-synth/, /^(attack|decay)/i], [/analog-lead/, /^(octave|detune|mix|noise|env amt|attack|decay|sustain)/i],
     [/timbre-forge/, /^(osc|noise|env|attack|decay|sustain|rate|depth)/i], [/wave-carver/, /^(detune|spread|sub|cutoff|reso|attack|decay|sustain|env amt|key trk)/i],
     [/fm-matrix/, /^(ratio|fine|attack|decay|sustain)/i], [/thicket/, /^(voices|analog drift|octave|sub osc|filter|resonance|attack|decay|sustain)/i],
+    [/squelch/, /^(resonance|env|decay|accent|attack)/i],   // 27 Dec: its "wow" is the start of a note
     [/07-11-wave-painter/, /^attack/i]].filter(function (r) { return r[0].test(location.pathname); })[0];
   var againAt = 0;
   function needsAgain(name) { return !!AT_START && AT_START[1].test(name); }
