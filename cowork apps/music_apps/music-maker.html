@@ -1677,12 +1677,16 @@ function startPlay(){
   REAL_LOOPS.forEach(lp=>{ lp.source = null; lp.nextBar = 0; });
   [padLooper, keyLooper].forEach(L=>{
     L.anchorBeat = 0; // re-align saved loops to the new bar grid
-    if(L.state==="recording"){ L.state = L.events.length ? "playing" : "empty"; looperStatus(L); }
   });
   scheduler();
   playBtn.textContent = "■ Stop"; playBtn.classList.add("playing");
 }
 function stopPlay(){
+  // 26 Dec 2026: Stop ends a loop recording properly. It used to carry on, and Play then made a silent "0-bar loop".
+  [padLooper, keyLooper].forEach(L=>{
+    if(L.state==="recording") finishLooperRec(L);
+    else if(L.state==="armed") looperPutBack(L);
+  });
   playing = false; clearTimeout(timerId);
   drawQueue.length = 0; lastDrawn = -1;
   REAL_LOOPS.forEach(lp=>{
@@ -2085,10 +2089,21 @@ document.getElementById("randomBtn").onclick = ()=>{
   ROWS.forEach((row,r)=>randomizeRow(r));
   refreshGrid(); saveState(); toast("Random beat loaded");
 };
-document.getElementById("clearBtn").onclick = ()=>{
+/* 26 Dec 2026: Clear asks first. The first tap changes the button to a question; a second tap clears, and a double-tap does not count. */
+function askThenClear(btn, hasWork, clear){
+  const label = btn.textContent; let askedAt = 0, timer = 0;
+  const reset = ()=>{ clearTimeout(timer); askedAt = 0; btn.textContent = label; };
+  btn.addEventListener("click", ()=>{
+    if(!hasWork()){ reset(); clear(); return; }
+    if(!askedAt){ askedAt = performance.now(); btn.textContent = "Clear it?"; timer = setTimeout(reset, 4000); return; }
+    if(performance.now() - askedAt < 600) return;
+    reset(); clear();
+  });
+}
+askThenClear(document.getElementById("clearBtn"), ()=>gridState.some(row=>row.some(Boolean)), ()=>{
   gridState = ROWS.map(()=>Array(STEPS).fill(false));
   refreshGrid(); saveState();
-};
+});
 
 /* ================= LOOP CHIPS ================= */
 const loopsEl = document.getElementById("loops");
@@ -2876,16 +2891,22 @@ function reversedBuffer(buf){
   return r;
 }
 
-let micStream = null;
+let micStream = null, micAsking = null;
 async function getMic(){
   if(micStream) return micStream;
   try{
-    micStream = await navigator.mediaDevices.getUserMedia({audio:true});
-    return micStream;
+    // two pads tapped together share one request, so no mic is left open with nobody holding it
+    if(!micAsking) micAsking = navigator.mediaDevices.getUserMedia({audio:true}).finally(()=>{ micAsking = null; });
+    return micStream = await micAsking;
   }catch(err){
     toast("Microphone blocked — allow mic access to sample sounds");
     throw err;
   }
+}
+/* 26 Dec 2026: the mic is switched off as soon as no pad needs it. It used to stay on until the page was closed. */
+function releaseMic(){
+  if(!micStream || samplePads.some(p=>p.micWait || (p.mr && p.mr.state!=="inactive"))) return;
+  micStream.getTracks().forEach(t=>t.stop()); micStream = null;
 }
 function playSample(p, t){
   const start = t!==undefined ? t : ctx.currentTime;
@@ -2974,14 +2995,15 @@ samplePads.forEach((p,i)=>{
       return;
     }
     p.micWait = true;
-    try{ await getMic(); }catch(e){ return; }finally{ p.micWait = false; }
+    let mr;
+    try{ mr = new MediaRecorder(await getMic()); }catch(e){ p.micWait = false; releaseMic(); return; }
+    p.micWait = false;
     p.recording = true; d.classList.add("recording"); rec.textContent="■ STOP";
-    const mr = new MediaRecorder(micStream);
     p.mr = mr;
     const chunks = [];
     mr.ondataavailable = e=>chunks.push(e.data);
     mr.onstop = async ()=>{
-      clearTimeout(p.autoStop);
+      clearTimeout(p.autoStop); releaseMic();
       try{
         const blob = new Blob(chunks);
         const ab = await blob.arrayBuffer();
@@ -3211,10 +3233,12 @@ function finishLooperRec(L){
   }
   L.events = L.events.filter(e=>e.off < L.lenBeats);
   if(!L.events.length){
-    L.state = "empty"; looperStatus(L);
-    toast("Nothing recorded — hit record and play along!");
+    const had = L.before && L.before.events.length;
+    looperPutBack(L);
+    toast(had ? "Nothing recorded — your old loop is still here" : "Nothing recorded — hit record and play along!");
     return;
   }
+  L.before = null;
   L.state = "playing"; looperStatus(L);
   const bars = L.lenBeats/4;
   toast(L.label+" loop saved — repeats every "+bars+" bar"+(bars>1?"s":""));
@@ -3222,11 +3246,18 @@ function finishLooperRec(L){
 
 /* 25 Dec 2026: record and stop share a button; a second tap within 0.6 s is a double-tap (it wiped the loop just recorded) */
 function recTapTooSoon(o){ const t = performance.now(); if(t - (o.recTapAt || -1e9) < 600) return true; o.recTapAt = t; return false; }
+/* 26 Dec 2026: the finished loop is kept until the new one has something in it. Cancelling used to erase it. */
+function looperPutBack(L){
+  const b = L.before; L.before = null; L.pending = {};
+  L.events = b ? b.events : []; L.lenBeats = b ? b.lenBeats : 0; L.anchorBeat = b ? b.anchorBeat : 0;
+  L.state = L.events.length ? b.state : "empty"; looperStatus(L);
+}
 function looperToggleRec(L){
   audio();
   if(recTapTooSoon(L)) return;
-  if(L.state==="armed"){ L.state = L.events.length ? "playing" : "empty"; looperStatus(L); return; }
+  if(L.state==="armed"){ looperPutBack(L); return; }
   if(L.state==="recording"){ finishLooperRec(L); return; }
+  L.before = L.events.length ? {events:L.events, lenBeats:L.lenBeats, anchorBeat:L.anchorBeat, state:L.state} : null;
   L.events = []; L.pending = {}; L.lenBeats = 0;
   L.state = "armed"; looperStatus(L);
   if(!playing) startPlay();
@@ -3341,10 +3372,10 @@ function replayKeyNote(ev, t){
     else { toast("Record a loop first — hit ● Record Loop and play along!"); return; }
     looperStatus(L);
   };
-  L.clearBtn.onclick = ()=>{
-    L.events = []; L.pending = {}; L.lenBeats = 0; L.state = "empty";
+  askThenClear(L.clearBtn, ()=>L.events.length || L.before, ()=>{
+    L.events = []; L.pending = {}; L.lenBeats = 0; L.before = null; L.state = "empty";
     looperStatus(L);
-  };
+  });
   looperStatus(L);
 });
 

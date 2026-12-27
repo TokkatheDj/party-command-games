@@ -3783,16 +3783,25 @@ let fobBeepTimes = [];       // timestamps of recent valid beeps for double-clic
 let fobLastMetricUpdate = 0;
 let fobNoiseFloorDb = -80;   // adaptive background noise level
 
+// 26 Dec 2026: a second tap while the mic was starting opened a second mic that nothing could turn off.
+// fobAsk changes whenever the listener is stopped, so a mic that arrives late (Lava already left) is closed at once.
+let fobAsk = 0, fobStarting = false, fobOnAt = 0;
 async function toggleFobTrigger() {
+  if (fobStarting) return;
   if (fobActive) {
+    if (performance.now() - fobOnAt < 600) return;
     stopFobListener();
   } else {
+    const ask = ++fobAsk;
+    fobStarting = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (ask !== fobAsk) { stream.getTracks().forEach(track => track.stop()); return; }
       fobMicStream = stream;
       fobAudioContext = getAudioCtx();
       if (fobAudioContext.state === 'suspended') {
         await fobAudioContext.resume();
+        if (ask !== fobAsk) return;
       }
       const source = fobAudioContext.createMediaStreamSource(stream);
       fobAnalyser = fobAudioContext.createAnalyser();
@@ -3804,6 +3813,7 @@ async function toggleFobTrigger() {
       fobDataArray = new Float32Array(bufferLength);
       
       fobActive = true;
+      fobOnAt = performance.now();
       fobPitchHistory = [];
       fobBeepTimes = [];
       
@@ -3835,6 +3845,8 @@ async function toggleFobTrigger() {
       console.error('Error opening microphone for key fob detector:', err);
       const statusEl = document.getElementById('fob-status');
       if (statusEl) statusEl.textContent = 'Error: Mic access denied or unavailable.';
+    } finally {
+      if (ask === fobAsk) fobStarting = false;
     }
   }
 }
@@ -3847,6 +3859,7 @@ function handleFobHotkey(e) {
 }
 
 function stopFobListener() {
+  fobAsk++; fobStarting = false;
   fobActive = false;
   fobCalibrating = false;
   window.removeEventListener('keydown', handleFobHotkey);
