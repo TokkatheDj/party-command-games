@@ -190,7 +190,7 @@
      release is ignored and it rings on. We can see that happen - the key stays drawn "down" after we let it
      go, on a page where a single press does come back up - and from then on that page gets one note at a
      time: a new note lets go of the last one, and letting go falls back to a note still held underneath. */
-  var phys = [], mono = false, kind = "", suspects = [], presses = new WeakMap(), lit = new WeakMap(), poly = false, newest = null;
+  var phys = [], vels = {}, mono = false, kind = "", suspects = [], presses = new WeakMap(), lit = new WeakMap(), poly = false, newest = null;
 
   function press(raw, k, vel) {
     var s = spot(k), id = nextId++;
@@ -267,7 +267,7 @@
   }
 
   function noteOn(raw, vel) {
-    phys = phys.filter(function (n) { return n !== raw; }); phys.push(raw);
+    phys = phys.filter(function (n) { return n !== raw; }); phys.push(raw); vels[raw] = vel;
     if (held[raw]) release(raw);
     if (mono) heldNotes().forEach(release);
     pressNote(raw, vel);
@@ -345,7 +345,7 @@
     var keep = phys.filter(function (n) { return held[n]; });
     allOff();                                                        // changing the sound under a held key could leave it ringing
     phys = keep.slice();                                             // ... so play the held keys again with the new sound
-    if (keep.length) setTimeout(function () { (mono ? keep.slice(-1) : keep).forEach(function (n) { if (phys.indexOf(n) >= 0 && !held[n]) pressNote(n, 90); }); }, 90);
+    if (keep.length) setTimeout(function () { (mono ? keep.slice(-1) : keep).forEach(function (n) { if (phys.indexOf(n) >= 0 && !held[n]) pressNote(n, vels[n] || 90); }); }, 90);
     if (sel) {
       sel.value = el.value;
       ["input", "change"].forEach(function (t) { sel.dispatchEvent(new Event(t, { bubbles: true })); });
@@ -472,23 +472,20 @@
     }
     tell(c);
   }
-  /* Most synths read their knobs when a note STARTS, so a held note would not change while you hunt for a sound.
-     Play the held keys again as the knob turns and once when it rests. Skipped for knobs that already work on a
-     sounding note: the shared effects everywhere, and pages listed here (null = the whole page is live). */
-  var LIVE = [[/rotary-speaker|vocoda|ondes|silent-keys|harmony-forge|interval-quest|note-rush/, null], [/fm-poly-synth/, /attack|decay|glide/i],
-    [/analog-lead/, /octave|detune|mix|noise|env|attack|decay|sustain/i], [/wave-painter/, /attack/i],
-    [/thicket/, /^(voices|octave|sub|filter|resonance|attack|decay|sustain|voice level)/i]];
-  var EFFECT = /volume|master|reverb|room|space|delay|echo|drive|chorus|tempo|bpm|swell|release|lfo|→|width|dly|rev\b/i, againAt = 0;
-  function needsAgain(name) {
-    for (var i = 0; i < LIVE.length; i++) if (LIVE[i][0].test(location.pathname)) return !!LIVE[i][1] && LIVE[i][1].test(name);
-    return !EFFECT.test(name);
-  }
+  /* Some synths read these knobs only when a note STARTS, so a held note would not change while you hunt for a sound.
+     For those pages and knobs only, play the held keys again as the knob turns and once when it rests. */
+  var AT_START = [[/fm-poly-synth/, /^(attack|decay)/i], [/analog-lead/, /^(octave|detune|mix|noise|env amt|attack|decay|sustain)/i],
+    [/timbre-forge/, /^(osc|noise|env|attack|decay|sustain|rate|depth)/i], [/wave-carver/, /^(detune|spread|sub|cutoff|reso|attack|decay|sustain|env amt|key trk)/i],
+    [/fm-matrix/, /^(ratio|fine|attack|decay|sustain)/i], [/thicket/, /^(voices|analog drift|octave|sub osc|filter|resonance|attack|decay|sustain)/i],
+    [/07-11-wave-painter/, /^attack/i]].filter(function (r) { return r[0].test(location.pathname); })[0];
+  var againAt = 0;
+  function needsAgain(name) { return !!AT_START && AT_START[1].test(name); }
   function playAgain() {
     againAt = Date.now(); clearTimeout(playAgain.t); playAgain.t = null;
     var down = phys.filter(function (n) { return held[n]; });
     if (!down.length) return;
     down.forEach(function (n) { release(n); });
-    (mono ? down.slice(-1) : down).forEach(function (n) { pressNote(n, 90); });
+    (mono ? down.slice(-1) : down).forEach(function (n) { pressNote(n, vels[n] || 90); });
     API.again = (API.again || 0) + 1;
   }
   function again(name) {
@@ -498,13 +495,15 @@
   }
   // the same when a knob is turned with the mouse while a key is held on the keyboard
   function byMouse(el) { controls().some(function (c) { if (c.el === el || c.el.contains(el)) { again(c.name); return true; } }); }
-  addEventListener("input", function (e) { if (e.isTrusted && phys.length && e.target.type === "range") byMouse(e.target); }, true);
-  var knobDown = null;
-  addEventListener("pointerdown", function (e) { knobDown = e.isTrusted && e.target.closest ? e.target.closest(".kd,.dial,.knob") : null; }, true);
-  addEventListener("pointermove", function (e) { if (e.isTrusted && knobDown && phys.length) byMouse(knobDown); }, true);
-  addEventListener("pointerup", function (e) { if (e.isTrusted) knobDown = null; }, true);
-  function tell(c) {
-    again(c.name);
+  if (AT_START) {
+    addEventListener("input", function (e) { if (e.isTrusted && phys.length && e.target.type === "range") byMouse(e.target); }, true);
+    var knobDown = null;
+    addEventListener("pointerdown", function (e) { knobDown = e.isTrusted && e.target.closest ? e.target.closest(".kd,.dial,.knob") : null; }, true);
+    addEventListener("pointermove", function (e) { if (e.isTrusted && knobDown && phys.length) byMouse(knobDown); }, true);
+    addEventListener("pointerup", function (e) { if (e.isTrusted) knobDown = null; }, true);
+  }
+  function tell(c, strip) {
+    if (!strip) again(c.name);
     API.lastControl = c.name;
     say(c.name + (c.drawn ? "" : " " + Math.round(getN(c.el) * 100) + "%"), "on");
     drawMap(c);
@@ -520,7 +519,7 @@
       setN(c.el, modBase.n + (1 - modBase.n) * v / 127);              // back down = back to where the page had it
       if (!v) modBase = null;
     }
-    tell(c);
+    tell(c, true);
   }
 
   /* pitch strip: bends whatever the page is playing, two notes up or down. Nothing is touched until the first bend. */
