@@ -388,7 +388,9 @@
   var MAPKEY = "midi-keys.map", LIGHTKEY = "midi-keys.lights";
   var MAP = { knobs: [[74, 71, 76, 77, 93, 18, 19, 16], [86, 87, 89, 90, 110, 111, 116, 117]], faders: [[82, 83, 85, 17], [14, 15, 30, 31]],
     shiftKnobs: [], shiftFaders: [], steps: [], mod: 1, sustain: 64, shift: 27, turn: 28, shiftTurn: 29, press: 118, shiftPress: 119, loop: 105, stop: 106, play: 107, rec: 108, tap: 109 };
-  try { var saved = JSON.parse(localStorage.getItem(MAPKEY) || "null"); if (saved && saved.map) Object.keys(saved.map).forEach(function (k) { if (k in MAP) MAP[k] = saved.map[k]; }); } catch (e) {}
+  try { var saved = JSON.parse(localStorage.getItem(MAPKEY) || "null"); var known = saved && saved.map && (saved.map.knobs || []).every(function (row) { return MAP.knobs.some(function (k) { return k.join() === row.join(); }); });
+    // knobs that match a known set: the built-in numbers are right for every button too (a slip on the Set-Up page can't undo them)
+    if (saved && saved.map && !known) Object.keys(saved.map).forEach(function (k) { if (k in MAP) MAP[k] = saved.map[k]; }); } catch (e) {}
   var NEVER = /reset|random|surprise|delete|clear|save|export|import|erase|load|download|remove|undo|replace|again|new\b/i;
   var shift = false, bank = 0, last = {}, aim = new WeakMap(), modBase = null, ctl = [], ctlAt = 0;
 
@@ -539,6 +541,7 @@
     pad(36 + (at + by + list.length) % list.length);
   }
 
+  function k0(cc) { return MAP.knobs.some(function (row) { return row.indexOf(cc) >= 0; }); }
   function onControl(cc, v) {
     var at = function (t, flat) { var i = -1; (flat ? [t] : t).forEach(function (row) { if (i < 0) i = row.indexOf(cc); }); return i; };
     var was = last[cc]; last[cc] = v;
@@ -563,6 +566,8 @@
     var sk = at(MAP.shiftKnobs, true), sf = at(MAP.shiftFaders, true), k = at(MAP.knobs), f = at(MAP.faders);
     if (sk < 0 && sf < 0 && k < 0 && f < 0) return;
     var steps = MAP.steps.indexOf(cc) >= 0;                          // this knob sends small steps around 64, not a position
+    var end = !steps && was === v && k0(cc) && (v === 0 || v === 127);   // an endless knob already at its own end, still being turned
+    if (end) was = v ? 125 : 2;
     if (steps ? v === 64 : was === undefined || was === v) return;                      // the first message only tells us where the knob is
     L = layout();
     var up = shift || (k < 0 && sk >= 0) || (f < 0 && sf >= 0);
