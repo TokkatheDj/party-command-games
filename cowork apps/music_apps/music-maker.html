@@ -1909,7 +1909,7 @@ function buildGrid(){
       if(gridState[r][s]) c.classList.add("on");
       c.addEventListener("pointerdown", e=>{
         audio();
-        gridState[r][s] = !gridState[r][s];
+        gridState[r][s] = !gridState[r][s]; handMade[curPat] = true; myBeat[curPat] = null;
         c.classList.toggle("on", gridState[r][s]);
         if(cellPreview && gridState[r][s] && !playing) playDrum(row.fn, ctx.currentTime);
         saveState();
@@ -1932,8 +1932,8 @@ function buildGrid(){
     rnd.style.setProperty("--rowcolor", row.color);
     rnd.addEventListener("pointerdown", ()=>{
       audio();
-      randomizeRow(r);
-      refreshGrid(); saveState();
+      keepMyBeat(); randomizeRow(r);
+      refreshGrid(); saveState(); offerMyBeat("New "+row.name+" row");
     });
     gridEl.appendChild(rnd);
   });
@@ -2017,6 +2017,28 @@ function openSoundMenu(row, anchor){
 }
 
 const ROW_DENSITY = [0.35,0.22,0.5,0.1,0.15,0.12];
+/* 27 Dec 2026: Randomize and Starter Beats used to replace a beat made by hand for good. Now the message has a button that brings it back,
+   and it stays the hand-made beat however many random ones are tried after it. */
+const handMade = {A:false, B:false}, myBeat = {A:null, B:null};
+function keepMyBeat(){
+  if(handMade[curPat] && gridState.some(row=>row.some(Boolean))) myBeat[curPat] = gridState.map(row=>row.slice());
+  handMade[curPat] = false;
+}
+function offerMyBeat(msg){
+  const pat = curPat, mine = myBeat[pat];
+  toast(msg);
+  if(!mine) return;
+  const t = document.getElementById("toast"), b = document.createElement("button");
+  b.id = "bringBack"; b.textContent = "Bring my beat back";
+  b.style.cssText = "pointer-events:auto;white-space:nowrap;margin:6px 0 0 10px;padding:8px 12px;border:0;border-radius:10px;background:#2dd4a7;color:#0b0d14;font:inherit;font-weight:800;cursor:pointer";
+  b.onclick = ()=>{
+    if(curPat !== pat) switchPattern(pat);
+    gridState = mine.map(row=>row.slice()); handMade[pat] = true; myBeat[pat] = null;
+    refreshGrid(); saveState(); toast("Your beat is back!");
+  };
+  t.appendChild(b);
+  clearTimeout(t._h); t._h = setTimeout(()=>{ t.classList.remove("show"); b.remove(); }, 9000);
+}
 function randomizeRow(r){
   gridState[r] = Array.from({length:STEPS},(_,i)=>{
     if(r===0 && i%4===0) return Math.random()<0.85;
@@ -2052,6 +2074,7 @@ function syncStarterBtn(){
 function loadGenreBeat(genre){
   audio();
   const pat = GENRE_BEATS[genre];
+  keepMyBeat();
   gridState = ROWS.map(row=>{
     const arr = Array(STEPS).fill(false);
     (pat[row.name]||[]).forEach(i=>arr[i]=true);
@@ -2060,7 +2083,7 @@ function loadGenreBeat(genre){
   lastGenre = genre;
   try{ localStorage.setItem("mmm-genre", genre); }catch(e){}
   syncStarterBtn();
-  refreshGrid(); saveState(); toast(genre+" beat loaded! Press ▶ Play");
+  refreshGrid(); saveState(); offerMyBeat(genre+" beat loaded! Press ▶ Play");
 }
 const starterBtn = document.getElementById("starterBtn");
 syncStarterBtn();
@@ -2086,8 +2109,9 @@ starterBtn.addEventListener("pointerdown", e=>{
 });
 document.getElementById("randomBtn").onclick = ()=>{
   audio();
+  keepMyBeat();
   ROWS.forEach((row,r)=>randomizeRow(r));
-  refreshGrid(); saveState(); toast("Random beat loaded");
+  refreshGrid(); saveState(); offerMyBeat("Random beat loaded");
 };
 /* 26 Dec 2026: Clear asks first. The first tap changes the button to a question; a second tap clears, and a double-tap does not count. */
 function askThenClear(btn, hasWork, clear){
@@ -3631,7 +3655,9 @@ function loadState(){
     }
   }catch(e){}
   gridState = patterns[curPat];
+  if(localStorageHasBeat()) handMade.A = handMade.B = true; // a beat kept from last time may be hand-made
 }
+function localStorageHasBeat(){ try{ return !!localStorage.getItem("mmm-grid"); }catch(e){ return false; } }
 
 /* A/B pattern switching */
 const patBtns = {A:document.getElementById("patABtn"), B:document.getElementById("patBBtn")};

@@ -12806,6 +12806,7 @@ function collectEditorState(){
   // persist — previously only header fields were saved, so Save/Load and reload
   // silently reverted every customized problem to its factory default.
   state.problems = {};
+  state.typed = typedIn;
   SAVE_MODULES.forEach(function(n){
     var m = window[n];
     if(m && typeof m.serialize === 'function'){
@@ -12831,6 +12832,7 @@ function applyEditorState(state){
     });
   }
   if(state.g6) G6.loadAll(state.g6);
+  typedIn = state.typed ? JSON.parse(JSON.stringify(state.typed)) : {};
   updateAllMeta();
   if(state.subject && SUBJECTS[state.subject]){
     switchSubject(state.subject);
@@ -12849,6 +12851,25 @@ function autoSave(){
     } catch(e){ /* storage not available */ }
   }, 800);
 }
+
+// 27 Dec 2026: "Clear all" and "Randomize" ask first when there is something to lose. The first tap turns the button into a question.
+// Randomize asks only when numbers were typed by hand in that lesson. A double-tap does not count as yes.
+var typedIn = {};
+document.addEventListener('input', function(e){
+  if(e.isTrusted && e.target.closest && e.target.closest('.editor-strip')) typedIn[currentModule] = true;
+}, true);
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('button'), does = b && b.getAttribute('onclick') || '', ask = '';
+  if(/\.clearAll\(/.test(does)){ if(b.closest('.module') && b.closest('.module').querySelector('.prob-list .prow')) ask = 'Clear them all?'; }
+  else if(/^randomizeCurrentModule\(/.test(does) && typedIn[currentModule]) ask = 'Replace the numbers you typed?';
+  if(!ask) return;
+  var now = Date.now(), at = +b.dataset.askAt || 0;
+  if(at && now - at >= 600){ b.innerHTML = b._was; delete b.dataset.askAt; clearTimeout(b._t); delete typedIn[currentModule]; return; }
+  e.stopImmediatePropagation(); e.preventDefault();
+  if(at) return;
+  b._was = b.innerHTML; b.dataset.askAt = now; b.textContent = ask;
+  b._t = setTimeout(function(){ if(b.dataset.askAt){ b.innerHTML = b._was; delete b.dataset.askAt; } }, 5000);
+}, true);
 
 // 26 Dec 2026: typed numbers, added or removed problems and Randomize were never auto-saved, only a lesson change was.
 // Anything done in a problem editor or the teacher panel now starts the auto-save timer.

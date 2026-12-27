@@ -419,5 +419,51 @@
   window.__bmw={state:state,paint:paint,startLevel:startLevel,startFree:startFree,hint:hint};
 })();
 </script>
+<script data-ask="clearBtn">
+/* ask-first (27 Dec 2026): a button that wipes your work asks before it does it. data-ask above names the buttons this page guards.
+   First tap: the button turns into a question. Second tap: it does it. A double-tap does not count as yes; after 5 seconds the question
+   goes away. It only asks when something was made since the last wipe, or this page may have brought work back from last time.
+   The same block sits in many pages. Master copy: projects/bug-proof/lost2/ask-first.js, put in place by guard.py. */
+(function () {
+  var ids = (document.currentScript.getAttribute('data-ask') || '').split(',').map(function (s) { return s.trim(); });
+  var WAIT = 600, SHOW = 5000, made = false, open = null;
+  try {   // only a page that saves can have old work on it
+    made = localStorage.length > 0 && [].some.call(document.scripts, function (s) { return !s.src && !s.hasAttribute('data-ask') && /localStorage\.setItem|indexedDB/.test(s.textContent); });
+  } catch (e) {}
+  function guarded(t) { var b = t && t.closest && t.closest('button,[role=button]'); return b && ids.some(function (i) { return i && (i === b.id || i[0] === '[' && b.matches(i)); }) ? b : null; }
+  function isWork(t) {   // the drawing area, or one of a crowd of look-alike pieces (steps, cells, notes)
+    if (!t || !t.closest) return false;
+    if (t.closest('canvas,svg,textarea,[contenteditable=true]')) return true;
+    for (var e = t, n = 0; e && e !== document.body && n < 3; e = e.parentElement, n++) {
+      var c = e.classList && e.classList[0];
+      if (c && document.getElementsByClassName(c).length >= 8) return true;
+      if (e.parentElement && e.parentElement.children.length >= 8 && e.parentElement !== document.body) return true;
+    }
+    return false;
+  }
+  function close() {
+    if (!open) return;
+    var o = open; open = null; clearTimeout(o.timer);
+    o.b.innerHTML = o.html; o.b.style.minWidth = o.min;
+  }
+  ['pointerdown', 'click', 'input'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (!guarded(e.target) && (ev === 'input' ? e.target.type !== 'range' : isWork(e.target))) made = true; }, true);
+  });
+  document.addEventListener('click', function (e) {
+    var b = guarded(e.target);
+    if (!b) return;
+    if (open && open.b === b) {
+      if (performance.now() - open.at >= WAIT) { close(); made = false; return; }   // yes: let the tap through
+    } else {
+      if (!made) return;
+      close();
+      open = { b: b, html: b.innerHTML, min: b.style.minWidth, at: performance.now(), timer: setTimeout(close, SHOW) };
+      b.style.minWidth = b.offsetWidth + 'px';
+      b.textContent = ids.indexOf(b.id) < 0 || /rand|rnd|shuffle/i.test(b.id + b.textContent) ? 'Replace it?' : 'Clear it?';
+    }
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
+})();
+</script><!-- /ask-first -->
 </body>
 </html>
