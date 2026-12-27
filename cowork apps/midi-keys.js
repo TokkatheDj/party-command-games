@@ -342,7 +342,10 @@
     var sel = el.tagName === "OPTION" ? el.closest("select") : null, words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), name = "";
     while (name.length < 3 && words.nextNode()) name = (name + " " + words.currentNode.data).replace(/\s+/g, " ").trim();
     name = name.slice(0, 24);
+    var keep = phys.filter(function (n) { return held[n]; });
     allOff();                                                        // changing the sound under a held key could leave it ringing
+    phys = keep.slice();                                             // ... so play the held keys again with the new sound
+    if (keep.length) setTimeout(function () { (mono ? keep.slice(-1) : keep).forEach(function (n) { if (phys.indexOf(n) >= 0 && !held[n]) pressNote(n, 90); }); }, 90);
     if (sel) {
       sel.value = el.value;
       ["input", "change"].forEach(function (t) { sel.dispatchEvent(new Event(t, { bubbles: true })); });
@@ -469,7 +472,39 @@
     }
     tell(c);
   }
+  /* Most synths read their knobs when a note STARTS, so a held note would not change while you hunt for a sound.
+     Play the held keys again as the knob turns and once when it rests. Skipped for knobs that already work on a
+     sounding note: the shared effects everywhere, and pages listed here (null = the whole page is live). */
+  var LIVE = [[/rotary-speaker|vocoda|ondes|silent-keys|harmony-forge|interval-quest|note-rush/, null], [/fm-poly-synth/, /attack|decay|glide/i],
+    [/analog-lead/, /octave|detune|mix|noise|env|attack|decay|sustain/i], [/wave-painter/, /attack/i],
+    [/thicket/, /^(voices|octave|sub|filter|resonance|attack|decay|sustain|voice level)/i]];
+  var EFFECT = /volume|master|reverb|room|space|delay|echo|drive|chorus|tempo|bpm|swell|release|lfo|→|width|dly|rev\b/i, againAt = 0;
+  function needsAgain(name) {
+    for (var i = 0; i < LIVE.length; i++) if (LIVE[i][0].test(location.pathname)) return !!LIVE[i][1] && LIVE[i][1].test(name);
+    return !EFFECT.test(name);
+  }
+  function playAgain() {
+    againAt = Date.now(); clearTimeout(playAgain.t); playAgain.t = null;
+    var down = phys.filter(function (n) { return held[n]; });
+    if (!down.length) return;
+    down.forEach(function (n) { release(n); });
+    (mono ? down.slice(-1) : down).forEach(function (n) { pressNote(n, 90); });
+    API.again = (API.again || 0) + 1;
+  }
+  function again(name) {
+    if (!phys.length || !needsAgain(name)) return;
+    if (Date.now() - againAt > 450) playAgain();
+    clearTimeout(playAgain.t); playAgain.t = setTimeout(playAgain, 180);
+  }
+  // the same when a knob is turned with the mouse while a key is held on the keyboard
+  function byMouse(el) { controls().some(function (c) { if (c.el === el || c.el.contains(el)) { again(c.name); return true; } }); }
+  addEventListener("input", function (e) { if (e.isTrusted && phys.length && e.target.type === "range") byMouse(e.target); }, true);
+  var knobDown = null;
+  addEventListener("pointerdown", function (e) { knobDown = e.isTrusted && e.target.closest ? e.target.closest(".kd,.dial,.knob") : null; }, true);
+  addEventListener("pointermove", function (e) { if (e.isTrusted && knobDown && phys.length) byMouse(knobDown); }, true);
+  addEventListener("pointerup", function (e) { if (e.isTrusted) knobDown = null; }, true);
   function tell(c) {
+    again(c.name);
     API.lastControl = c.name;
     say(c.name + (c.drawn ? "" : " " + Math.round(getN(c.el) * 100) + "%"), "on");
     drawMap(c);
