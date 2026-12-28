@@ -12862,6 +12862,7 @@ document.addEventListener('click', function(e){
   var b = e.target.closest && e.target.closest('button'), does = b && b.getAttribute('onclick') || '', ask = '';
   if(/\.clearAll\(/.test(does)){ if(b.closest('.module') && b.closest('.module').querySelector('.prob-list .prow')) ask = 'Clear them all?'; }
   else if(/^randomizeCurrentModule\(/.test(does) && typedIn[currentModule]) ask = 'Replace the numbers you typed?';
+  if(/^randomizeCurrentModule\(/.test(does) && savedAnswers(currentModule).length) ask = 'Erase the answers in this lesson too?';
   if(!ask) return;
   var now = Date.now(), at = +b.dataset.askAt || 0;
   if(at && now - at >= 600){ b.innerHTML = b._was; delete b.dataset.askAt; clearTimeout(b._t); delete typedIn[currentModule]; return; }
@@ -13215,6 +13216,7 @@ function randomizeCurrentModule(){
   Object.keys(reviewFlags).forEach(function(k){ if(k.split(':')[0]===currentModule) delete reviewFlags[k]; });
   var el=document.getElementById('mod-'+currentModule);
   if(el) el.querySelectorAll('.review-flag-btn').forEach(function(b){ b.remove(); });
+  clearAnswers(currentModule);
   putButtonsBack(); updateReviewCount();
 }
 
@@ -13336,7 +13338,33 @@ function printFlagged() {
 
 // 28 Dec 2026: typing in a problem editor redraws the worksheet, which dropped every flag button until the next lesson change.
 var flagTimer = null;
-function putButtonsBack(){ injectToolbars(); injectTips(); injectVideos(); injectReviewButtons(); }
+function putButtonsBack(){
+  injectToolbars(); injectTips(); if(typeof injectVideos === 'function') injectVideos(); injectReviewButtons();
+  if(!studentMode) return;
+  activateInteractive();                                       // Check, Show Answer and the answer boxes
+  document.querySelectorAll('.module.active .prob-final-answer').forEach(function(fa){   // an edited problem: grade the checked answer again
+    var k = fa.dataset.key, was = studentState.results[k], inp = fa.querySelector('input');
+    if((was === 'correct' || was === 'incorrect') && inp && inp.value.trim()) checkProblem(k);
+  });
+  updateProgressPanel();
+}
+// 28 Dec 2026: answers are saved by problem number, so after Randomize an old answer sat on a new problem. Outside Student Mode the
+// saved answers are not in memory: load them first, or saving would erase every other lesson's answers.
+function savedAnswers(mod){
+  if(!studentMode) loadStudentState();
+  var out = [];
+  ['results','selections','inputs'].forEach(function(part){
+    Object.keys(studentState[part]).forEach(function(k){ if(k.split(':')[0] === mod && studentState[part][k] !== '') out.push([part, k]); });
+  });
+  return out;
+}
+function clearAnswers(mod){
+  var old = savedAnswers(mod);
+  if(!old.length) return;
+  old.forEach(function(x){ delete studentState[x[0]][x[1]]; });
+  lastCelebratedModule = null;
+  saveStudentState();
+}
 ['input','click','change'].forEach(function(ev){
   document.addEventListener(ev, function(e){
     if(e.target && e.target.closest && e.target.closest('.editor-strip, #teacher-panel')){ clearTimeout(flagTimer); flagTimer = setTimeout(putButtonsBack, 200); }
