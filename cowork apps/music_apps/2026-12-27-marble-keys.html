@@ -36,6 +36,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 #board{position:relative;flex:1 1 0;min-height:0;border:3px solid var(--dark);border-top:0;border-radius:0 0 12px 12px;overflow:hidden;background:linear-gradient(#ecd1a2,#dcb67f);margin-top:-7px}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #say{min-height:22px;margin:0;font-size:16px}
+@media(max-width:800px){.building #say{min-height:44px}}@media(max-width:480px){.building #say{font-size:14px;line-height:19px;min-height:38px}}/* room for two lines, so the board never shifts under a finger */
 #win{box-shadow:0 8px 24px rgba(50,28,8,.4);position:absolute;left:50%;top:14%;transform:translateX(-50%);background:#fff8ea;border:3px solid var(--dark);border-radius:16px;padding:12px 20px;text-align:center;display:none;max-width:94%}
 #win.on{display:block;animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
 #win.on #stars span{display:inline-block;animation:star .5s cubic-bezier(.3,1.8,.5,1) backwards}
@@ -184,22 +185,23 @@ function layout(){
 
 /* ---------- puzzles ---------- */
 // ramp {l,r,row,dir,flip}: catches a marble anywhere between lanes l and r and lets it go at lane l (dir -1) or r (dir 1). A flip ramp tips the other way after each marble.
-// Made puzzles can also have stars {row,l} to pass through, one-way tunnels [in,out], and painted cups (P.paint: cup lane -> note) that take only that key's marbles.
+// Made puzzles can also have stars {row,l} to pass through, one-way tunnels [in,out] that may go up or down, and painted cups (P.paint: cup lane -> note) that take only that key's marbles.
 const ST=P=>P.stars||[],TU=P=>P.tun||[],NEAR=.6,meets=(o,row,lane)=>o.row===row&&Math.abs(o.l-lane)<=NEAR;
 // Does this board catch this marble? Boards that reach the wall catch the outside keys too (P.edge: every puzzle made since the evening of 27 Dec). A painted board lets other notes fall past.
 const over=(P,q,lane,midi)=>(lane>q.l||P.edge&&q.l===0&&lane===0)&&(lane<q.r||P.edge&&q.r===14&&lane===14)&&(q.note===undefined||q.note===midi%12);
-function drop(P,lane,dirs){const midi=midiAt[lane],d=dirs.slice(),path=[];let got=0;for(let row=0;row<P.rows;row++){const i=P.ramps.findIndex(q=>q.row===row&&over(P,q,lane,midi));if(i>=0){const q=P.ramps[i];path.push(i);lane=d[i]>0?q.r:q.l;if(q.flip)d[i]=-d[i];continue;}
-  ST(P).forEach((o,k)=>{if(meets(o,row,lane))got|=1<<k;});const t=TU(P).find(t=>meets(t[0],row,lane));if(t){lane=t[1].l;row=t[1].row;}}return{lane,d,path,got};}
+// A tunnel may go up. A marble that comes back to the same tunnel with every board tipped the same way would go round for ever: that is a loop, and it never lands.
+function drop(P,lane,dirs){const midi=midiAt[lane],d=dirs.slice(),path=[],seen=new Set;let got=0;for(let row=0;row<P.rows;row++){const i=P.ramps.findIndex(q=>q.row===row&&over(P,q,lane,midi));if(i>=0){const q=P.ramps[i];path.push(i);lane=d[i]>0?q.r:q.l;if(q.flip)d[i]=-d[i];continue;}
+  ST(P).forEach((o,k)=>{if(meets(o,row,lane))got|=1<<k;});const i2=TU(P).findIndex(t=>meets(t[0],row,lane));if(i2>=0){const k=i2+":"+d.join();if(seen.has(k))return{lane:-9,d,path,got,loop:true};seen.add(k);const t=TU(P)[i2];lane=t[1].l;row=t[1].row;}}return{lane,d,path,got};}
 const cupAt=(P,l)=>P.cups.findIndex(c=>Math.abs(c-l)<=P.tol);
 const takes=(P,i,midi)=>{const n=P.paint&&P.paint[P.cups[i]];return n===undefined||n===midi%12;};
 function solve(P){                                     // fewest marbles, can every position still be won, and which cups and stars can be reached at all
- const fl=P.ramps.map((q,i)=>q.flip?i:-1).filter(i=>i>=0),nf=fl.length,F=1<<nf,nc=P.cups.length,all=(1<<nc+ST(P).length)-1,N=F*(all+1),go=[];
- for(let c=0;c<F;c++){const dirs=P.ramps.map(q=>q.dir);fl.forEach((i,b)=>{if(c>>b&1)dirs[i]=-dirs[i];});go.push(LANES.map(l=>{const o=drop(P,l,dirs),k=cupAt(P,o.lane);let e=0;fl.forEach((i,b)=>{if(o.d[i]!==P.ramps[i].dir)e|=1<<b;});return[e,(k>=0&&takes(P,k,midiAt[l])?1<<k:0)|o.got<<nc];}));}
+ const fl=P.ramps.map((q,i)=>q.flip?i:-1).filter(i=>i>=0),nf=fl.length,F=1<<nf,nc=P.cups.length,all=(1<<nc+ST(P).length)-1,N=F*(all+1),go=[];let loop=false;
+ for(let c=0;c<F;c++){const dirs=P.ramps.map(q=>q.dir);fl.forEach((i,b)=>{if(c>>b&1)dirs[i]=-dirs[i];});go.push(LANES.map(l=>{const o=drop(P,l,dirs),k=cupAt(P,o.lane);let e=0;if(o.loop)loop=true;fl.forEach((i,b)=>{if(o.d[i]!==P.ramps[i].dir)e|=1<<b;});return[e,(k>=0&&takes(P,k,midiAt[l])?1<<k:0)|o.got<<nc];}));}
  // a chord can tip boards in ways single marbles never do, so "safe" looks at every position, not only the usual ones
  const seen=new Int32Array(N).fill(-1),Q=[0];seen[0]=0;let best=1e9,reach=0;for(let h=0;h<Q.length;h++){const k=Q[h],c=k%F,f=k/F|0;if(f===all){best=Math.min(best,seen[k]);continue;}for(const [e,g] of go[c]){const j=e+F*(f|g);if(seen[j]<0){seen[j]=seen[k]+1;Q.push(j);}}}
  const tips=[0],had=new Set(tips);for(const c of tips)for(const [e,g] of go[c]){reach|=g;if(!had.has(e)){had.add(e);tips.push(e);}}
  const good=new Uint8Array(N);let n=0;for(let c=0;c<F;c++){good[c+F*all]=1;n++;}for(let more=true;more;){more=false;for(let k=N-1;k>=0;k--){if(good[k])continue;const f=k/F|0;if(go[k%F].some(([e,g])=>good[e+F*(f|g)])){good[k]=1;n++;more=true;}}}
- return{best,safe:n===N,reach};}
+ return{best,safe:n===N,reach,loop};}
 function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const made={};
 function puzzle(kind,n){
@@ -305,7 +307,7 @@ function stepPuzzle(dt){
    else m.y=rampY(q,clamp(m.x/U-.5,q.l+.3,q.r-.3))-m.r-3;}
   else{m.vy+=g*dt;m.y+=m.vy*dt;const from=m.row===undefined?-1:m.row;
    if(!m.done){ST(G.P).forEach((o,k)=>{if(o.row>from&&Math.abs(o.l-m.lane)<=NEAR&&m.y>=rowY(o.row)&&!(m.stars||(m.stars=new Set)).has(k)){m.stars.add(k);catchStar(m,k);}});
-    const t=TU(G.P).find(t=>t[0].row>from&&Math.abs(t[0].l-m.lane)<=NEAR&&m.y>=rowY(t[0].row));if(t){tapIf(.4);m.lane=t[1].l;m.x=X(m.lane);m.row=t[1].row;m.y=rowY(m.row);m.vy=H*.15;}}
+    const t=TU(G.P).find(t=>t[0].row>from&&Math.abs(t[0].l-m.lane)<=NEAR&&m.y>=rowY(t[0].row));if(t){m.hops=(m.hops||0)+1;if(m.hops>40)m.done=m.out=1;if(m.hops<=8)tapIf(.4);m.lane=t[1].l;m.x=X(m.lane);m.row=t[1].row;m.y=rowY(m.row);m.vy=H*.15;}}
    if(!m.done)for(const q of G.ramps)if(q.row>(m.row===undefined?-1:m.row)&&over(G.P,q,m.lane,m.midi)&&m.y+m.r+3>=rampY(q,m.lane)){m.q=q;m.go=q.dir;q.on++;m.y=rampY(q,m.lane)-m.r-3;tapIf(.5);break;}
    if(!m.done&&m.y>H-CH()*.55){m.done=1;landed(m);if(!m.out){marbles.splice(i--,1);G.trails.push(m.trail);continue;}G.trails.push(m.trail);if(G.trails.length>3)G.trails.shift();}
    if(m.y>H+m.r*2){marbles.splice(i--,1);if(G.build&&!marbles.length){G.got.fill(0);for(const q of G.ramps){q.dir=G.P.ramps[G.ramps.indexOf(q)].dir;q.tip=false;}}continue;}}
@@ -370,28 +372,34 @@ function tunnel(x,y,i,into){const w=U*.5,h=Math.min(U*.3,H*.035);cx.lineWidth=Ma
  cx.fillStyle=into?"#fff":"#1c0f22";cx.textAlign="center";cx.font=`700 ${Math.max(10,h*1.5)}px "Trebuchet MS",sans-serif`;cx.fillText(i+1,x,y+Math.max(10,h*1.5)*.36);}
 // How far a board is drawn. Its high end reaches the wall and blocks the outside key; its low end stops short, so a marble drops off the end and never through the wood. A tipping board slides across as it tips (q.a goes from -1 to 1).
 const ends=(P,q)=>[P.edge&&q.l===0?.32-.62*(1+q.a)/2:q.l+.32,P.edge&&q.r===14?13.68+.62*(1-q.a)/2:q.r-.32];
+// where the piece in hand will land
+function landing(P,h){cx.save();cx.setLineDash([7,6]);cx.lineCap="butt";cx.strokeStyle="#4a2f1a";cx.fillStyle="rgba(255,248,234,.55)";cx.lineWidth=2.5;cx.beginPath();const q=h.q;
+ if(!q)rr(X(h.cup)-U*.46,H-CH()-2,U*.92,CH(),6);else if(q.r===undefined)cx.arc(X(q.l),rowY(q.row),U*.48,0,7);else rr(X(q.l+.2),rowY(q.row)-9,(q.r-q.l-.4)*U,22,11);cx.fill();cx.stroke();cx.restore();}
 function drawPuzzle(){
  const h=CH(),P=G.P;if(G.build)drawShelves();
  G.trails.forEach(t=>{cx.fillStyle=col(t.c,38);cx.globalAlpha=.45;for(let i=0;i<t.length;i+=2){cx.beginPath();cx.arc(t[i][0]*W,t[i][1]*H,2.6,0,7);cx.fill();}cx.globalAlpha=1;});
- for(const q of G.ramps){const [a,b]=ends(P,q),ya=rampY(q,a),yb=rampY(q,b);cx.lineCap="round";
+ const hand=held&&G.build?held:null,late=[],lift=(mine,f)=>{if(!mine){f();return;}late.push(()=>{const k=hand.back===undefined?1:hand.back*hand.back;cx.save();cx.translate(hand.ox*k,hand.oy*k);f();cx.restore();});};   // the piece in hand is drawn last, on top
+ if(hand&&hand.back===undefined)landing(P,hand);
+ for(const q of G.ramps)lift(hand&&hand.q&&P.ramps[G.ramps.indexOf(q)]===hand.q,()=>{const [a,b]=ends(P,q),ya=rampY(q,a),yb=rampY(q,b);cx.lineCap="round";
   cx.strokeStyle="rgba(60,35,12,.25)";cx.lineWidth=10;cx.beginPath();cx.moveTo(X(a)+2,ya+9);cx.lineTo(X(b)+2,yb+9);cx.stroke();
   cx.strokeStyle=q.flip?"#1f4a70":"#6d3f1c";cx.lineWidth=10;cx.beginPath();cx.moveTo(X(a),ya+4);cx.lineTo(X(b),yb+4);cx.stroke();const pt=q.note!==undefined;cx.strokeStyle=pt?col(q.note,52):q.flip?"#5c9bd0":"#b97a42";cx.lineWidth=pt?7:4;cx.beginPath();cx.moveTo(X(a),ya+2);cx.lineTo(X(b),yb+2);cx.stroke();
   const nail=(l,z)=>put(pic("brass"+(z>4),z,1.03,brass(z>4)),X(l),rampY(q,l)+4,z);if(q.flip)nail((q.l+q.r)/2,7);else{nail(a+.12,2.6);nail(b-.12,2.6);}
-  if(pt){const l=(q.l+q.r)/2,z=clamp(U*.24,7.5,13);if(q.flip)disc(cx,X(l),rampY(q,l)+3,z+3.5,"#c98d1c");disc(cx,X(l),rampY(q,l)+3,z,"#fff8ea");cx.fillStyle="#3a2413";cx.textAlign="center";cx.font=`700 ${z*1.45}px "Trebuchet MS",sans-serif`;cx.fillText(NAMES[q.note],X(l),rampY(q,l)+3+z*.52);}}
- TU(P).forEach((t,i)=>{tunnel(X(t[0].l),rowY(t[0].row),i,true);tunnel(X(t[1].l),rowY(t[1].row),i,false);});if(G.build&&K.half)tunnel(X(K.half.l),rowY(K.half.row),TU(P).length,true);
- ST(P).forEach((o,i)=>{const lit=G.got[i],z=U*.42*(lit||calmMotion.matches?1:1+.07*Math.sin(clock*3+i));starAt(cx,X(o.l),rowY(o.row),z,lit?"#ffd93d":"#fff3c4",lit?"#b36b00":"#8a5a10");if(G.build&&K.badStars.includes(i))asks(X(o.l)+z,rowY(o.row)-z*.7,Math.max(8,U*.24));});
+  if(pt){const l=(q.l+q.r)/2,z=clamp(U*.24,7.5,13);if(q.flip)disc(cx,X(l),rampY(q,l)+3,z+3.5,"#c98d1c");disc(cx,X(l),rampY(q,l)+3,z,"#fff8ea");cx.fillStyle="#3a2413";cx.textAlign="center";cx.font=`700 ${z*1.45}px "Trebuchet MS",sans-serif`;cx.fillText(NAMES[q.note],X(l),rampY(q,l)+3+z*.52);}});
+ TU(P).forEach((t,i)=>t.forEach((o,k)=>lift(hand&&o===hand.q,()=>tunnel(X(o.l),rowY(o.row),i,!k))));if(G.build&&K.half)tunnel(X(K.half.l),rowY(K.half.row),TU(P).length,true);
+ ST(P).forEach((o,i)=>lift(hand&&o===hand.q,()=>{const lit=G.got[i],z=U*.42*(lit||calmMotion.matches?1:1+.07*Math.sin(clock*3+i));starAt(cx,X(o.l),rowY(o.row),z,lit?"#ffd93d":"#fff3c4",lit?"#b36b00":"#8a5a10");if(G.build&&K.badStars.includes(i))asks(X(o.l)+z,rowY(o.row)-z*.7,Math.max(8,U*.24));}));
  for(const m of marbles)ball(m.x,m.y,m.r,m.midi,1,m.spin);
- P.cups.forEach((c,i)=>{const w=U*(P.tol>.5?.98:.78),x=X(c)-w/2,y=H-h,f=G.full[i],cup=()=>{cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w*.1,H-3);cx.lineTo(x+w*.9,H-3);cx.lineTo(x+w,y);},pulse=calmMotion.matches?.8:.62+.38*Math.sin(clock*3+i);
+ P.cups.forEach((c,i)=>lift(hand&&c===hand.cup,()=>{const w=U*(P.tol>.5?.98:.78),x=X(c)-w/2,y=H-h,f=G.full[i],cup=()=>{cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w*.1,H-3);cx.lineTo(x+w*.9,H-3);cx.lineTo(x+w,y);},pulse=calmMotion.matches?.8:.62+.38*Math.sin(clock*3+i);
   if(!f){const g=cx.createRadialGradient(X(c),y+h*.3,2,X(c),y+h*.3,w*1.45);g.addColorStop(0,`rgba(255,232,80,${pulse})`);g.addColorStop(.5,`rgba(255,206,40,${.6*pulse})`);g.addColorStop(1,"rgba(255,200,40,0)");cx.fillStyle=g;cx.fillRect(x-w*1.2,y-h*2,w*3.4,h*3);}
   else{cup();cx.fillStyle="rgba(120,215,155,.5)";cx.fill();const t=clock-(G.wonAt??-9)-i*.12,hop=t>0&&t<2.1&&!calmMotion.matches?Math.abs(Math.sin(t*4.5))*h*.5*(1-t/2.1):0;ball(X(c),y+h*.5-hop,Math.min(R*1.05,w*.42),f,1,hop*.1);}
   if(!f){cup();cx.fillStyle="rgba(255,240,150,.55)";cx.fill();}cx.fillStyle="rgba(255,255,255,.4)";cx.beginPath();cx.moveTo(x+w*.13,y+h*.1);cx.lineTo(x+w*.24,y+h*.1);cx.lineTo(x+w*.27,H-9);cx.lineTo(x+w*.19,H-9);cx.fill();
   const note=P.paint&&P.paint[c];if(!f&&note!==undefined){cup();cx.globalAlpha=.85;cx.fillStyle=col(note,46);cx.fill();cx.globalAlpha=1;const z=Math.min(w*.36,h*.34);disc(cx,X(c),y+h*.52,z,"#fff8ea");cx.fillStyle="#3a2413";cx.textAlign="center";cx.font=`700 ${z*1.45}px "Trebuchet MS",sans-serif`;cx.fillText(NAMES[note],X(c),y+h*.52+z*.52);}if(G.build&&K.bad.includes(c))asks(X(c),y-h*.1,h*.3);
-  cx.lineWidth=5;cx.lineJoin="round";cx.strokeStyle="#4a2f1a";cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w*.1,H-3);cx.lineTo(x+w*.9,H-3);cx.lineTo(x+w,y);cx.stroke();cx.strokeStyle=f?"#2f7d4f":"#ffc52e";cx.lineWidth=2.5;cx.stroke();});}
+  cx.lineWidth=5;cx.lineJoin="round";cx.strokeStyle="#4a2f1a";cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w*.1,H-3);cx.lineTo(x+w*.9,H-3);cx.lineTo(x+w,y);cx.stroke();cx.strokeStyle=f?"#2f7d4f":"#ffc52e";cx.lineWidth=2.5;cx.stroke();}));late.forEach(f=>f());}
 let lastT=0,acc=0;
 function frame(t){
  requestAnimationFrame(frame);const dt=Math.min(.05,(t-lastT)/1000||0);lastT=t;
  const busy=marbles.length||sparks.length||bars.length||pegs.some(p=>p.hit>0)||lines.some(l=>l.hit>0)||(G&&(!calmMotion.matches||G.ramps.some(q=>q.a!==q.dir)));if(!busy&&!dirty)return;dirty=false;
  clock+=dt;acc+=dt;while(acc>=1/180){acc-=1/180;G?stepPuzzle(1/180):stepFree(1/180);}
+ if(held&&held.back!==undefined){held.back-=dt*7;if(held.back<=0)held=null;dirty=true;}
  for(const l of lines)if(l.hit>0){l.hit=Math.max(0,l.hit-dt*5);dirty=true;}
  for(const p of pegs)if(p.hit>0)p.hit=Math.max(0,p.hit-dt*5);
  for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=(s.g||420)*dt;if(s.w){s.a+=s.s*dt;s.vy=Math.min(s.vy,170);}s.life-=dt*(s.k||1.5);if(s.life<=0||s.y>H+20)sparks.splice(i,1);}
@@ -426,7 +434,7 @@ const spotClash=(P,o)=>P.ramps.some(q=>q.row===o.row&&o.l>=q.l&&o.l<=q.r)||spots
 const MAXS=3,MAXT=2,WHITE=[0,2,4,5,7,9,11];
 const legal=P=>P.ramps.length<=MAXB&&P.ramps.filter(q=>q.flip).length<=MAXF&&P.cups.length<=MAXC&&ST(P).length<=MAXS&&TU(P).length<=MAXT&&P.ramps.every(q=>q.l>=0&&q.r<=14&&!clash(P,q))&&spots(P).every(o=>o.l>=0&&o.l<=14&&!spotClash(P,o))&&P.cups.every((c,i)=>P.cups.every((o,j)=>i===j||Math.abs(o-c)>1));
 const byPlace=(a,b)=>a.row-b.row||a.l-b.l;
-function tidy(P){P.ramps.sort(byPlace);P.cups.sort((a,b)=>a-b);if(P.stars)P.stars.sort(byPlace);if(P.tun){for(const t of P.tun)if(t[1].row<t[0].row)t.reverse();P.tun.sort((a,b)=>byPlace(a[0],b[0]));}if(P.paint)for(const c in P.paint)if(!P.cups.includes(+c))delete P.paint[c];return P;}   // a tunnel always comes out lower down, so no marble can go round for ever
+function tidy(P){P.ramps.sort(byPlace);P.cups.sort((a,b)=>a-b);if(P.stars)P.stars.sort(byPlace);if(P.paint)for(const c in P.paint)if(!P.cups.includes(+c))delete P.paint[c];return P;}   // tunnels stay exactly as they were placed: way in first, and tunnel 1 stays tunnel 1
 // Codes: "3" is what the maker writes now; stars, tunnels and paint are added only when used. "1" and "2" are puzzles made before boards could reach the wall, and keep their old rules.
 const hue=n=>n===undefined?0:WHITE.indexOf(n)+1;
 function encode(P){const at=o=>B64[o.row*15+o.l],cp=P.cups.map(c=>hue(P.paint&&P.paint[c])),a=P.ramps.map(q=>{const v=q.row<<8|q.l<<4|(q.r-q.l-2)<<2|(q.flip?2:0)|(q.dir>0?1:0);return B64[v>>6]+B64[v&63];}).join("")+"."+P.cups.map(c=>c.toString(16)).join(""),rest="."+ST(P).map(at).join("")+"."+TU(P).flat().map(at).join("");
@@ -445,8 +453,9 @@ function decode(t){
 const draftOf=c=>{const P=decode(c)||decode("3.");P.edge=true;return P;};
 function judge(P){            // can it be solved, whatever is played first? If not, say what to change
  if(!P.cups.length)return{say:"Tap the bottom to put in a cup.",bad:[]};if(!P.ramps.length)return{say:"Now tap a shelf to put in a board.",bad:[]};
- const s=solve(P),bad=P.cups.filter((c,i)=>!(s.reach>>i&1)),badStars=ST(P).map((o,i)=>i).filter(i=>!(s.reach>>P.cups.length+i&1));
- if(bad.length)return{say:P.paint&&bad.some(c=>P.paint[c]!==undefined)?"No key of that color can reach the cup with the question mark yet. Move it, repaint it, or change a board.":"No key can reach the cup with the question mark yet. Move it, or change a board.",bad,badStars};
+ const s=solve(P);if(s.loop)return{say:"A marble can go round and round and never land. Move a tunnel end, or put a board in the way.",bad:[]};
+ const bad=P.cups.filter((c,i)=>!(s.reach>>i&1)),badStars=ST(P).map((o,i)=>i).filter(i=>!(s.reach>>P.cups.length+i&1));
+ if(bad.length)return{say:P.paint&&bad.some(c=>P.paint[c]!==undefined)?"No key of that color reaches the cup with the question mark. Move or repaint it, or turn a board.":"No key can reach the cup with the question mark yet. Move it, or change a board.",bad,badStars};
  if(badStars.length)return{say:"No key can reach the star with the question mark yet. Move it, or change a board.",bad,badStars};
  if(!s.safe||s.best>=1e9)return{say:"This one can get stuck. Try turning a blue board.",bad:[]};
  P.par=s.best;return{ok:true,bad:[],say:`It works! It can be solved with ${s.best} ${s.best===1?"marble":"marbles"}.`};}
@@ -500,7 +509,7 @@ $("mkIdea").onclick=()=>{const P=idea();change(D=>{for(const k of ["ramps","cups
 function idea(){const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));let last=null;for(let t=0;t<900;t++){const P=decode("3."),n=ri(3,6),fl=ri(0,2);for(let k=0;k<50&&P.ramps.length<n;k++){const w=ri(2,4),l=ri(0,14-w),q={row:ri(0,3),l,r:l+w,dir:Math.random()<.5?-1:1,flip:P.ramps.length<fl};if(!clash(P,q))P.ramps.push(q);}
   for(let k=0;k<30&&P.cups.length<2;k++){const c=ri(1,13);if(P.cups.every(o=>Math.abs(o-c)>1))P.cups.push(c);}
   const put=()=>{for(let k=0;k<30;k++){const o={row:ri(0,3),l:ri(0,14)};if(!spotClash(P,o))return o;}return null;};
-  if(t%2){const o=put();if(o)P.stars.push(o);}if(t%3===0){const a=put();if(a){P.tun=[[a,a]];const b=put();if(b&&(b.row!==a.row||Math.abs(b.l-a.l)>1))P.tun=[[a,b]];else P.tun=[];}}if(t%4===0)P.paint[P.cups[0]]=WHITE[ri(0,6)];if(t%5===0)P.ramps[ri(0,P.ramps.length-1)].note=WHITE[ri(0,6)];
+  if(t%2){const o=put();if(o)P.stars.push(o);}if(t%3===0){const a=put();if(a){P.tun=[[a,a]];const b=put();if(b&&(b.row!==a.row||Math.abs(b.l-a.l)>1))P.tun=[a.row<=b.row?[a,b]:[b,a]];else P.tun=[];}}if(t%4===0)P.paint[P.cups[0]]=WHITE[ri(0,6)];if(t%5===0)P.ramps[ri(0,P.ramps.length-1)].note=WHITE[ri(0,6)];
   tidy(P);if(!legal(P)||!judge(P).ok)continue;last=P;if(P.par>1&&P.cups.some(c=>drop(P,c,P.ramps.map(q=>q.dir)).path.length))return P;}return last||decode("3AF.9");}
 $("mkClear").onclick=()=>change(P=>{P.ramps=[];P.cups=[];P.stars=[];P.tun=[];K.note="Cleared. Undo brings it back.";});
 for(const b of $("tool").children)b.onclick=()=>{K.tool=b.dataset.t;K.half=null;K.note={star:"Tap a shelf to hang a star. A marble has to pass through it.",tun:"Tap where the marble goes in.",paint:"Pick a color, then tap a cup or a board. It will only catch that key\u2019s marbles."}[K.tool]||"";makeUI();};
@@ -511,14 +520,30 @@ function drawShelves(){
 // one finger: tap empty shelf = board, tap a board = turn it, drag a board = move it, tap the bottom = cup
 let grab=null;
 const spot=e=>{const r=cv.getBoundingClientRect(),y=e.clientY-r.top;let row=0;for(let i=1;i<4;i++)if(Math.abs(rowY(i)-y)<Math.abs(rowY(row)-y))row=i;return{lane:(e.clientX-r.left)/U-.5,row,cup:y>H-CH()-8};};
-const pieceAt=o=>o.cup?null:spots(K.draft).find(b=>b.row===o.row&&Math.abs(b.l-o.lane)<=.6)||K.draft.ramps.find(q=>q.row===o.row&&o.lane>=q.l-.2&&o.lane<=q.r+.2)||null;
+// the nearest piece within reach. A drag may start a little further away than a tap.
+function pieceAt(o,z=.6,e=.2){if(o.cup)return null;let best=null,far=9;for(const b of spots(K.draft))if(b.row===o.row&&Math.abs(b.l-o.lane)<=z&&Math.abs(b.l-o.lane)<far){best=b;far=Math.abs(b.l-o.lane);}if(best&&z===.6)return best;
+ for(const q of K.draft.ramps){const d=Math.max(0,q.l-o.lane,o.lane-q.r);if(q.row===o.row&&d<=e&&d<far){best=q;far=d;}}return best;}
 const place=q=>q.r===undefined?{l:q.l,row:q.row}:{l:q.l,r:q.r,row:q.row};
-cv.addEventListener("pointerdown",e=>{if(!building()||e.button>0||grab)return;e.preventDefault();const o=spot(e),q=pieceAt(o);grab={id:e.pointerId,x:e.clientX,y:e.clientY,q,o,was:q&&place(q)};});
-addEventListener("pointermove",e=>{const g=grab;if(!g||g.id!==e.pointerId||!g.q||K.tool==="0")return;if(!g.drag&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<Math.max(10,U*.4))return;g.drag=true;
- const o=spot(e),board=g.was.r!==undefined,w=board?g.was.r-g.was.l:0,l=clamp(Math.round(g.was.l+o.lane-g.o.lane),0,14-w),t={l,row:o.cup?3:o.row};if(board)t.r=l+w;const old=place(g.q);if(t.l===old.l&&t.row===old.row)return;Object.assign(g.q,t);if(legal(K.draft))begin(K.draft);else Object.assign(g.q,old);});
-addEventListener("pointercancel",e=>{if(grab&&grab.id===e.pointerId){if(grab.q)Object.assign(grab.q,grab.was);grab=null;if(building())load();}});
-addEventListener("pointerup",e=>{const g=grab;if(!g||g.id!==e.pointerId)return;grab=null;if(!building())return;
- if(g.drag){const to=place(g.q);Object.assign(g.q,g.was);change(()=>Object.assign(g.q,to));return;}
+// The piece in hand follows the finger exactly. A dashed outline shows where it will land: the nearest free place. held={q or cup, ox, oy}: how far it is drawn from there.
+let held=null;
+const far=()=>Math.max(10,U*.4);
+cv.addEventListener("pointerdown",e=>{if(!building()||e.button>0||grab)return;e.preventDefault();held=null;const o=spot(e),q=pieceAt(o);grab={id:e.pointerId,x:e.clientX,y:e.clientY,q,o,P:K.draft,go:0,slack:e.pointerType==="mouse"?3:7,was:q&&place(q)};});
+function take(g){                  // the drag has begun: which piece is it?
+ if(g.o.cup){let i=-1;K.draft.cups.forEach((c,j)=>{const d=Math.abs(c-g.o.lane);if(d<=1&&(i<0||d<Math.abs(K.draft.cups[i]-g.o.lane)))i=j;});if(i<0)return false;g.i=i;g.was={cup:K.draft.cups[i]};return true;}
+ if(!g.q){g.q=pieceAt(g.o,1.3,1);if(!g.q)return false;g.was=place(g.q);}return true;}
+function lay(g,t){const P=K.draft;if(t.cup===undefined){Object.assign(g.q,t);return;}const old=P.cups[g.i],c=P.paint[old];if(old===t.cup)return;delete P.paint[old];if(c!==undefined)P.paint[t.cup]=c;P.cups[g.i]=t.cup;}
+const now=g=>g.i===undefined?place(g.q):{cup:K.draft.cups[g.i]},same=(a,b)=>a.l===b.l&&a.row===b.row&&a.cup===b.cup;
+function aim(g,dx,dy){const P=K.draft,old=now(g);let best=null,near=1e9;
+ if(g.i!==undefined){const x=clamp(g.was.cup+dx/U,0,14);for(const n of LANES)if(Math.abs(n-x)<near&&P.cups.every((c,j)=>j===g.i||Math.abs(c-n)>1)){near=Math.abs(n-x);best={cup:n};}
+  lay(g,best||old);const t=now(g);held={cup:t.cup,ox:(x-t.cup)*U,oy:clamp(dy,-H*.12,0)};if(!same(t,old))begin(P);dirty=true;return;}
+ const w=g.was.r===undefined?0:g.was.r-g.was.l,x=clamp(g.was.l+dx/U,0,14-w),y=clamp(rowY(g.was.row)+dy,rowY(0)-H*.05,rowY(3)+H*.05);
+ for(let row=0;row<4;row++)for(let l=0;l<=14-w;l++){const d=Math.hypot((l-x)*U,rowY(row)-y);if(d>=near)continue;const t=w?{l,r:l+w,row}:{l,row};Object.assign(g.q,t);if(legal(P)&&!(K.half&&spotClash(P,K.half))){near=d;best=t;}}
+ Object.assign(g.q,best||old);const t=now(g);held={q:g.q,ox:(x-t.l)*U,oy:y-rowY(t.row)};if(!same(t,old))begin(P);dirty=true;}
+addEventListener("pointermove",e=>{const g=grab;if(!g||g.id!==e.pointerId||K.tool==="0"||g.no)return;if(K.draft!==g.P){grab=held=null;return;}const dx=e.clientX-g.x,dy=e.clientY-g.y,z=Math.hypot(dx,dy);g.go=Math.max(g.go,z);
+ if(!g.drag){if(z<g.slack)return;if(!take(g)){g.no=true;return;}g.drag=true;cv.style.cursor="grabbing";}aim(g,dx,dy);});
+addEventListener("pointercancel",e=>{if(grab&&grab.id===e.pointerId){if(grab.drag&&K.draft===grab.P)lay(grab,grab.was);grab=held=null;if(building())load();}});
+addEventListener("pointerup",e=>{const g=grab;if(!g||g.id!==e.pointerId)return;grab=null;if(!building()||K.draft!==g.P){held=null;return;}
+ if(g.drag){const to=now(g),h=held;lay(g,g.was);if(!same(to,g.was)||g.go>=far()){const half=K.half;change(()=>{lay(g,to);if(half){K.half=half;K.note="Now tap where the marble comes out. It can be higher or lower.";}});held=h&&!calmMotion.matches?{...h,back:1}:null;return;}held=null;if(g.i===undefined&&!pieceAt(g.o))g.q=null;}   // a finger that only wobbled was a tap
  const was=K.half;change(P=>{const {o,q}=g;
   if(o.cup){const n=clamp(Math.round(o.lane),0,14),i=P.cups.indexOf(n);
    if(K.tool==="paint"&&i>=0){if(P.paint[n]===WHITE[K.hue])delete P.paint[n];else P.paint[n]=WHITE[K.hue];return;}   // the same color again takes the paint off
@@ -533,7 +558,7 @@ addEventListener("pointerup",e=>{const g=grab;if(!g||g.id!==e.pointerId)return;g
    if(spotClash(P,b)||was&&was.row===b.row&&Math.abs(was.l-b.l)<2){K.note="No room there. Try an empty spot.";return;}
    if(K.tool==="star"){if(P.stars.length>=MAXS)K.note="Three stars is the most.";else P.stars.push(b);return;}
    if(P.tun.length>=MAXT){K.note="Two tunnels is the most.";return;}
-   if(!was){K.half=b;K.note="Now tap where it comes out. Marbles always come out at the lower end.";return;}
+   if(!was){K.half=b;K.note="Now tap where the marble comes out. It can be higher or lower.";return;}
    K.half=null;P.tun.push([was,b]);return;}
   if(q){const full=P.ramps.filter(b=>b.flip&&b!==q).length>=MAXF,st=(q.flip?2:0)+(q.dir>0?0:1),n=st===1&&full?0:(st+1)%4;q.flip=n>1;q.dir=n%2?-1:1;return;}   // right, left, blue right, blue left
   if(P.ramps.length>=MAXB){K.note="Twelve boards is the most.";return;}
