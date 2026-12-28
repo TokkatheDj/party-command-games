@@ -87,7 +87,7 @@ body.keeping>:not(#keep){visibility:hidden!important}
       for (const m of new Set(text.match(/[\w-]+\.html/g) || [])) if (games.has(m) && !seen.has(keyOf(games.get(m)))) size += await fetchKeep(games.get(m), seen, false); }
     return size;
   }
-  const menuFiles = () => [location.href.split('#')[0].split('?')[0], new URL('pad.js', base).href, new URL('amigo-theme.js', base).href, new URL('offline.js', base).href, new URL('arcade.webmanifest', root).href, new URL('arcade-icon-192.png', root).href];
+  const menuFiles = () => [root.href, location.href.split('#')[0].split('?')[0], new URL('pad.js', base).href, new URL('amigo-theme.js', base).href, new URL('offline.js', base).href, new URL('arcade.webmanifest', root).href, new URL('arcade-icon-192.png', root).href];
   async function ready() {   // the worker must be in charge before anything counts as kept
     await navigator.serviceWorker.register(new URL('sw.js', root), { scope: root.pathname, updateViaCache: 'none' }); await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 3000))]);
