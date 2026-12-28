@@ -27,6 +27,8 @@ body.away #away{display:block}
 body.away .card:not(.kept){filter:grayscale(1);opacity:.4}
 #keep{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:#f8f5ff;color:#1c1433;color-scheme:light;user-select:none}
 #keep.on{display:flex}
+body.keeping>:not(#keep){visibility:hidden!important}
+#keep button:focus-visible,#keep input:focus{outline:4px solid #b45309;outline-offset:3px}
 #keep .top,#keep .bot{flex:0 0 auto;padding:12px max(16px,calc(50vw - 340px));background:#fff;border-bottom:1px solid #d9cff2}
 #keep .top{padding-top:max(env(safe-area-inset-top),12px);display:flex;gap:12px;align-items:center}
 #keep .bot{border:0;border-top:1px solid #d9cff2;padding-bottom:max(env(safe-area-inset-bottom),12px);display:grid;gap:8px}
@@ -106,12 +108,13 @@ body.away .card:not(.kept){filter:grayscale(1);opacity:.4}
     if (apple && !standalone) { const t = el('p', 'tell'); t.textContent = 'On an iPad or iPhone, do this first: tap Share, then Add to Home Screen. Open the Arcade from that new icon and keep the games there. Games kept here in Safari will not show up in the icon.'; mid.append(t); }
     mid.append(el('p', '', 'Pick games to keep on this device. They will play in the car, on a plane, or anywhere with no Wi-Fi.'));
     const two = el('div', 'two'), f = el('button', '', '⭐ Pick kids’ favorites'); two.append(f); mid.append(two);
-    f.onclick = () => { FAVES.forEach(i => mid.querySelectorAll(`input[value="${i}"]`).forEach(x => { x.checked = true; })); count(); };
-    for (const s of SECTIONS) { mid.append(el('h3', '', `${s.emoji} ${s.title}`)); for (const g of s.games) { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = g.id; c.checked = mine.includes(g.id); c.disabled = !!NEEDS_NET[g.id]; c.onchange = count;
+    f.onclick = () => { FAVES.forEach(i => mid.querySelectorAll(`input[value="${i}"]`).forEach(x => { x.checked = true; })); count(); if (!$('keep-go').disabled) $('keep-go').focus(); };
+    for (const s of SECTIONS) { mid.append(el('h3', '', `${s.emoji} ${s.title}`)); for (const g of s.games) { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.tabIndex = 0; c.value = g.id; c.checked = mine.includes(g.id); c.disabled = !!NEEDS_NET[g.id]; c.onchange = count;
       l.append(c, el('span', '', g.name), el('small', '', NEEDS_NET[g.id] ? 'needs Wi-Fi' : mine.includes(g.id) && kept(g) ? '✓ kept' : '')); mid.append(l); } }
-    tell(away ? 'You need Wi-Fi to change this list.' : mine.length ? `${mine.length} game${mine.length === 1 ? '' : 's'} on this device now.` : 'No games kept yet.'); count(); box.classList.add('on'); document.body.style.overflow = 'hidden'; $('keep-x').focus(); mid.scrollTop = 0;
+    tell(away ? 'You need Wi-Fi to change this list.' : mine.length ? `${mine.length} game${mine.length === 1 ? '' : 's'} on this device now.` : 'No games kept yet.'); count(); box.classList.add('on'); document.body.classList.add('keeping');   // the menu behind is hidden, so a controller cannot wander into it
+    document.body.style.overflow = 'hidden'; $('keep-x').focus(); mid.scrollTop = 0;
   }
-  const hide = () => { if (busy) return; box.classList.remove('on'); document.body.style.overflow = ''; open.focus(); };
+  const hide = () => { if (busy) return; box.classList.remove('on'); document.body.classList.remove('keeping'); document.body.style.overflow = ''; open.focus(); };
   open.onclick = show; $('keep-x').onclick = hide; addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('on')) hide(); });
   $('keep-go').onclick = async () => {
     const ids = picked(); busy = true; count(); $('keep-x').disabled = true;
