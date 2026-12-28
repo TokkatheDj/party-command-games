@@ -2371,19 +2371,19 @@
           <span class="vbox-phrase-lbl">⚠️ Warning</span>
           <button class="vbox-rec-btn" id="vbox-rec-warn" onclick="vboxToggleRec('warn')">🎙 Record</button>
           <button class="vbox-play-btn" id="vbox-play-warn" onclick="vboxPlay('warn')" disabled>▶</button>
-          <button class="vbox-clear-btn" id="vbox-clear-warn" onclick="vboxClear('warn')" disabled>✕</button>
+          <button class="vbox-clear-btn" id="vbox-clear-warn" onclick="askTwice(this, 'Erase?', () => vboxClear('warn'))" disabled>✕</button>
         </div>
         <div class="vbox-phrase-row">
           <span class="vbox-phrase-lbl">🔥 Lava!</span>
           <button class="vbox-rec-btn" id="vbox-rec-lava" onclick="vboxToggleRec('lava')">🎙 Record</button>
           <button class="vbox-play-btn" id="vbox-play-lava" onclick="vboxPlay('lava')" disabled>▶</button>
-          <button class="vbox-clear-btn" id="vbox-clear-lava" onclick="vboxClear('lava')" disabled>✕</button>
+          <button class="vbox-clear-btn" id="vbox-clear-lava" onclick="askTwice(this, 'Erase?', () => vboxClear('lava'))" disabled>✕</button>
         </div>
         <div class="vbox-phrase-row">
           <span class="vbox-phrase-lbl">🌿 Safe!</span>
           <button class="vbox-rec-btn" id="vbox-rec-safe" onclick="vboxToggleRec('safe')">🎙 Record</button>
           <button class="vbox-play-btn" id="vbox-play-safe" onclick="vboxPlay('safe')" disabled>▶</button>
-          <button class="vbox-clear-btn" id="vbox-clear-safe" onclick="vboxClear('safe')" disabled>✕</button>
+          <button class="vbox-clear-btn" id="vbox-clear-safe" onclick="askTwice(this, 'Erase?', () => vboxClear('safe'))" disabled>✕</button>
         </div>
       </div>
     </div>
@@ -3527,7 +3527,8 @@ let vboxRecWait = false, vboxRecTapAt = -1e9, vboxRecTurn = 0;
 function vboxRecCancel() {
   vboxRecTurn++;
   vboxRecWait = false;
-  if (vboxRecording) { try { vboxRecording.mediaRecorder.stop(); } catch(e) {} }
+  // 28 Dec 2026: leaving in the middle of a re-record kept the unfinished clip and lost the good one
+  if (vboxRecording) { vboxRecording.left = true; try { vboxRecording.mediaRecorder.stop(); } catch(e) {} }
 }
 
 async function vboxToggleRec(key) {
@@ -3543,7 +3544,7 @@ async function vboxToggleRec(key) {
     vboxRecWait = false;
     const mr = new MediaRecorder(stream);
     const chunks = [];
-    vboxRecording = { key, mediaRecorder: mr, chunks };
+    const rec = vboxRecording = { key, mediaRecorder: mr, chunks };
     recBtn.textContent = '⏹ Stop';
     recBtn.classList.add('recording');
     mr.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
@@ -3552,8 +3553,8 @@ async function vboxToggleRec(key) {
       const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
       const reader = new FileReader();
       reader.onload = () => { vboxData[key] = reader.result; vboxSaveData(); vboxUpdateUI(key); };
-      reader.readAsDataURL(blob);
       vboxRecording = null;
+      if (rec.left && vboxData[key]) vboxUpdateUI(key); else reader.readAsDataURL(blob);
       recBtn.classList.remove('recording');
     };
     mr.start();
@@ -6395,8 +6396,20 @@ const TP_TEAM_NAMES  = ['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6'];
 let tpPlayers = [];
 let tpCount   = 2;
 
+// 28 Dec 2026: with 2 or more main players this list was refilled from them every time, so names typed here were lost.
+// Now the list is kept, and only changes to the main players are carried over (someone joined, someone left).
+function tpKept() {
+  try {
+    const was = JSON.parse(localStorage.getItem('tpRoster') || '[]'), list = JSON.parse(localStorage.getItem('tpPlayers'));
+    if (!Array.isArray(was) || !Array.isArray(list)) return null;
+    const left = was.filter(n => !allPlayerNames.includes(n)), joined = allPlayerNames.filter(n => !was.includes(n));
+    return list.filter(n => typeof n === 'string' && !left.includes(n)).concat(joined.filter(n => !list.includes(n))).slice(0, 16);
+  } catch(e) { return null; }
+}
+
 function tpLoad() {
-  tpPlayers = allPlayerNames.length >= 2 ? [...allPlayerNames] : [];
+  tpPlayers = allPlayerNames.length >= 2 ? (tpKept() || [...allPlayerNames]) : [];
+  if (tpPlayers.length) tpSave();
   if (!tpPlayers.length) {
     const saved = localStorage.getItem('tpPlayers');
     if (saved) { try { tpPlayers = JSON.parse(saved); } catch(e) {} }
@@ -6405,7 +6418,12 @@ function tpLoad() {
   tpRenderChips();
 }
 
-function tpSave() { localStorage.setItem('tpPlayers', JSON.stringify(tpPlayers)); }
+function tpSave() {
+  try {
+    localStorage.setItem('tpPlayers', JSON.stringify(tpPlayers));
+    if (allPlayerNames.length >= 2) localStorage.setItem('tpRoster', JSON.stringify(allPlayerNames)); else localStorage.removeItem('tpRoster');
+  } catch(e) {}
+}
 
 function tpAddPlayer() {
   const input = document.getElementById('tp-input');
@@ -6436,7 +6454,7 @@ function tpRenderChips() {
   el.innerHTML = tpPlayers.map((p, i) => {
     const bg = WHEEL_COLORS[i % WHEEL_COLORS.length];
     return `<div class="wheel-chip" style="background:${bg}">
-      <span>${p}</span>
+      <span>${escName(p)}</span>
       <button onclick="tpRemovePlayer(${i})">✕</button>
     </div>`;
   }).join('');
@@ -6673,6 +6691,9 @@ function charadesRenderCats() {
   ).join('');
 }
 
+// Names are typed by players: < and quote marks must show as themselves
+function escName(n) { return String(n).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); }
+
 function charadesResetScores() {
   charadeScores = Object.create(null);
   charadesRenderScores();
@@ -6682,10 +6703,10 @@ function charadesRenderScores() {
   const row = document.getElementById('charades-scores');
   if (!row) return;
   if (!allPlayerNames.length) { row.innerHTML = ''; return; }
-  row.innerHTML = allPlayerNames.map(n =>
-    `<div class="ch-score-card" id="ch-sc-${CSS.escape(n)}" onclick="charadeAddPoint('${n.replace(/'/g,"\\'")}')">
-      <div class="label">${n.toUpperCase()}</div>
-      <div class="value" id="ch-sv-${CSS.escape(n)}">${charadeScores[n] || 0}</div>
+  row.innerHTML = allPlayerNames.map((n, i) =>
+    `<div class="ch-score-card" id="ch-sc-${i}" onclick="charadeAddPoint(allPlayerNames[${i}])">
+      <div class="label">${escName(n.toUpperCase())}</div>
+      <div class="value" id="ch-sv-${i}">${charadeScores[n] || 0}</div>
     </div>`
   ).join('');
 }
@@ -6771,8 +6792,8 @@ function charadeSkip() {
 
 function charadeAddPoint(name) {
   charadeScores[name] = (charadeScores[name] || 0) + 1;
-  const el   = document.getElementById(`ch-sv-${CSS.escape(name)}`);
-  const card = document.getElementById(`ch-sc-${CSS.escape(name)}`);
+  const el   = document.getElementById(`ch-sv-${allPlayerNames.indexOf(name)}`);
+  const card = document.getElementById(`ch-sc-${allPlayerNames.indexOf(name)}`);
   if (el)   el.textContent = charadeScores[name];
   if (card) { card.classList.remove('scored'); void card.offsetWidth; card.classList.add('scored'); }
   playChime([659, 784]);
@@ -7064,10 +7085,10 @@ function huntRenderScores() {
   const row = document.getElementById('hunt-scores');
   if (!row) return;
   if (!allPlayerNames.length) { row.innerHTML = ''; return; }
-  row.innerHTML = allPlayerNames.map(n =>
-    `<div class="hunt-score-card" id="hunt-sc-${CSS.escape(n)}" onclick="huntAddPoint('${n.replace(/'/g,"\\'")}')">
-      <div class="label">${n.toUpperCase()}</div>
-      <div class="value" id="hunt-sv-${CSS.escape(n)}">${huntScores[n] || 0}</div>
+  row.innerHTML = allPlayerNames.map((n, i) =>
+    `<div class="hunt-score-card" id="hunt-sc-${i}" onclick="huntAddPoint(allPlayerNames[${i}])">
+      <div class="label">${escName(n.toUpperCase())}</div>
+      <div class="value" id="hunt-sv-${i}">${huntScores[n] || 0}</div>
     </div>`
   ).join('');
 }
@@ -7138,8 +7159,8 @@ function huntSkip() {
 
 function huntAddPoint(name) {
   huntScores[name] = (huntScores[name] || 0) + 1;
-  const el   = document.getElementById(`hunt-sv-${CSS.escape(name)}`);
-  const card = document.getElementById(`hunt-sc-${CSS.escape(name)}`);
+  const el   = document.getElementById(`hunt-sv-${allPlayerNames.indexOf(name)}`);
+  const card = document.getElementById(`hunt-sc-${allPlayerNames.indexOf(name)}`);
   if (el)   el.textContent = huntScores[name];
   if (card) { card.classList.remove('scored'); void card.offsetWidth; card.classList.add('scored'); }
   playChime([659, 784]);
@@ -7877,7 +7898,7 @@ function vboxPlaySoundboard(soundType) {
   <div class="vbox-action-row" style="margin-top: 10px;">
     <button id="vbox-live-btn"       onclick="vboxToggleLive()">🎤 Live</button>
     <button id="vbox-main-play-btn"  onclick="vboxMainPlay()"  disabled>▶ Play</button>
-    <button id="vbox-main-clear-btn" onclick="vboxMainClear()" disabled>✕ Clear</button>
+    <button id="vbox-main-clear-btn" onclick="askTwice(this, 'Tap again to erase', vboxMainClear)" disabled>✕ Clear</button>
   </div>
   <div id="vbox-main-hint" style="margin-bottom: 14px;">Tap 🎙 to record up to 30 seconds</div>
 

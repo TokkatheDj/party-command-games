@@ -13078,41 +13078,171 @@ var RANDOMIZERS = {
 function randInt(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
 function randChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 
-function randomizeCurrentModule(){
-  var mod = currentModule;
-
-  // Execute specialized randomizer if available
-  if(typeof RANDOMIZERS[mod] === 'function'){
-    RANDOMIZERS[mod]();
-    var status = document.getElementById('tp-storage-status');
-    if(status){ status.textContent = '✓ Randomized!'; setTimeout(function(){status.textContent='';},2000); }
-    return;
+// 28 Dec 2026: Randomize gave impossible problems (negative pay, triangles that cannot exist, below-zero counting) and answer
+// keys and titles that no longer matched the numbers. SMART_RANDOM holds one maker per lesson that needs one; every other
+// lesson uses the general rule below, which now respects each box's own smallest, largest and step.
+var SMART_RANDOM = (function(){
+  var base={};
+  function r2(v){ return Math.round(v*100)/100; }
+  function between(lo, hi, step){ return r2(lo+step*randInt(0, Math.floor((hi-lo)/step+1e-9))); }
+  // near the number the lesson started with, so pressing Randomize many times never drifts away
+  function near(key, v, step, lo, hi){
+    var b=base[key]; if(!(b>0) || v>b*3 || v<b/3) b=base[key]=v;
+    return r2(Math.min(hi, Math.max(lo, Math.round(b*(0.7+Math.random()*0.7)/step)*step)));
   }
-
-  // Generic randomizer: find all number inputs in the active editor strip and randomize them
-  var activeModule = document.getElementById('mod-'+mod);
-  if(!activeModule) return;
-  var inputs = activeModule.querySelectorAll('.editor-strip input[type="number"]');
-  if(inputs.length === 0){
-    var status = document.getElementById('tp-storage-status');
-    if(status){ status.textContent = 'This module uses text inputs — edit problems manually.'; setTimeout(function(){status.textContent='';},3000); }
-    return;
+  function nice(v){ return v>=100000?5000 : v>=10000?500 : v>=1000?100 : v>=200?25 : v>=40?5 : 1; }
+  function money(v){ return '$'+String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function swap(p, from, to){ if(p.label && p.label.indexOf(from)>=0) p.label=p.label.replace(from, to); }
+  function amount(p, k, lo, hi, id){ var was=p[k]; p[k]=near(id+k, was, nice(was), lo, hi); swap(p, money(was), money(p[k])); }
+  function percent(p, k, v){ var was=p[k]; p[k]=v; swap(p, was+'%', v+'%'); }
+  function years(p, k, v){ var was=p[k]; p[k]=v; swap(p, was+' years', v+' years'); }
+  function sgn(v){ return v<0 ? '−'+Math.abs(v) : '+'+v; }
+  function minus(v){ return String(v).replace('-', '−'); }
+  function nz(lo, hi){ var v; do { v=randInt(lo,hi); } while(v===0); return v; }
+  function poly(ts, x){ // [[coefficient, power], ...] as worksheet text
+    var out='';
+    ts.forEach(function(t){ var c=t[0], n=t[1], a=Math.abs(c); if(!c) return;
+      out+=(out ? (c<0?' &minus; ':' + ') : (c<0?'&minus;':''))+(n===0 ? a : (a===1?'':a)+x+(n===1?'':n===2?'&sup2;':'&sup3;')); });
+    return out||'0';
   }
-
-  inputs.forEach(function(input){
-    var min = parseInt(input.min) || -12;
-    var max = parseInt(input.max) || 12;
-    // Keep min sensible for denominators/divisors
-    if(min < 1 && input.previousSibling && /denom|divis|factor/i.test(input.previousSibling.textContent||'')) min = 1;
-    var newVal = randInt(Math.max(min,-12), Math.min(max,12));
-    input.value = newVal;
-    // Fire oninput to trigger re-render
-    var ev = new Event('input', {bubbles:true});
-    input.dispatchEvent(ev);
+  function tidy(v){ return String(Math.round(v*1000)/1000); }
+  var TRIPLES=[[3,4,5],[6,8,10],[5,12,13],[9,12,15],[8,15,17],[7,24,25],[12,16,20],[20,21,29]];
+  var one={
+    // money
+    paycheck: function(p,id){ p.rate=near(id+'rate',p.rate,0.25,15,45); p.hours = p.hours>40 ? randInt(41,52) : p.hours===40 ? 40 : randInt(12,39); },
+    salestax: function(p,id){ p.price=near(id+'price',p.price,1,8,200); percent(p,'pct', p.kind==='tax' ? randInt(4,9) : p.kind==='tip' ? randChoice([15,18,20,22]) : randChoice([10,15,20,25,30,40,50])); },
+    creditcard: function(p,id){ p.balance=near(id+'balance',p.balance,50,300,6000); p.apr=between(15,28,0.5); p.minPct = p.apr>20 ? randInt(3,4) : randInt(2,4); },
+    smartspend: function(p,id){
+      var n=0;
+      do { ['aUp','bUp'].forEach(function(k){ if(p[k]>0) p[k]=near(id+k,p[k],5,10,400); }); ['aMonthly','bMonthly'].forEach(function(k){ if(p[k]>0) p[k]=near(id+k,p[k],1,5,150); }); p.months=randChoice([6,12,18,24]); }
+      while(p.aUp+p.aMonthly*p.months===p.bUp+p.bMonthly*p.months && ++n<20);
+    },
+    financing: function(p,id){ var big=p.price>=3000; p.price = big ? near(id+'price',p.price,500,3000,40000) : near(id+'price',p.price,50,300,2950); if(p.down>0) p.down=Math.max(50, Math.round(p.price*randInt(10,25)/100/50)*50); p.apr=between(3,18,0.5); p.months=randChoice(big ? [36,48,60] : [6,12,18,24]); },
+    savings: function(p,id){ amount(p,'goal',500,900000,id); p.monthly=near(id+'monthly',p.monthly,25,25,2000); p.r=between(2,8,0.5); },
+    taxes: function(p,id){ amount(p,'gross',400,150000,id); p.fedRate=randChoice([10,12,22]); },
+    unitprice: function(p,id){
+      function qty(it){ if(!/\d/.test(it.name)) it.qty=randInt(10,30); }
+      function price(it,k){ it.price=r2(Math.max(1, Math.round(near(id+k,it.price,0.01,1.5,60)))-0.01); }
+      var n=0;
+      do { price(p.itemA,'A'); price(p.itemB,'B'); qty(p.itemA); qty(p.itemB); } while(Math.abs(p.itemA.price/p.itemA.qty-p.itemB.price/p.itemB.qty)<0.005 && ++n<20);
+    },
+    loans: function(p,id){ amount(p,'P',1000,500000,id); percent(p,'r', p.r>12 ? between(15,26,0.5) : between(3,9,0.5)); },
+    simcomp: function(p,id){ amount(p,'P',300,20000,id); percent(p,'r',between(2,9,0.5)); years(p,'t',randInt(2,10)); },
+    budget: function(p,id){ var sum=0; p.expenses.forEach(function(e,j){ if(e.amt>0) e.amt=near(id+'e'+j,e.amt,10,10,4000); sum+=e.amt; }); p.income=Math.ceil(sum/50)*50+50*randInt(2,14); },
+    investing: function(p,id){ amount(p,'principal',200,20000,id); p.ratePct=between(4,10,0.5); years(p,'years', p.years>=15 ? randInt(15,30) : randInt(3,14)); },
+    crypto: function(p,id){ p.usd=near(id+'usd',p.usd,10,50,1000); p.price = p.price<5 ? near(id+'price',p.price,0.05,0.1,4.95) : near(id+'price',p.price,nice(p.price),10,90000); p.feePct=randChoice([0.5,1,1.5,2]); var was=Math.abs(p.changePct), now=5*randInt(1,8); p.changePct = p.changePct<0 ? -now : now; swap(p, was+'%', now+'%'); },
+    // early math
+    subbasic: function(p){ p.a=randInt(2,18); p.b=randInt(Math.max(0,p.a-10), Math.min(9,p.a)); },
+    multidigit: function(p,id){ p.a=near(id+'a',p.a,1,100,9999); p.b=near(id+'b',p.b,1,10,9999); if(p.op==='sub' && p.b>p.a){ var t=p.a; p.a=p.b; p.b=t; } },
+    fracbasic: function(p){ p.d=randInt(2,12); p.n=randInt(1,p.d-1); },
+    fdp: function(p){ p.d=randChoice([2,4,5,8,10]); p.n=randInt(1,p.d-1); },
+    fractions: function(p){ ['d1','d2'].forEach(function(k){ p[k]=randInt(2,10); }); p.n1=randInt(1,p.d1-1); p.n2=randInt(1,p.d2-1);
+      if(p.op==='sub'){ if(p.n1*p.d2===p.n2*p.d1){ p.n1=3; p.d1=4; p.n2=1; p.d2=3; } if(p.n1*p.d2<p.n2*p.d1){ var n=p.n1, d=p.d1; p.n1=p.n2; p.d1=p.d2; p.n2=n; p.d2=d; } } },
+    proportions: function(p){ p.a=randInt(2,9); p.b=randInt(2,9); p.c=p.a*randInt(2,6); },
+    exponents: function(p){ ['base','base1','base2'].forEach(function(k){ if(k in p) p[k]=randInt(2,9); });
+      if(p.type==='negative') p.exp1=-randInt(1,4); else if(p.type==='quotient'){ p.exp2=randInt(2,5); p.exp1=p.exp2+randInt(1,4); } else if(p.type!=='zero') ['exp1','exp2','exp'].forEach(function(k){ if(k in p) p[k]=randInt(2,5); }); },
+    radicals: function(p){
+      if(p.type==='radical') p.radicand=randChoice([4,9,16,25])*randChoice([2,3,5,6,7]);
+      else if(p.type==='addrad'){ p.coeff1=randInt(6,9); p.coeff2=randInt(2,5); p.radicand=randChoice([2,3,5,6,7]); }
+      else if(p.type==='multrad'){ p.rad1=randChoice([2,3,5,6]); p.rad2=p.rad1*randChoice([2,3,4,5]); }
+      else if(p.type==='rationalize'){ p.coeff=randInt(1,9); p.radicand=randChoice([2,3,5,6,7,10]); }
+      else if(p.type==='rationexp'){ var root=randInt(2,3); p.base=Math.pow(randInt(2,5),root); p.exp2=root; p.exp1=root===2 ? randChoice([1,3]) : randInt(1,2); }
+    },
+    // triangles and angles
+    angles: function(p){ do { p.angle=randInt(25,155); } while(p.angle===90); },
+    trigratios: function(p){ var t=randChoice(TRIPLES), f=Math.random()<0.5; p.a=t[f?1:0]; p.b=t[f?0:1]; p.c=t[2]; },
+    simtri: function(p){ var t=randChoice(TRIPLES.slice(0,6).concat([[4,7,9],[5,6,8],[6,9,11]])); p.a1=t[0]; p.b1=t[1]; p.c1=t[2]; p.scale=randChoice([1.5,2,2.5,3,4]); },
+    lawofsines: function(p){ p.A=randInt(25,85); p.B=randInt(25,85); p[p.findSide==='b'?'a':'b']=randInt(5,20); },
+    lawofcos: function(p){ p.a=randInt(4,15); p.b=randInt(4,15); if(p.type==='findSide') p.C=5*randInt(6,28); else p.c=randInt(Math.abs(p.a-p.b)+1, p.a+p.b-1); },
+    solvetri: function(p){ p.sideVal=randInt(4,20); p.knownAngle=randInt(20,70); },
+    unitcircle: function(p){ var v=randChoice([30,45,60,120,135,150,210,225,240,300,315,330]); Object.keys(p).forEach(function(k){ if(typeof p[k]==='number') p[k]=v; }); },
+    invtrig: function(p){ p.val=randChoice(p.func==='atan' ? [-1.732,-1,-0.577,0,0.577,1,1.732] : [-1,-0.866,-0.707,-0.5,0,0.5,0.707,0.866,1]); },
+    // titles and answers that are typed text: they follow the new numbers
+    expfunc: function(p){
+      p.a = p.task==='evaluate' ? randInt(1,4) : p.task==='transform' ? randInt(2,5) : 50*randInt(2,24);
+      var isE=Math.abs(p.b-Math.E)<1e-9;
+      if(!isE) p.b = p.task==='growth' ? r2(1+randInt(2,12)/100) : p.task==='decay' ? r2(1-randInt(5,30)/100) : randInt(2,5);
+      if(p.task==='transform'){ p.h=nz(-3,3); p.k=nz(-5,5); } else { p.h=0; p.k=0; }
+      p.label='f(x) = '+(p.a===1?'':p.a+(Number.isInteger(p.b)||isE?'·':''))+(isE?'e':Number.isInteger(p.b)?p.b:'('+p.b+')')+'^'+(p.h?'(x'+sgn(-p.h)+')':'x')+(p.k?(p.k<0?' − ':' + ')+Math.abs(p.k):'');
+    },
+    sequences: function(p){
+      var i, t=[];
+      if(p.type==='arithmetic'){ p.a1=randInt(-10,30); p.d=nz(-8,9); p.n=randInt(6,15); for(i=0;i<4;i++) t.push(p.a1+p.d*i); }
+      else { p.r=randChoice([2,3,0.5]); p.a1 = p.r===0.5 ? 8*randInt(1,8) : randInt(1,5); p.n=randInt(5,8); for(i=0;i<4;i++) t.push(p.a1*Math.pow(p.r,i)); }
+      p.label=t.map(minus).join(', ')+', …';
+    },
+    conics: function(p){
+      p.h=randInt(-5,5); p.k=randInt(-5,5);
+      var x=p.h?'(x'+sgn(-p.h)+')²':'x²';
+      if(p.type==='circle'){ p.r=randInt(2,7); p.label=x+' + '+(p.k?'(y'+sgn(-p.k)+')²':'y²')+' = '+p.r*p.r; }
+      else { p.a=randChoice([-2,-1,-0.5,0.5,1,2]); p.opens=p.a>0?'up':'down'; p.label='y = '+(p.a===1?'':p.a===-1?'−':minus(p.a))+x+(p.k?(p.k<0?' − ':' + ')+Math.abs(p.k):''); }
+    },
+    limits: function(p){
+      var a=randInt(1,6), m, c;
+      if(p.method==='factor'){
+        do { m=nz(-6,7); } while(m===-a);
+        var top=poly([[1,2],[m-a,1],[-a*m,0]],'x');
+        p.expr='('+top+')/(x&minus;'+a+')'; p.approach=a; p.limit=a+m; p.note='Factor '+top+' = (x'+(m<0?'&minus;':'+')+Math.abs(m)+')(x&minus;'+a+') then cancel';
+      } else { c=[randInt(1,4), nz(-5,5), randInt(-6,9)]; p.expr=poly([[c[0],2],[c[1],1],[c[2],0]],'x'); p.approach=a; p.limit=c[0]*a*a+c[1]*a+c[2]; p.method='direct'; p.note='Direct substitution'; }
+    },
+    derivapps: function(p){ if(p.type==='tangent') p.x0=randInt(-3,5); },
+    defintegral: function(p){
+      p.a=randInt(0,2); p.b=p.a+randInt(1,3); var sum=0;
+      p.terms.forEach(function(t){ t.c=nz(-5,6); sum+=t.c*(Math.pow(p.b,t.n+1)-Math.pow(p.a,t.n+1))/(t.n+1); });
+      p.result=tidy(sum);
+    },
+    ftc: function(p){
+      if(p.part!=='part2') return;
+      var c=randInt(1,4), d=nz(-5,6), a=randInt(0,2), b=a+randInt(1,3); // integral of 3c x^2 + 2d x = c x^3 + d x^2
+      p.a=a; p.b=b; p.expr=poly([[3*c,2],[2*d,1]],'x'); p.result=tidy(c*(b*b*b-a*a*a)+d*(b*b-a*a));
+    }
+  };
+  Object.keys(one).forEach(function(id){
+    var NAME={fractions:'FRAC',proportions:'PROP',unitcircle:'UC'}[id] || id.toUpperCase();
+    RANDOMIZERS[id]=function(){
+      var m; try { m=(0,eval)(NAME); } catch(e) { return false; }   // the lesson's own object (declared with var, const or let)
+      var list=JSON.parse(JSON.stringify(m.serialize()));
+      list.forEach(function(p,i){ one[id](p, id+':'+i+':'); });
+      m.serialize(list);
+    };
   });
+  return {near:near};
+})();
 
-  var status = document.getElementById('tp-storage-status');
-  if(status){ status.textContent = '✓ Randomized!'; setTimeout(function(){status.textContent='';},2000); }
+// New problems, so the old review flags no longer point at anything. Lessons Randomize cannot change keep their flags.
+function randomizeCurrentModule(){
+  if(!randomizeProblems()) return;
+  Object.keys(reviewFlags).forEach(function(k){ if(k.split(':')[0]===currentModule) delete reviewFlags[k]; });
+  var el=document.getElementById('mod-'+currentModule);
+  if(el) el.querySelectorAll('.review-flag-btn').forEach(function(b){ b.remove(); });
+  injectReviewButtons(); updateReviewCount();
+}
+
+function randomizeProblems(){
+  var mod = currentModule;
+  function say(t, ms){ var status = document.getElementById('tp-storage-status'); if(status){ status.textContent = t; setTimeout(function(){status.textContent='';},ms); } }
+
+  if(typeof RANDOMIZERS[mod] === 'function'){ RANDOMIZERS[mod](); say('✓ Randomized!',2000); return true; }
+
+  var activeModule = document.getElementById('mod-'+mod);
+  if(!activeModule) return false;
+  var inputs = activeModule.querySelectorAll('.editor-strip input[type="number"]');
+  if(inputs.length === 0){ say('This module uses text inputs — edit problems manually.',3000); return false; }
+
+  inputs.forEach(function(input, i){
+    var min = parseFloat(input.min), max = parseFloat(input.max), step = parseFloat(input.step) || 1, was = parseFloat(input.value) || 0, val, n = 0;
+    var lo = isNaN(min) ? -12 : min, hi = isNaN(max) ? Infinity : max;
+    if(step < 1 || Math.abs(was) > 12){   // big or decimal numbers stay near their own size
+      val = SMART_RANDOM.near(mod+':'+inputs.length+':'+i, Math.abs(was) || 1, step, Math.max(step, lo), hi);
+      if(was < 0 && lo < 0) val = -val;
+    } else {
+      do { val = randInt(Math.max(lo,-12), Math.min(hi, Math.max(12, lo))); } while(val === 0 && was !== 0 && !(min === 0) && ++n < 50);   // a 0 in front of x would end the problem
+    }
+    input.value = val;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+  });
+  say('✓ Randomized!',2000);
+  return true;
 }
 
 EXPFUNC.render();
@@ -13204,6 +13334,14 @@ function printFlagged() {
   }, 500);
 }
 
+// 28 Dec 2026: typing in a problem editor redraws the worksheet, which dropped every flag button until the next lesson change.
+var flagTimer = null;
+['input','click','change'].forEach(function(ev){
+  document.addEventListener(ev, function(e){
+    if(e.target && e.target.closest && e.target.closest('.editor-strip, #teacher-panel')){ clearTimeout(flagTimer); flagTimer = setTimeout(injectReviewButtons, 200); }
+  }, true);
+});
+
 function injectReviewButtons() {
   document.querySelectorAll('.module').forEach(function(modEl) {
     var modId = modEl.id.replace('mod-', '');
@@ -13213,6 +13351,7 @@ function injectReviewButtons() {
       btn.className = 'review-flag-btn';
       btn.textContent = '⚑';
       btn.title = 'Flag for review';
+      if(reviewFlags[modId+':'+idx]){ btn.classList.add('review-flagged'); btn.textContent = '🚩'; btn.title = 'Flagged for review — click to unflag'; }   // a redraw drops the button: put a flag that is still set back on
       btn.setAttribute('onclick', 'toggleReview("'+modId+'",'+idx+',this)');
       btn.style.cssText = 'float:right;background:transparent;border:none;font-size:16px;cursor:pointer;color:#666;padding:0 4px;transition:color .15s;margin-top:-2px;';
       var numEl = prob.querySelector('.prob-num');
