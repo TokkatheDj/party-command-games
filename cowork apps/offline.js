@@ -87,7 +87,7 @@ body.keeping>:not(#keep){visibility:hidden!important}
       for (const m of new Set(text.match(/[\w-]+\.html/g) || [])) if (games.has(m) && !seen.has(keyOf(games.get(m)))) size += await fetchKeep(games.get(m), seen, false); }
     return size;
   }
-  const menuFiles = () => [root.href, location.href.split('#')[0].split('?')[0], new URL('pad.js', base).href, new URL('amigo-theme.js', base).href, new URL('offline.js', base).href, new URL('arcade.webmanifest', root).href, new URL('arcade-icon-192.png', root).href];
+  const menuFiles = () => [root.href, location.href.split('#')[0].split('?')[0], new URL('pad.js', base).href, new URL('amigo-theme.js', base).href, new URL('offline.js', base).href, new URL('covers/covers.js', base).href, new URL('arcade.webmanifest', root).href, new URL('arcade-icon-192.png', root).href];
   async function ready() {   // the worker must be in charge before anything counts as kept
     await navigator.serviceWorker.register(new URL('sw.js', root), { scope: root.pathname, updateViaCache: 'none' }); await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 3000))]);
@@ -96,7 +96,7 @@ body.keeping>:not(#keep){visibility:hidden!important}
     const seen = new Set(), bad = []; let size = 0, n = 0;
     await ready();
     for (const u of menuFiles()) size += await fetchKeep(u, seen, false);
-    for (const i of ids) { say(`Keeping ${++n} of ${ids.length}: ${REGISTRY[i].name}`); try { size += await fetchKeep(srcOf(REGISTRY[i]), seen, true); } catch (e) { bad.push(i); if (e && e.name === 'QuotaExceededError') break; } }
+    for (const i of ids) { say(`Keeping ${++n} of ${ids.length}: ${REGISTRY[i].name}`); try { size += await fetchKeep(srcOf(REGISTRY[i]), seen, true); if (typeof COVERS !== 'undefined' && COVERS.has(i)) size += await fetchKeep(new URL('covers/' + i + '.webp', base).href, seen, false).catch(() => 0); } catch (e) { bad.push(i); if (e && e.name === 'QuotaExceededError') break; } }
     return { size, bad, seen };
   }
   async function drop() { await caches.delete(BOX); const r = await navigator.serviceWorker.getRegistration(root.href); if (r) await r.unregister(); }
