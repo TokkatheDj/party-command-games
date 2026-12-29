@@ -3152,6 +3152,7 @@ let soundEnabled = true;
 function toggleSound() {
   soundEnabled = !soundEnabled;
   if (!soundEnabled) synth.cancel();
+  if (masterOut) masterOut.gain.value = soundEnabled ? 1 : 0;
   const btn = document.getElementById('sound-toggle');
   btn.textContent = soundEnabled ? '🔊' : '🔇';
   btn.classList.toggle('muted', !soundEnabled);
@@ -3183,11 +3184,18 @@ function toggleMotion() {
 
 // ── Speech & Audio Utilities ──────────────────────────────
 const synth = window.AmigoVoice;
-let audioCtx = null;
+let audioCtx = null, masterOut = null;
 let cartoonyVoice = null;
 
 function getAudioCtx() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // 29 Dec 2026: every sound goes through this one volume knob, so the mute button silences all of them (dance music and wheel ticks used to ignore it)
+    masterOut = audioCtx.createGain();
+    masterOut.gain.value = soundEnabled ? 1 : 0;
+    masterOut.connect(audioCtx.destination);
+    Object.defineProperty(audioCtx, 'destination', { value: masterOut });
+  }
   return audioCtx;
 }
 
@@ -5215,6 +5223,7 @@ function hpElim(delta) {
 
 function hotPotatoStart() {
   playerNames = [...allPlayerNames];
+  if (allPlayerNames.length >= 2) hpElim(-hotPotatoElimCount);   // named players: Start is a new game
   hotPotatoRunning = true;
   hotPotatoBurned  = false;
   getAudioCtx().resume();
@@ -5247,6 +5256,30 @@ function hotPotatoStop() {
   document.getElementById('hp-icon').textContent   = '🥔';
   document.getElementById('hp-status').textContent = '🥔 HOT POTATO';
   document.getElementById('hp-sub').textContent    = '😈 Pass it fast… before it explodes!';
+}
+
+// 29 Dec 2026: the game used to go on forever, even after it had a winner. The last screen stays up until Start or Menu.
+function hotPotatoEnd(winner) {
+  hotPotatoRunning = false;
+  hotPotatoBurned  = false;
+  clearTimeout(hotPotatoBurnTimeout);
+  clearTimeout(hotPotatoBeepTimer);
+  clearInterval(hotPotatoCountdownTimer);
+  document.getElementById('hp-start-btn').disabled = false;
+  document.getElementById('hp-stop-btn').disabled  = true;
+  document.getElementById('hp-countdown').textContent = '';
+  document.getElementById('hp-explode-wrap').style.display = 'none';
+  if (winner) {
+    document.getElementById('hp-screen').classList.remove('hp-burned');
+    document.getElementById('hp-icon').textContent   = '🏆';
+    document.getElementById('hp-status').textContent = `🏆 ${winner.toUpperCase()} WINS!`;
+    document.getElementById('hp-sub').textContent    = '🎉 Last one standing! Press Start to play again.';
+    speak('We have a winner!', { rate: 1.15, pitch: 1.1 });
+    playChime([523, 659, 784, 1047]);
+  } else {
+    document.getElementById('hp-status').textContent = '💥 BOOM!';
+    document.getElementById('hp-sub').textContent    = '😂 Whoever has the potato is OUT! Press Start for the next round.';
+  }
 }
 
 function hotPotatoSetPassing() {
@@ -5312,7 +5345,11 @@ function hotPotatoBurn() {
   hotPotatoElimCount++;
   document.getElementById('hp-elim-count').textContent = hotPotatoElimCount;
 
+  if (allPlayerNames.length < 2) { hotPotatoEnd(null); return; }   // no names to cross off: one blast is one round
+
   showWhosOut((name) => {
+    if (!hotPotatoRunning) return;
+    if (playerNames.length === 1) { hotPotatoEnd(playerNames[0]); return; }   // selectEliminated counts the win
     if (name) {
       document.getElementById('hp-status').textContent = `💥 ${name.toUpperCase()} IS OUT!`;
       document.getElementById('hp-sub').textContent    = '😂 Better luck next time!';
