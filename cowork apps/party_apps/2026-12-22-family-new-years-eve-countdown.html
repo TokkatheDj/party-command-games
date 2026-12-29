@@ -514,17 +514,21 @@ const choices = (list, name) => `<div class="row">${list.map(([k, l]) => btn(nam
 /* Firework Count: watch first, the question comes after */
 let show = 0;
 const near = (n, lo) => { const from = Math.max(lo, n - rnd(0, 3)); return [0, 1, 2, 3].map(i => from + i); };
+/* A "firework" is always drawn as a burst; stars and rings only turn up when the question names them (Lance, 29 Dec: three stars
+   and "how many fireworks?" fairly means none). */
+const RAYS = [...Array(36).keys()].map(i => { const q = Math.floor(i / 3) / 12 * 6.283, m = [.36, .68, 1][i % 3]; return [Math.cos(q) * m, Math.sin(q) * m, [.045, .065, .1][i % 3]]; });
 /* Little kids: Amigo says what to count BEFORE the show, one thing at a time, and the shows grow from a few fireworks up to ten.
    Wrong answer: they watch again and this time the fireworks stay in the sky. Right answer: Amigo counts them out loud with you. */
 const GOLD = '#ffd45e', BLUE = '#7fa6ff', PINK = '#ffb0c8';
 const KINDS = {   // the two sorts in the sky differ in ONE way only
   star: { ask: 'Count only the <b>stars</b>!', a: { k: 'star', c: GOLD }, b: { k: 'ring', c: GOLD } }, ring: { ask: 'Count only the <b>rings</b>!', a: { k: 'ring', c: GOLD }, b: { k: 'star', c: GOLD } },
-  gold: { ask: 'Count only the <b>yellow</b> ones!', a: { k: 'ring', c: GOLD }, b: { k: 'ring', c: BLUE } }, blue: { ask: 'Count only the <b>blue</b> ones!', a: { k: 'ring', c: BLUE }, b: { k: 'ring', c: GOLD } },
-  large: { ask: 'Count only the <b>big</b> ones!', a: { k: 'star', c: PINK }, b: { k: 'star', c: PINK, z: .45 } }, small: { ask: 'Count only the <b>little</b> ones!', a: { k: 'star', c: PINK, z: .45 }, b: { k: 'star', c: PINK } },
+  gold: { ask: 'Count only the <b>yellow</b> ones!', a: { k: 'burst', c: GOLD }, b: { k: 'burst', c: BLUE } }, blue: { ask: 'Count only the <b>blue</b> ones!', a: { k: 'burst', c: BLUE }, b: { k: 'burst', c: GOLD } },
+  large: { ask: 'Count only the <b>big</b> ones!', a: { k: 'burst', c: PINK }, b: { k: 'burst', c: PINK, z: .45 } }, small: { ask: 'Count only the <b>little</b> ones!', a: { k: 'burst', c: PINK, z: .45 }, b: { k: 'burst', c: PINK } },
 };
 const WHAT = (f, o) => f.k !== o.k ? (f.k === 'star' ? 'stars' : 'rings') : f.c !== o.c ? (f.c === GOLD ? 'yellow ones' : 'blue ones') : f.z ? 'little ones' : 'big ones';
 const MORE = [[KINDS.star.a, KINDS.star.b], [KINDS.gold.a, KINDS.gold.b], [KINDS.large.a, KINDS.large.b]];
-const icon = f => { const R = 9 * (f.z || 1); let d = ''; if (f.k === 'ring') for (let i = 0; i < 10; i++) { const q = i / 10 * 6.283; d += `<circle cx="${(12 + Math.cos(q) * R).toFixed(1)}" cy="${(12 + Math.sin(q) * R).toFixed(1)}" r="1.7"/>`; }
+const icon = f => { const R = 9 * (f.z || 1); let d = ''; if (f.k === 'burst') d = RAYS.map(([x, y, r]) => `<circle cx="${(12 + x * R).toFixed(1)}" cy="${(12 + y * R).toFixed(1)}" r="${(r * R * 1.3).toFixed(1)}"/>`).join('');
+  else if (f.k === 'ring') for (let i = 0; i < 10; i++) { const q = i / 10 * 6.283; d += `<circle cx="${(12 + Math.cos(q) * R).toFixed(1)}" cy="${(12 + Math.sin(q) * R).toFixed(1)}" r="1.7"/>`; }
   else d = `<polygon points="${[...Array(10).keys()].map(i => { const q = i / 10 * 6.283 - 1.571, m = R * 1.15 * (i % 2 ? .42 : 1); return (12 + Math.cos(q) * m).toFixed(1) + ',' + (12 + Math.sin(q) * m).toFixed(1); }).join(' ')}"/>`; return `<svg viewBox="0 0 24 24" fill="${f.c}" aria-hidden="true">${d}</svg>`; };
 let said = [];
 function hushAmigo() { said.forEach(n => { try { n.stop(); } catch (e) {} }); said = []; }
@@ -539,7 +543,7 @@ function newLittle() {
   let left = deck.filter(k => !G.used.includes(k)); if (!left.length) { const was = G.used[G.used.length - 1]; G.used = []; left = deck.filter(k => k !== was); }
   const kind = G.right || G.used.length ? pick(left) : 'all'; G.used.push(kind);   // the first one is always plain counting
   let a, b = 0, A, B;
-  if (kind === 'all') { a = rnd([2, 3, 6][lv], top); const c = pick([GOLD, BLUE, PINK]), k = pick(['ring', 'star']); A = { k, c }; }
+  if (kind === 'all') { a = rnd([2, 3, 6][lv], top); A = { k: 'burst', c: pick([GOLD, BLUE, PINK]) }; }
   else if (kind === 'more') { a = rnd(3, lv > 1 ? 6 : 5); b = rnd(1, a - (lv > 1 ? 1 : 2)); [A, B] = shuffle(pick(MORE)); }
   else { A = KINDS[kind].a; B = KINDS[kind].b; b = rnd(1, [2, 3, 4][lv]); a = rnd([1, 2, 3][lv], top - b); }
   const list = shuffle([...Array(a).fill(A), ...Array(b).fill(B)]), gap = list.length > 7 ? .85 : 1;
@@ -567,7 +571,7 @@ function newCount() {
   let kinds = Array(n).fill('ring');
   const some = rnd(2, n - 2); kinds = shuffle(kinds.map((k, i) => i < some ? 'ring' : 'star'));
   const r = kinds.filter(k => k === 'ring').length, s = n - r;
-  const q = pick([{ ask: 'How many <b>stars</b> did you see?', a: s, lo: 0 }, { ask: 'How many <b>rings</b> did you see?', a: r, lo: 0 }, { ask: 'How many fireworks <b>altogether</b>?', a: n, lo: 3 },
+  const q = pick([{ ask: 'How many <b>stars</b> did you see?', a: s, lo: 0 }, { ask: 'How many <b>rings</b> did you see?', a: r, lo: 0 }, { ask: 'How many did you see <b>altogether</b>?', a: n, lo: 3 },
     ...(r === s ? [] : [{ ask: r > s ? 'How many <b>more rings than stars</b>?' : 'How many <b>more stars than rings</b>?', a: Math.abs(r - s), lo: 0 }])]);
   G.q = q; G.opts = near(q.a, q.lo); let at = .5;
   G.fire = kinds.map((k, i) => { const f = { k, x: (cells[i] % 4 + .5) / 4, y: (Math.floor(cells[i] / 4) + .5) / 3, at, c: k === 'ring' ? '#86f2d2' : '#ffb58a' }; at += pick([.35, .7, .8]); return f; });
@@ -576,9 +580,10 @@ function newCount() {
 function paintSky(t) {
   const c = $('gShow'), w = c.width = c.clientWidth, h = c.height = c.clientHeight, g = c.getContext('2d'), stay = G.stay || G.won, full = Math.min(w / 8, h / 6) * .9;
   for (const f of G.fire) {
-    const a = t - f.at, R = full * (f.z || 1); if (a < 0 || a > 1.6 && !stay) continue;
+    const a = t - f.at, R = full * (f.z || 1) * (f.k === 'burst' ? .84 : 1); if (a < 0 || a > 1.6 && !stay) continue;
     const e = calm.matches ? 1 : 1 - Math.exp(-5 * a); g.save(); g.translate(f.x * w, f.y * h); g.globalAlpha = Math.min(1, a * 6) * (stay ? 1 : Math.min(1, (1.6 - a) * 2)) * (G.won && G.kind !== 'more' && !f.hit ? .22 : 1); g.fillStyle = g.strokeStyle = f.c;
-    if (f.k === 'ring') for (let i = 0; i < 14; i++) { const q = i / 14 * 6.283; g.beginPath(); g.arc(Math.cos(q) * R * e, Math.sin(q) * R * e, R * .1, 0, 6.283); g.fill(); }
+    if (f.k === 'burst') for (const [x, y, r] of RAYS) { g.beginPath(); g.arc(x * R * e, y * R * e, Math.max(1.3, r * R * (f.z ? 1.3 : 1)), 0, 6.283); g.fill(); }
+    else if (f.k === 'ring') for (let i = 0; i < 14; i++) { const q = i / 14 * 6.283; g.beginPath(); g.arc(Math.cos(q) * R * e, Math.sin(q) * R * e, R * .1, 0, 6.283); g.fill(); }
     else { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i / 10 * 6.283 - 1.571, r = R * e * (i % 2 ? .42 : 1); g.lineTo(Math.cos(q) * r, Math.sin(q) * r); } g.closePath(); g.fill(); }
     if (f.no) { g.globalAlpha = 1; if (f.z) g.translate(full * .85, 0); g.font = `800 ${Math.round(full * .95)}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = full * .2; g.strokeStyle = '#1a0a24'; g.strokeText(f.no, 0, 0); g.fillStyle = '#fff'; g.fillText(f.no, 0, 0); }
     g.restore();
