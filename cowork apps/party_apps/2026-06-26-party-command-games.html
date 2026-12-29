@@ -2439,7 +2439,7 @@
   <div class="game-controls" style="margin-top:20px;">
     <button id="simon-start-btn" class="btn btn-blue" onclick="simonStart()">▶ START</button>
     <button id="simon-stop-btn"  class="btn btn-gray" onclick="simonStop()" disabled>■ STOP</button>
-    <button class="btn btn-gray" onclick="simonResetScore()">↺ Reset</button>
+    <button class="btn btn-gray" onclick="askIf(this, simonCorrect || simonTricked || simonRound || anyScore(simonTeamScores), 'Sure?', simonResetScore)">↺ Reset</button>
   </div>
 
   <button id="simon-settings-toggle" onclick="toggleSimonSettings()" style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.25); color:rgba(255,255,255,0.65); font-family:Arial,sans-serif; font-size:0.85rem; padding:8px 18px; border-radius:8px; cursor:pointer; margin-top:18px; letter-spacing:0.5px;">⚙ Settings</button>
@@ -2586,7 +2586,7 @@
   <div class="game-controls">
     <button id="mc-start-btn" class="btn btn-purple" onclick="musicalChairsStart()">▶ START</button>
     <button id="mc-stop-btn"  class="btn btn-gray"   onclick="musicalChairsStop()" disabled>■ STOP</button>
-    <button class="btn btn-gray"                      onclick="musicalChairsReset()">↺ Reset</button>
+    <button class="btn btn-gray"                      onclick="askIf(this, musicalChairsRunning, 'Sure?', musicalChairsReset)">↺ Reset</button>
   </div>
 </div>
 
@@ -2750,8 +2750,8 @@
   <div id="mem-grid"></div>
 
   <div class="game-controls">
-    <button class="btn btn-green" onclick="memStart()">▶ NEW GAME</button>
-    <button class="btn btn-gray"  onclick="memShuffle()">↺ Shuffle</button>
+    <button class="btn btn-green" onclick="askIf(this, memInPlay(), 'Sure?', memStart)">▶ NEW GAME</button>
+    <button class="btn btn-gray"  onclick="askIf(this, memInPlay(), 'Sure?', memShuffle)">↺ Shuffle</button>
   </div>
 </div>
 
@@ -2773,7 +2773,7 @@
   <div id="qmatch-scores"></div>
   <div class="game-controls" style="margin-top:12px;">
     <button id="qm-next-btn" class="btn btn-blue" onclick="qmNext()">▶ NEXT</button>
-    <button class="btn btn-gray" onclick="qmReset()">↺ Reset</button>
+    <button class="btn btn-gray" onclick="askIf(this, anyScore(qmScores), 'Sure?', qmReset)">↺ Reset</button>
   </div>
 </div>
 
@@ -2801,7 +2801,7 @@
   <button class="btn btn-blue" onclick="charadeNew()" style="margin-top:12px;font-size:1.1rem;padding:13px 36px;">▶ NEW WORD</button>
 
   <div id="charades-scores"></div>
-  <button class="btn btn-gray" onclick="charadesResetScores()" style="margin-top:8px;font-size:0.85rem;padding:8px 18px;">↺ Reset Scores</button>
+  <button class="btn btn-gray" onclick="askIf(this, anyScore(charadeScores), 'Sure?', charadesResetScores)" style="margin-top:8px;font-size:0.85rem;padding:8px 18px;">↺ Reset Scores</button>
 </div>
 
 <!-- ═══ TRUTH OR DARE ═══ -->
@@ -2970,16 +2970,24 @@ function askTwice(btn, question, action) {
   if (!btn.askedAt) {
     btn.askedAt = now;
     btn.dataset.label = btn.textContent;
+    btn.style.minWidth = btn.getBoundingClientRect().width + 'px';   // keeps its place in the row
     btn.textContent = question;
-    btn.askTimer = setTimeout(() => { btn.askedAt = 0; btn.textContent = btn.dataset.label; }, 4000);
+    btn.askTimer = setTimeout(() => { btn.askedAt = 0; btn.textContent = btn.dataset.label; btn.style.minWidth = ''; }, 4000);
     return;
   }
   if (now - btn.askedAt < 700) return;
   clearTimeout(btn.askTimer);
   btn.askedAt = 0;
   btn.textContent = btn.dataset.label;
+  btn.style.minWidth = '';
   action();
 }
+
+// 28 Dec 2026: Reset buttons wiped everyone's score on one tap. Ask only when there is something to lose.
+function askIf(btn, somethingToLose, question, action) {
+  if (somethingToLose || btn.askedAt) askTwice(btn, question, action); else action();
+}
+const anyScore = scores => Object.values(scores).some(v => v > 0);
 
 function clearPlayers() {
   allPlayerNames = [];
@@ -3538,8 +3546,9 @@ async function vboxToggleRec(key) {
   const turn = vboxRecTurn;
   vboxRecWait = true;
   const recBtn = document.getElementById('vbox-rec-' + key);
+  let stream;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (turn !== vboxRecTurn) { stream.getTracks().forEach(t => t.stop()); return; }
     vboxRecWait = false;
     const mr = new MediaRecorder(stream);
@@ -3559,10 +3568,13 @@ async function vboxToggleRec(key) {
     };
     mr.start();
   } catch(e) {
+    if (stream) stream.getTracks().forEach(t => t.stop());   // 28 Dec 2026: the mic stayed on if recording could not start
     if (turn !== vboxRecTurn) return;
     vboxRecWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
     vboxRecording = null;
+    recBtn.classList.remove('recording');
+    vboxUpdateUI(key);
   }
 }
 
@@ -4327,21 +4339,27 @@ function getLavaSetting(id) {
   return parseInt(document.getElementById(id).value) * 1000;
 }
 
+// 28 Dec 2026: the button kept an old label and job after switching Auto/Manual. It now always follows the game.
+function lavaTriggerButton() {
+  const btn = document.getElementById('lava-trigger-btn');
+  btn.textContent = lavaIsActive ? '🌿 TRIGGER SAFE!' : '🌋 TRIGGER LAVA!';
+  btn.className   = 'btn trigger-btn ' + (lavaIsActive ? 'btn-green' : 'btn-red');
+  btn.onclick     = lavaIsActive ? lavaTriggerSafe : lavaTrigger;
+  document.getElementById('lava-trigger-wrap').style.display = lavaRunning && lavaManual ? 'flex' : 'none';
+}
+
 function setLavaMode(mode) {
   lavaManual = (mode === 'manual');
   document.getElementById('lava-auto-btn').classList.toggle('active', !lavaManual);
   document.getElementById('lava-manual-btn').classList.toggle('active', lavaManual);
   if (lavaRunning && !lavaIsActive) {
-    if (lavaManual) {
-      clearTimeout(lavaTimeout);
-      clearTimeout(lavaWarningTimeout);
-      document.getElementById('lava-screen').classList.remove('lava-warning');
-      document.getElementById('lava-trigger-wrap').style.display = 'flex';
-    } else {
-      document.getElementById('lava-trigger-wrap').style.display = 'none';
-      lavaScheduleNext();
-    }
+    clearTimeout(lavaTimeout);
+    clearTimeout(lavaWarningTimeout);
+    clearInterval(lavaWarnInterval);
+    lavaSetSafe();
+    if (!lavaManual) lavaScheduleNext();
   }
+  lavaTriggerButton();
 }
 
 function lavaStart() {
@@ -4355,11 +4373,7 @@ function lavaStart() {
   document.getElementById('lava-stop-btn').disabled  = false;
   buildFlames();
   lavaSetSafe();
-  if (lavaManual) {
-    document.getElementById('lava-trigger-wrap').style.display = 'flex';
-  } else {
-    lavaScheduleNext();
-  }
+  if (!lavaManual) lavaScheduleNext();
 }
 
 function lavaStop() {
@@ -4393,13 +4407,7 @@ function lavaSetSafe() {
   document.getElementById('lava-sub').textContent       = lavaManual ? '👆 Host: tap Trigger when ready!' : '😅 Relax… for now.';
   document.getElementById('lava-countdown').textContent = '';
   document.getElementById('flames').classList.remove('show');
-  if (lavaRunning && lavaManual) {
-    const btn = document.getElementById('lava-trigger-btn');
-    btn.textContent = '🌋 TRIGGER LAVA!';
-    btn.className   = 'btn btn-red trigger-btn';
-    btn.onclick     = lavaTrigger;
-    document.getElementById('lava-trigger-wrap').style.display = 'flex';
-  }
+  lavaTriggerButton();
 }
 
 function lavaScheduleNext() {
@@ -4524,14 +4532,7 @@ function lavaTrigger() {
   lavaIsActive = true;
   lavaEmberDensity = 2;
   document.getElementById('lava-screen').classList.remove('lava-warning');
-  if (lavaManual) {
-    const btn = document.getElementById('lava-trigger-btn');
-    btn.textContent = '🌿 TRIGGER SAFE!';
-    btn.className   = 'btn btn-green trigger-btn';
-    btn.onclick     = lavaTriggerSafe;
-  } else {
-    document.getElementById('lava-trigger-wrap').style.display = 'none';
-  }
+  lavaTriggerButton();
   document.getElementById('lava-elim-wrap').style.display = 'flex';
 
   document.getElementById('lava-screen').classList.add('lava-mode');
@@ -5883,6 +5884,7 @@ const CUBE_FACE_ROT = {
 };
 
 function setDiceMode(m) {
+  if (diceRolling) return;   // 28 Dec 2026: a die still rolling landed on the coin
   diceMode = m;
   document.getElementById('dice-die-btn').classList.toggle('active', m === 'die');
   document.getElementById('dice-coin-btn').classList.toggle('active', m === 'coin');
@@ -5903,6 +5905,7 @@ function setDiceMode(m) {
 }
 
 function setDieType(n) {
+  if (diceRolling) return;
   dieType = n;
   [4, 6, 8, 10, 12, 20, 100].forEach(d => {
     const btn = document.getElementById(`dice-d${d}`);
@@ -5920,6 +5923,7 @@ function setDieType(n) {
 }
 
 function setDiceQty(qty) {
+  if (diceRolling) return;
   diceQty = qty;
   [1, 2, 3, 4, 5].forEach(q => {
     const btn = document.getElementById(`dice-qty-${q}`);
@@ -6506,6 +6510,7 @@ function wheelLoad() {
 function wheelSave() { localStorage.setItem('wheelItems', JSON.stringify(wheelItems)); }
 
 function wheelAddItem() {
+  if (wheelSpinning) return;   // 28 Dec 2026: adding mid-spin made it point at one name and announce another; the typed name stays
   const input = document.getElementById('wheel-input');
   const val = input.value.trim();
   if (!val || wheelItems.length >= 12) return;
@@ -7266,6 +7271,8 @@ function memStart() {
 }
 
 function memShuffle() { memStart(); }
+// Some pairs found, but not all of them yet
+function memInPlay() { return memRunning && memCards.some(c => c.state === 'matched') && memCards.some(c => c.state !== 'matched'); }
 
 function memFlipCard(i) {
   if (memLocked || !memRunning) return;
@@ -7561,12 +7568,14 @@ async function vboxMainToggleRec() {
   vboxMicWait = true;
   const turn = vboxMicTurn;
   const btn = document.getElementById('vbox-main-rec-btn');
+  let stream;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (turn !== vboxMicTurn) { stream.getTracks().forEach(t => t.stop()); return; }
     const mr = new MediaRecorder(stream);
     const chunks = [];
-    vboxMainRecording = { mediaRecorder: mr };
+    const timer = document.getElementById('vbox-main-timer'), bar = document.getElementById('vbox-main-progress');
+    const rec = vboxMainRecording = { mediaRecorder: mr, time: timer.textContent, bar: bar.style.width };
     vboxMicWait = false;
     btn.textContent = '⏹'; btn.classList.add('recording');
     document.getElementById('vbox-main-hint').textContent = 'Recording… tap ⏹ to stop';
@@ -7592,17 +7601,26 @@ async function vboxMainToggleRec() {
         document.getElementById('vbox-main-clear-btn').disabled = false;
         document.getElementById('vbox-main-hint').textContent = 'Ready! Pick an effect and tap Play.';
       };
-      reader.readAsDataURL(blob);
+      // 28 Dec 2026: leaving in the middle of a re-record kept the unfinished recording and lost the good one
+      if (rec.left && vboxMainData) {
+        timer.textContent = rec.time; bar.style.width = rec.bar;
+        document.getElementById('vbox-main-hint').textContent = 'Ready! Pick an effect and tap Play.';
+      } else reader.readAsDataURL(blob);
       vboxMainRecording = null;
       btn.textContent = '🔄'; btn.classList.remove('recording');
       document.getElementById('vbox-main-timer').classList.remove('active');
     };
     mr.start();
   } catch(e) {
+    if (stream) stream.getTracks().forEach(t => t.stop());   // 28 Dec 2026: the mic stayed on if recording could not start
     if (turn !== vboxMicTurn) return;
     vboxMicWait = false;
     alert('Microphone access denied. Please allow mic access and try again.');
     vboxMainRecording = null;
+    clearInterval(vboxMainTimerInterval);
+    btn.textContent = vboxMainData ? '🔄' : '🎙'; btn.classList.remove('recording');
+    document.getElementById('vbox-main-timer').classList.remove('active');
+    document.getElementById('vbox-main-hint').textContent = vboxMainData ? 'Ready! Pick an effect and tap Play.' : 'Tap 🎙 to record up to 30 seconds';
   }
 }
 
@@ -7656,8 +7674,9 @@ async function vboxToggleLive() {
   const turn = vboxLiveTurn;
   vboxLiveWait = true;
   const btn = document.getElementById('vbox-live-btn');
+  let stream;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (turn !== vboxLiveTurn) { stream.getTracks().forEach(t => t.stop()); return; }
     vboxLiveWait = false;
     vboxLiveStream = stream;
@@ -7675,8 +7694,9 @@ async function vboxToggleLive() {
     vboxLiveNodes = applyVoiceFx(ctx, src, vboxMainFx, 1.0);
     vboxLiveNodes.unshift(src);
   } catch(e) {
+    if (stream) stream.getTracks().forEach(t => t.stop());   // 28 Dec 2026: the mic stayed on if recording could not start
     if (turn !== vboxLiveTurn) return;
-    vboxLiveWait = false;
+    vboxStopLive();
     alert('Microphone access denied. Please allow mic access and try again.');
   }
 }
@@ -7701,7 +7721,7 @@ function vboxMainStop() {
   vboxMicTurn++;
   vboxMicWait = false;
   clearInterval(vboxMainTimerInterval);
-  if (vboxMainRecording) { try { vboxMainRecording.mediaRecorder.stop(); } catch(e) {} vboxMainRecording = null; }
+  if (vboxMainRecording) { vboxMainRecording.left = true; try { vboxMainRecording.mediaRecorder.stop(); } catch(e) {} vboxMainRecording = null; }
   vboxMainStopActiveNodes();
   if (vboxMainSource)    { try { vboxMainSource.stop(); } catch(e) {} vboxMainSource = null; }
   vboxStopLive();
