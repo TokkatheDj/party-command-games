@@ -134,17 +134,38 @@ function ac(){
   if (AC.state === 'suspended') AC.resume();
   return AC;
 }
+// every sound goes through here: overtones rounded off, and several sheep at once never get louder than one
+let mix = null;
+function out(a){
+  if (!mix){
+    mix = a.createBiquadFilter(); mix.type='lowpass'; mix.frequency.value=1200; mix.Q.value=-3;
+    const c = a.createDynamicsCompressor(); c.threshold.value=-20; c.ratio.value=8;
+    mix.connect(c); c.connect(a.destination);
+  }
+  return mix;
+}
+// 28 Dec 2026: a small low "meh". The old one was a buzzing sawtooth with a fast rattle, and it hurt to hear
 function baa(pitch=1){
-  if (muted) return; const a = ac(); if (!a) return; const t = a.currentTime;
-  const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-  const lfo = a.createOscillator(), lg = a.createGain();
-  o.type='sawtooth'; f.type='bandpass'; f.frequency.value=1000*pitch; f.Q.value=1.2;
-  lfo.frequency.value=24; lg.gain.value=16*pitch; lfo.connect(lg); lg.connect(o.frequency);
-  o.frequency.setValueAtTime(330*pitch,t); o.frequency.linearRampToValueAtTime(280*pitch,t+.55);
-  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.22,t+.05);
-  g.gain.setValueAtTime(.2,t+.38); g.gain.exponentialRampToValueAtTime(.001,t+.62);
-  o.connect(f); f.connect(g); g.connect(a.destination);
-  o.start(t); lfo.start(t); o.stop(t+.66); lfo.stop(t+.66);
+  if (muted) return; const a = ac(); if (!a) return; const t = a.currentTime, p = Math.min(1.2,pitch);
+  const o = a.createOscillator(), g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+  o.type='triangle'; lfo.frequency.value=8; lg.gain.value=7; lfo.connect(lg); lg.connect(o.frequency);
+  o.frequency.setValueAtTime(250*p,t); o.frequency.linearRampToValueAtTime(205*p,t+.4);
+  g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(.13,t+.06); g.gain.exponentialRampToValueAtTime(.001,t+.42);
+  o.connect(g); g.connect(out(a)); o.start(t); lfo.start(t); o.stop(t+.45); lfo.stop(t+.45);
+}
+// a sheep is home: two soft notes going up, a step higher for each sheep. Sheep that arrive together take turns
+let homeAt = 0;
+function homeSound(n){
+  if (muted) return; const a = ac(); if (!a) return;
+  const scale=[262,294,330,392,440,523,587,659]; homeAt = Math.max(a.currentTime, homeAt);
+  if (homeAt - a.currentTime > .6) return;
+  [0,2].forEach((up,i)=>{
+    const t=homeAt+i*.12, o=a.createOscillator(), g=a.createGain();
+    o.type='sine'; o.frequency.value=scale[Math.min(scale.length-1,n+up)];
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(.16,t+.015); g.gain.exponentialRampToValueAtTime(.001,t+.4);
+    o.connect(g); g.connect(out(a)); o.start(t); o.stop(t+.43);
+  });
+  homeAt += .22;
 }
 function bark(){
   if (muted) return; const a = ac(); if (!a) return;
@@ -153,7 +174,7 @@ function bark(){
     o.type='square'; o.frequency.setValueAtTime(620,t); o.frequency.exponentialRampToValueAtTime(260,t+.11);
     f.type='lowpass'; f.frequency.value=1800;
     g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.25,t+.01); g.gain.exponentialRampToValueAtTime(.001,t+.13);
-    o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t+.15);
+    o.connect(f); f.connect(g); g.connect(out(a)); o.start(t); o.stop(t+.15);
   });
 }
 function chime(n=0){
@@ -163,16 +184,16 @@ function chime(n=0){
     const t=a.currentTime+i*.09, o=a.createOscillator(), g=a.createGain();
     o.type='triangle'; o.frequency.value=notes[(n+i*2)%notes.length]*(n>=5?1:.5);
     g.gain.setValueAtTime(.2,t); g.gain.exponentialRampToValueAtTime(.001,t+.35);
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+.4);
+    o.connect(g); g.connect(out(a)); o.start(t); o.stop(t+.4);
   });
 }
 function fanfare(){
   if (muted) return; const a = ac(); if (!a) return;
   [523,659,784,1047,784,1047].forEach((fq,i)=>{
     const t=a.currentTime+i*.13, o=a.createOscillator(), g=a.createGain();
-    o.type='square'; o.frequency.value=fq;
+    o.type='triangle'; o.frequency.value=fq;
     g.gain.setValueAtTime(.09,t); g.gain.exponentialRampToValueAtTime(.001,t+(i===5?.7:.2));
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+.75);
+    o.connect(g); g.connect(out(a)); o.start(t); o.stop(t+.75);
   });
 }
 function boing(){
@@ -180,7 +201,7 @@ function boing(){
   const o=a.createOscillator(), g=a.createGain(); o.type='sine';
   o.frequency.setValueAtTime(300,t); o.frequency.exponentialRampToValueAtTime(700,t+.15);
   g.gain.setValueAtTime(.15,t); g.gain.exponentialRampToValueAtTime(.001,t+.2);
-  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+.22);
+  o.connect(g); g.connect(out(a)); o.start(t); o.stop(t+.22);
 }
 
 // ---------- canvas ----------
@@ -539,7 +560,7 @@ function update(dt){
       if (s.num) nextNum++;
       s.home = true; s.asleep = false; s.joy = 1.2;
       const homeCount = sheep.filter(o=>o.home).length;
-      baa(s.pitch*1.15); chime(homeCount-1);
+      homeSound(homeCount-1);
       pops.push({x:s.x,y:s.y-s.r*1.8,txt:'💖',t:0});
       for (let k=0;k<10;k++) confetti.push(spark(s.x,s.y));
       renderTally(sheep.indexOf(s));
