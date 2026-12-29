@@ -5,6 +5,7 @@ Serves all HTML files with a mobile-friendly index page.
 Access from any device on the same WiFi network.
 """
 import http.server
+import hashlib
 import html
 import json
 import struct
@@ -2106,6 +2107,36 @@ def _star_html(path, current_rating):
     return f'<div class="star-row">{stars}</div>'
 
 
+# Small pictures of the apps (29 Dec 2026), made by projects/appverse-pictures/make.py on this
+# computer only (_thumbs is not in git). No picture = the category's icon in the same space.
+THUMBS_DIR = APPS_DIR / "_thumbs"
+_THUMBS_CACHE = {"at": 0.0, "files": {}}
+
+
+def _thumb_files():
+    now = time.time()
+    if now - _THUMBS_CACHE["at"] >= _APPS_CACHE_TTL:
+        try:
+            with os.scandir(THUMBS_DIR) as it:
+                files = {e.name[:-4]: int(e.stat().st_mtime) for e in it if e.name.endswith(".jpg")}
+        except OSError:
+            files = {}
+        _THUMBS_CACHE["files"] = files
+        _THUMBS_CACHE["at"] = now
+    return _THUMBS_CACHE["files"]
+
+
+def _thumb_html(path):
+    key = hashlib.sha1(path.encode("utf-8")).hexdigest()[:16]
+    stamp = _thumb_files().get(key)
+    if stamp:
+        return (f'<img class="app-thumb" src="/_thumbs/{key}.jpg?v={stamp}" alt="" '
+                f'width="320" height="240" loading="lazy" decoding="async">')
+    category = path.split("/")[0].replace("_", " ").title() if "/" in path else "Other"
+    icon = CATEGORY_ICONS.get(category, "\U0001f4f1")
+    return f'<span class="app-thumb app-thumb-icon" aria-hidden="true">{icon}</span>'
+
+
 def _make_card(app, favorites, ratings, removed_set, opened, now, threshold_new, is_removed=False, playlists=None, mobile=None):
     path = app["path"]
     is_fav = path in favorites
@@ -2153,6 +2184,7 @@ def _make_card(app, favorites, ratings, removed_set, opened, now, threshold_new,
             f'\n            <div class="app-item{" is-mobile" if is_mobile else ""}" id="item-{safe_id}"{mob_attr}>'
             f'\n              <a href="/{path}" class="app-link" data-path="{path}">'
             f'\n                <div class="app-card {fav_border}" data-path="{path}" id="card-{safe_id}">'
+            f'\n                  {_thumb_html(path)}'
             f'\n                  <button class="{heart_cls}" data-path="{path}" title="Favorite">{heart}</button>'
             f'\n                  <div class="app-main">'
             f'\n                    <span class="app-name">{app["name"]}</span>'
@@ -2338,13 +2370,28 @@ TOUCH_RULES = r"""    /* Touch targets: 44px minimum (Apple HIG / Material). Fiv
        share the card's width (still 44px tall) rather than forcing 220px. */
     .cat-app-list.view-grid .app-card { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; }
     .cat-app-list.view-grid .app-main { display: flex; flex-direction: column; flex: 0 0 100%; padding-right: 0; }
-    .cat-app-list.view-grid .app-name { flex: none; padding-right: 2.6rem; }
+    .cat-app-list.view-grid .app-name { flex: none; }
     .cat-app-list.view-grid .card-meta { order: 0; flex: none; }
     .cat-app-list.view-grid .star-row { flex: 0 0 100%; }
     .cat-app-list.view-grid .star { min-width: 0; flex: 1 1 0; }
     .cat-app-list.view-grid .note-quick-btn,
     .cat-app-list.view-grid .pin-btn,
-    .cat-app-list.view-grid .remove-btn { align-self: auto; margin-top: 0.2rem; }"""
+    .cat-app-list.view-grid .remove-btn { align-self: auto; margin-top: 0.2rem; }
+    /* Pictures (29 Dec 2026). A phone's list row has no room for picture + name + four
+       buttons (names came out one letter wide), so the picture stands beside two short rows
+       and the stars keep their own. --phone-list is set only on narrow screens. */
+    .app-item .app-card { display: var(--phone-list, flex); grid-template-columns: 96px minmax(0, 1fr) 44px 44px 44px; column-gap: 0.4rem; }
+    .app-item .app-thumb { grid-area: 1 / 1 / 3 / 2; width: var(--phone-pic, 76px); height: auto; aspect-ratio: 4 / 3; }
+    .app-item .app-name { grid-area: 1 / 2 / 2 / 5; }
+    .app-item .fav-btn { grid-area: 1 / 5; }
+    .app-item .note-quick-btn { grid-area: 2 / 3; }
+    .app-item .pin-btn { grid-area: 2 / 4; }
+    .app-item .remove-btn { grid-area: 2 / 5; }
+    .app-item .card-meta { grid-column: 1 / -1; }
+    .cat-app-list.view-grid .app-card,
+    .cat-app-list.view-compact .app-card { display: flex; }
+    .cat-app-list.view-grid .app-thumb { width: 100%; }
+    .cat-app-list.view-compact .app-thumb { width: 44px; }"""
 
 
 def generate_index(apps, reviews, base_url):
@@ -2773,6 +2820,17 @@ def generate_index(apps, reviews, base_url):
   .view-toggle-btn:hover {{ color: var(--text); background: var(--card-hover); }}
   .view-toggle-btn.active {{ background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,0.08); font-weight: 700; }}
 
+  /* Pictures. The size is fixed before the picture arrives, so nothing jumps. */
+  .app-thumb {{ width: 76px; height: 57px; flex: none; object-fit: cover; border-radius: 7px; background: var(--border); display: block; }}
+  .app-thumb-icon {{ display: flex; align-items: center; justify-content: center; font-size: 1.7rem; line-height: 1; }}
+  .cat-app-list.view-grid .app-thumb {{ width: 100%; height: auto; aspect-ratio: 4 / 3; margin-bottom: 0.45rem; border-radius: 8px; }}
+  .cat-app-list.view-grid .app-thumb-icon {{ font-size: 3rem; }}
+  .cat-app-list.view-grid .app-card > .fav-btn {{ background: var(--surface); border-radius: 99px; padding: 0.3rem 0.35rem; }}
+  .cat-app-list.view-compact .app-thumb {{ width: 44px; height: 33px; border-radius: 5px; }}
+  .cat-app-list.view-compact .app-thumb-icon {{ font-size: 1.1rem; }}
+
+  @media (max-width: 600px) {{ :root {{ --phone-list: grid; --phone-pic: 96px; }} }}
+
   /* Mode 1: List (default) */
   .cat-app-list {{ display: flex; flex-direction: column; gap: 0.4rem; width: 100%; }}
 
@@ -2782,9 +2840,11 @@ def generate_index(apps, reviews, base_url):
   .cat-app-list.view-grid .app-link {{ display: flex; flex-direction: column; width: 100%; height: 100%; text-decoration: none; color: inherit; }}
   .cat-app-list.view-grid .app-card {{
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: stretch;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.2rem 0.5rem;
     width: 100%;
     height: 100%;
     min-height: 130px;
@@ -2795,7 +2855,7 @@ def generate_index(apps, reviews, base_url):
   }}
   .cat-app-list.view-grid .app-card:hover, .cat-app-list.view-grid .app-card:active {{ transform: translateY(-3px); }}
   .cat-app-list.view-grid .app-card > .fav-btn {{ position: absolute; top: 0.6rem; right: 0.6rem; margin: 0; font-size: 1.15rem; z-index: 2; }}
-  .cat-app-list.view-grid .app-main {{ width: 100%; flex: 1; min-width: 0; padding-right: 1.8rem; display: flex; flex-direction: column; justify-content: flex-start; }}
+  .cat-app-list.view-grid .app-main {{ width: 100%; flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; }}
   .cat-app-list.view-grid .app-name {{ font-size: 0.93rem; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 0.35rem; }}
   .cat-app-list.view-grid .card-meta {{ margin-top: 0.2rem; flex-wrap: wrap; }}
   .cat-app-list.view-grid .note-quick-btn,
@@ -2807,7 +2867,7 @@ def generate_index(apps, reviews, base_url):
   }}
 
   /* Mode 3: Compact */
-  .cat-app-list.view-compact {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.5rem; width: 100%; }}
+  .cat-app-list.view-compact {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.5rem; width: 100%; }}
   .cat-app-list.view-compact .app-item {{ width: 100%; height: 100%; }}
   .cat-app-list.view-compact .app-link {{ display: flex; flex-direction: row; width: 100%; height: 100%; text-decoration: none; color: inherit; }}
   .cat-app-list.view-compact .app-card {{
@@ -2828,6 +2888,7 @@ def generate_index(apps, reviews, base_url):
   .cat-app-list.view-compact .card-meta,
   .cat-app-list.view-compact .star-row,
   .cat-app-list.view-compact .note-quick-btn,
+  .cat-app-list.view-compact .mobile-btn,
   .cat-app-list.view-compact .remove-btn {{ display: none !important; }}
 
   .search-wrap {{ max-width: 700px; margin: 0 auto; padding: 1rem 1.5rem 0.5rem; }}
