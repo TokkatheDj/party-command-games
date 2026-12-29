@@ -12903,6 +12903,7 @@ function persistSavedSets(sets){
   try{ localStorage.setItem(SETS_KEY, JSON.stringify(sets)); return true; } catch(e){ return false; }
 }
 
+function escHtml(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function renderSavedSetList(){
   var sets = loadSavedSets();
   var list = document.getElementById('saved-set-list');
@@ -12913,7 +12914,7 @@ function renderSavedSetList(){
   }
   list.innerHTML = sets.map(function(set, i){
     return '<div class="saved-set-item">'
-      +'<span onclick="loadSet('+i+')" title="Load this set">'+set.name+'</span>'
+      +'<span onclick="loadSet('+i+', this)" title="Load this set">'+escHtml(set.name)+'</span>'
       +'<span style="font-size:10px;color:#555;flex-shrink:0;">'+set.subject+' / '+set.module+'</span>'
       +'<button onclick="deleteSet('+i+', this)" title="Delete">&#x2715;</button>'
       +'</div>';
@@ -12945,10 +12946,27 @@ function saveCurrentSet(){
   renderSavedSetList();
 }
 
-function loadSet(i){
+// 28 Dec 2026: asks first, because a set takes the place of the problems on the page. Flags and answers that belonged to
+// problems the set replaces are cleared, so they never sit on a different problem.
+function loadSet(i, el){
+  if(el && !el.dataset.ask){
+    var was = el.textContent;
+    el.dataset.ask = Date.now(); el.textContent = 'Replace your problems? Tap again'; el.style.color = '#e67e22';
+    setTimeout(function(){ if(el.isConnected){ delete el.dataset.ask; el.textContent = was; el.style.color = ''; } }, 4000);
+    return;
+  }
+  if(el && Date.now() - el.dataset.ask < 600) return;
   var sets = loadSavedSets();
   if(!sets[i]) return;
+  var before = problemsNow();
   applyEditorState(sets[i]);
+  var after = problemsNow();
+  Object.keys(Object.assign({}, before, after)).forEach(function(mod){
+    if(after[mod] === before[mod]) return;
+    dropFlags(mod); clearAnswers(mod);
+  });
+  putButtonsBack(); updateReviewCount();
+  renderSavedSetList();
   var status = document.getElementById('tp-save-status');
   if(status){ status.textContent = '✓ Loaded "'+sets[i].name+'"'; setTimeout(function(){status.textContent='';},3000); }
   document.getElementById('teacher-panel').classList.remove('open');
@@ -13213,9 +13231,7 @@ var SMART_RANDOM = (function(){
 // New problems, so the old review flags no longer point at anything. Lessons Randomize cannot change keep their flags.
 function randomizeCurrentModule(){
   if(!randomizeProblems()) return;
-  Object.keys(reviewFlags).forEach(function(k){ if(k.split(':')[0]===currentModule) delete reviewFlags[k]; });
-  var el=document.getElementById('mod-'+currentModule);
-  if(el) el.querySelectorAll('.review-flag-btn').forEach(function(b){ b.remove(); });
+  dropFlags(currentModule);
   clearAnswers(currentModule);
   putButtonsBack(); updateReviewCount();
 }
@@ -13280,6 +13296,56 @@ function toggleReview(moduleId, probIdx, btn) {
   btn.textContent = reviewFlags[key] ? '🚩' : '⚑';
   updateReviewCount();
 }
+
+function dropFlags(mod){
+  Object.keys(reviewFlags).forEach(function(k){ if(k.split(':')[0]===mod) delete reviewFlags[k]; });
+  var el=document.getElementById('mod-'+mod);
+  if(el) el.querySelectorAll('.review-flag-btn').forEach(function(b){ b.remove(); });
+}
+// which lesson each problem list belongs to, read from its own Add and Delete buttons: { PAYCHECK: 'paycheck' }
+function lessonOf(){
+  var out = {};
+  document.querySelectorAll('.module [onclick]').forEach(function(b){
+    var m = /(?:^|[^\w.])([A-Z][A-Z0-9]+)\.(?:addProblem|del)\(/.exec(b.getAttribute('onclick'));
+    if(m && m[1] !== 'G6' && !out[m[1]]) out[m[1]] = b.closest('.module').id.replace('mod-', '');
+  });
+  return out;
+}
+function problemsNow(){
+  var out = {}, map = lessonOf();
+  Object.keys(map).forEach(function(n){ try { out[map[n]] = JSON.stringify(window[n].serialize()); } catch(e){} });
+  try { var g = G6.saveAll(); Object.keys(g).forEach(function(k){ out[k] = JSON.stringify(g[k]); }); } catch(e){}
+  return out;
+}
+// 28 Dec 2026: flags and answers are kept by problem number, so when a problem is deleted the ones after it move up with their problems.
+function problemGone(mod, i){
+  function moved(o){
+    var out = {};
+    Object.keys(o).forEach(function(k){
+      var p = k.split(':'), n = parseInt(p[1], 10);
+      if(p[0] !== mod || isNaN(n) || n < i){ out[k] = o[k]; return; }
+      if(n > i){ p[1] = n - 1; out[p.join(':')] = o[k]; }
+    });
+    return out;
+  }
+  reviewFlags = moved(reviewFlags);
+  var el = document.getElementById('mod-'+mod);
+  if(el) el.querySelectorAll('.review-flag-btn').forEach(function(b){ b.remove(); });
+  if(savedAnswers(mod).length){
+    ['results','selections','inputs'].forEach(function(part){ studentState[part] = moved(studentState[part]); });
+    saveStudentState();
+  }
+  putButtonsBack(); updateReviewCount();
+}
+SAVE_MODULES.concat('G6').forEach(function(n){
+  var m = window[n]; if(!m || typeof m.del !== 'function') return;
+  var del = m.del, size = function(id){ try { return n === 'G6' ? G6.problems(id).length : m.serialize().length; } catch(e){ return -1; } };
+  m.del = function(a, b){
+    var g = n === 'G6', was = size(a), out = del.apply(m, arguments);
+    if(size(a) === was - 1) problemGone(g ? a : currentModule, Number(g ? b : a));
+    return out;
+  };
+});
 
 function updateReviewCount() {
   var count = Object.values(reviewFlags).filter(Boolean).length;
