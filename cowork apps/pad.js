@@ -90,8 +90,10 @@
     const now = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
     if (!now) { focus(all.find(e => e.classList.contains("card")) || all[0]); return; }
     const a = now.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-    let best = null, bestD = Infinity;
-    for (const e of all) {
+    let best = null, bestD = Infinity, pool = all;
+    // Up from a game goes to the game above it, not to buttons pinned over the page, until the top row (28 Dec 2026)
+    if (dir === "ArrowUp" && now.classList.contains("card")) { const up = all.filter(e => e.classList.contains("card") && e.getBoundingClientRect().bottom <= a.top + 2); if (up.length) pool = up; }
+    for (const e of pool) {
       if (e === now) continue;
       const b = e.getBoundingClientRect(), dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
       const along = { ArrowRight: dx, ArrowLeft: -dx, ArrowDown: dy, ArrowUp: -dy }[dir];
@@ -121,7 +123,7 @@
     const h = document.createElement("div");
     h.setAttribute("role", "status");
     h.textContent = MODE === "menu"
-      ? "🎮 Controller ready! Move with the stick or D-pad, press A to play."
+      ? "🎮 Controller ready! Move with the stick or D-pad, press A to play." + (document.querySelector(".chip.on") ? " LB or RB: categories." : "")
       : "🎮 Controller ready! Stick = move, A = jump / press, right stick = pointer.";
     h.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 32px);" +
       "background:#141a33;color:#fff;font:700 16px system-ui,sans-serif;padding:10px 16px;border-radius:12px;" +
@@ -196,6 +198,7 @@
         if (dir[k] && (!was[k] || t >= repeatAt[k])) { moveFocus(k); repeatAt[k] = t + (was[k] ? 140 : 380); }
         was[k] = dir[k];
       }
+      edge("LR", btn(p, 4) || btn(p, 5), () => { const c = document.querySelector(".chip.on"); if (c) focus(c); });   // shoulder buttons: straight to the categories
       edge("A", btn(p, 0) || btn(p, 9), () => { const a = document.activeElement; if (a && a !== document.body) a.click(); else moveFocus("ArrowDown"); });
       return;
     }
