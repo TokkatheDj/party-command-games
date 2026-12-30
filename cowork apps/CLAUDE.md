@@ -39,7 +39,7 @@ Apps live in category subfolders. Drop each new app in the right one — the ser
 | `Inspirational/` | Motivational content: gratitude, affirmations, quotes, growth-mindset tools |
 | `Music Production/` | DAW-style production tools: drum machines, synths, chord/melody editors — distinct from `music_apps/` (see above) |
 
-> ⚠️ **Known folder-structure issues — do not silently "fix" by moving files without confirming with Lance first:**
+> ⚠️ **Known folder-structure issues — do not silently "fix" by moving files without confirming with the owner first:**
 > - `Educational Apps/` and `Shooting Games/` (Title Case, no underscore) are stray duplicate folders, each holding one file that belongs in `educational_apps/` or `shooting_games_apps/` respectively. They are not real categories.
 > - `action_games/`, `card_games_apps/`, `dj_music_apps/`, `fashion_apps/`, and `sports_games_apps/` each have one extra, unnecessary subfolder level (e.g. `action_games/Action Games Generator/*.html` instead of `action_games/*.html`). The server still discovers these fine since it recurses, but it's inconsistent with every other category.
 > - Five categories (`Content Creation Apps`, `Cooking Games`, `Crafts`, `Inspirational`, `Music Production`) use "Title Case With Spaces" folder names instead of the `snake_case` convention every other category follows.

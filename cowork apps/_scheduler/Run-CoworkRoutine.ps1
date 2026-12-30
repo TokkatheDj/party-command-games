@@ -108,7 +108,7 @@ if (-not $NoPull) {
     . (Join-Path $SchedHome "Update-Routines.ps1")
     . (Join-Path $SchedHome "PullAlert.ps1")
     # A refused pull used to leave only a WARN line nobody read (20-21 Nov: ~36 runs on stale prompts).
-    # Remember that line and let PullAlert email Lance, at most once a day (22 Nov 2026).
+    # Remember that line and let PullAlert email the owner, at most once a day (22 Nov 2026).
     $script:PullWarn = ""
     $pullSay = { param($m) W $m; if ($m -like "WARN: routines *") { $script:PullWarn = $m } }
     $pull = Update-Routines -Repo (Split-Path -Parent (Split-Path -Parent $SchedHome)) -Say $pullSay

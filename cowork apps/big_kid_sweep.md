@@ -1,6 +1,6 @@
 # Big-kid sweep of the older Arcade kids games
 
-Started 17 Dec 2026. Lance's rule: every kids game ends with a big-kid level (ages 9-11) that is a
+Started 17 Dec 2026. The owner's rule: every kids game ends with a big-kid level (ages 9-11) that is a
 real challenge, and its Hint nudges the thinking instead of giving the move. `big_kid_check.js`
 enforces it and the nightly gate (`new_app_check.py`) blocks a kids game that fails, so an older
 game without a big-kid level can't get any fix onto the Arcade until it has one.
@@ -9,7 +9,7 @@ On 17 Dec, 42 of the 78 kids games on the Arcade had no big-kid level (all made 
 before the rule). Finish line: all 78 pass `big_kid_check.js`.
 (The `s/#.*//` strips the Carnival's seven `#game=` deep links - without it the check crashes on a file name with `#` in it.)
 
-17 Dec 14:35 recount: 68 of 78 pass (10 of them exempt toys). Left: the 9 action games and Candy Math (ask Lance first).
+17 Dec 14:35 recount: 68 of 78 pass (10 of them exempt toys). Left: the 9 action games and Candy Math (ask the owner first).
 
 Check the whole Arcade (from `cowork apps`):
 
@@ -37,7 +37,7 @@ Only add that marker to a toy a person has reviewed; never to a game with a goal
 
 ## Thinking and learning games - need a real big-kid level (23)
 
-Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking puzzles):
+Puzzle games first (the owner's favourites are Juno / Dilly / Hazel-style thinking puzzles):
 
 - [x] Donut Tower - 17 Dec: Big kids button deals a mixed-up 5-donut tower; par = true fewest moves (BFS), limit par + 3, Undo doesn't give moves back, nudge hint
 - [x] Lantern Lights - 17 Dec: levels 7-8 (5x5, 6x6), tap limit = true fewest taps + 2, nudge hint; also fixed lanterns hidden under the buttons on small and sideways phones
@@ -49,7 +49,7 @@ Puzzle games first (Lance's favourites are Juno / Dilly / Hazel-style thinking p
 - [x] Picture Puzzle Pals - 17 Dec: Big kids 16 pieces, no green ticks / placed count, swap limit = true fewest + 2, same scramble comes back
 - [x] Memory Zoo / Ranked Memory / Card Match - 17 Dec: Memory Zoo got a 20-card Big kids size (stricter stars) + a double-tap fix; Ranked Memory and Card Match labelled honestly: ranks 11+ (Stroop, maths, opposites, geography, up to 24 pairs) already are the big-kid level
 - [x] Bunny's Carrot Maze - 17 Dec: Big kids 9x9 with 11 carrots and a hop limit = exact shortest route + 6 (tree formula, checked by a subset DP); out of hops = same maze again
-- [ ] Amigo's Candy Math - student-built game (a student's Builder game); ask Lance before changing its play
+- [ ] Amigo's Candy Math - student-built game (a student's Builder game); ask the owner before changing its play
 
 Learning games:
 
@@ -75,9 +75,9 @@ already a 9-11 challenge rather than adding another.
 18 Dec recount: 77 of 78 pass. Action games done (Woolly In Order, Lumi Captain's Call, Firefly
 Blink Code, Boo Tag Dark Night, Garden Pop Rule Garden, Pup Dash Number Trail, Beat Buddy Echo
 Beat, Dodge & Freeze Opposite Day, Star Catcher Star Sums). Only Amigo's Candy Math is left - a
-student's game, waiting for Lance's OK.
+student's game, waiting for the owner's OK.
 
-18 Dec, later: 78 of 78. Lance OK'd all three Candy Math ideas: 🧠 Big-kid questions (a switch),
+18 Dec, later: 78 of 78. The owner OK'd all three Candy Math ideas: 🧠 Big-kid questions (a switch),
 🎯 Target mode, 🧩 Puzzles (10 computer-checked boards). Tests in candy_math_big_kids/.
 Amigo lines to record at the desktop (device voice until then): "What number is missing?",
 "Can you add these up?", "Double it! What do you get?", "Count the groups! How many in all?"

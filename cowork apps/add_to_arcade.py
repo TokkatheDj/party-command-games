@@ -124,12 +124,11 @@ def emoji_for(rel, name):
 # this public repo - a copy in here would publish the very names it protects. 27 Oct 2026: a
 # game's title-screen credit put a child's name on a public page.
 # Looked for in this order (22 Nov 2026): $AMIGO_PRIVATE_NAMES, then this user's own Amigo folder
-# (C:\Users\Lance\Amigo on the desktop, C:\Users\tokka\Amigo on the Surface), then the desktop's path.
+# (~\Amigo, on the desktop and on the Surface).
 # It used to be the desktop's path only, so on the Surface - where the factory runs and most Arcade
 # adds happen - the check never ran; it only printed a note.
 PRIVATE_NAMES_PLACES = [os.environ.get("AMIGO_PRIVATE_NAMES") or "",
-                        os.path.join(os.path.expanduser("~"), "Amigo", "private-names.txt"),
-                        r"C:\Users\Lance\Amigo\private-names.txt"]
+                        os.path.join(os.path.expanduser("~"), "Amigo", "private-names.txt")]
 
 
 def private_names_file():

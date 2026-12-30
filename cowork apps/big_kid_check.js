@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* big_kid_check.js - the kids-game rules Lance set, checked by reading the file (16 Dec 2026).
+/* big_kid_check.js - the kids-game rules the owner set, checked by reading the file (16 Dec 2026).
 
    On 14-16 Dec the same three problems were fixed by hand in six factory games:
      1. no big-kid level at all (Apple Tree Counting);

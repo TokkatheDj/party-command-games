@@ -12,7 +12,7 @@
  *   - Amigo Arcade: front page, the built-in games, and one student game through play.html's
  *     locked frame;
  *   - drift: every copy of pad.js matches the master (cowork apps/pad.js);
- *   - Lance's own setup (added 19 Nov 2026, after the buttons flipped three times in one day): an
+ *   - the owner's own setup (added 19 Nov 2026, after the buttons flipped three times in one day): an
  *     iPad in Chrome with a "Pro Controller Extended Gamepad", which reports its bottom button as
  *     B (raw 1). The bottom button must still be A (confirm) everywhere, the D-pad must move a
  *     highlight through game menus, Candy Math must fill the Games Arcade frame, Squad Leader must
@@ -133,7 +133,7 @@ async function amigoArcade(ctx, out) {
   await pg.close();
 }
 
-// ---- Lance's iPad + Nintendo-layout controller (19 Nov 2026) ----
+// ---- the owner's iPad + Nintendo-layout controller (19 Nov 2026) ----
 const IPAD_UA = "Mozilla/5.0 (iPad; CPU OS 27_2_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/156.0.8078.54 Mobile/15E148 Safari/604.1";
 const PRO_ID = "Pro Controller Extended Gamepad";
 const BOTTOM = 1;   // on this controller the bottom button arrives as raw button 1 (it is printed B)

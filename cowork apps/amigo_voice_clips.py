@@ -1,7 +1,7 @@
 """amigo_voice_clips.py - record a game's lines in Amigo's own voice (28 Oct 2026).
 
 Amigo, the desk coqui, talks with the Piper voice and speed set in
-C:\\Users\\Lance\\Amigo\\amigo-speech.json (en_US-ryan-high at 0.9). A game on the
+C:\\Users\\<you>\\Amigo\\amigo-speech.json (en_US-ryan-high at 0.9). A game on the
 Arcade or a claude.ai page can't reach his server, so every line in the game's
 LINES table is recorded here, squeezed to a small mp3, and written into the game
 as its CLIPS table.
@@ -27,8 +27,8 @@ from pathlib import Path
 
 from piper import PiperVoice, SynthesisConfig
 
-AMIGO = Path(r"C:\Users\Lance\Amigo")
-FFMPEG = (r"C:\Users\Lance\AppData\Local\Microsoft\WinGet\Packages"
+AMIGO = Path.home() / "Amigo"
+FFMPEG = str(Path.home()) + (r"\AppData\Local\Microsoft\WinGet\Packages"
           r"\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin\ffmpeg.exe")
 POWERS = [2 ** k for k in range(5, 15)]           # tile sizes 32 .. 16384
 # back-up single numbers: counts, levels, question numbers and tile sizes

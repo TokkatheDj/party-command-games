@@ -383,7 +383,7 @@ THEME_ROOT_VARS = """
   /* THE COQUI'S COLOURS, NOT THE DESKTOP'S. Amigo wears two palettes and this
      file backed the wrong one first. The desktop chat page (the index.html beside amigo-web.py)
      is warm paper and terracotta, from the days when a desktop was the only
-     Amigo screen. But the Amigo Lance actually carries -- the watch face and
+     Amigo screen. But the Amigo that is actually carried -- the watch face and
      the /w page in amigo-web.py -- is the pixel coqui himself: silver body,
      navy, and the blue of his belly, on white. He looked at it on 6 Sep 2026
      and said "keep the colour scheme (blue)", and on 9 Sep, of this hub:
@@ -1787,7 +1787,7 @@ AMIGO_SYSTEM = (
     "speak to a child. Take the idea seriously and say something specific about "
     "it rather than a generic thank-you.\n\n"
     "You cannot build or change anything yourself, and you must never promise "
-    "that something will be added or say when. Lance reads every suggestion; "
+    "that something will be added or say when. A grown-up reads every suggestion; "
     "say it has been passed on to him, and leave the decision to him."
 )
 
@@ -1827,7 +1827,7 @@ def ask_amigo(app_name, question):
 
 
 def append_amigo_reply(note_id, reply):
-    """Record what Amigo told them, on the note Lance will read.
+    """Record what Amigo told them, on the note the owner will read.
 
     Without this he would see the suggestion but not the answer it already got,
     and could easily tell a child the opposite of what Amigo just said.
@@ -3651,7 +3651,7 @@ function attachCatListeners(container) {{
       }} else {{
         // Saved either way -- the suggestion is the part that matters, and
         // Amigo is asleep whenever the desktop is.
-        out.textContent = 'Saved. Amigo is asleep right now, but Lance will read this.';
+        out.textContent = 'Saved. Amigo is asleep right now, but this will be read.';
         out.classList.add('amigo-quiet');
       }}
       const done = document.createElement('div');
@@ -4347,7 +4347,7 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
             "replies": [],
         }
         # Saved first, in its own short lock, and saved whatever Amigo does
-        # next. The suggestion is the part Lance needs; the reply is what makes
+        # next. The suggestion is the part the owner needs; the reply is what makes
         # the person feel heard. Losing the first to a sleeping desktop would be
         # the whole feature failing silently.
         with DATA_LOCK, data_lock():
@@ -4368,7 +4368,7 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
         data = load_data()
 
         if path == "/api/mobile":
-            # Phone-friendliness is a judgement call, so it is a flag Lance sets,
+            # Phone-friendliness is a judgement call, so it is a flag the owner sets,
             # not something inferred at render time. Seeded once by a Playwright
             # sweep that measured every app at Pixel size; toggled by hand after.
             mob = data.setdefault("mobile", [])

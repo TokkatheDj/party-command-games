@@ -166,7 +166,7 @@ async function deployHtmlToSite(token: string, site: any, html: string) {
 // Added 29 Sep 2026. This endpoint spends Anthropic credit and creates
 // Netlify sites, and it was open to anyone who found it. Three gates, all
 // before any money is spent:
-//   1. an ORDER CODE - Lance texts it to a customer after they pay. Set it as
+//   1. an ORDER CODE - the owner texts it to a customer after they pay. Set it as
 //      BUILD_ORDER_CODE in Netlify's environment; with none set, ordering is
 //      closed rather than open.
 //   2. DAILY LIMITS - BUILD_DAILY_LIMIT builds a day in total (default 10) and

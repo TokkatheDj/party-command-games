@@ -1,6 +1,6 @@
 """The family-names guard in add_to_arcade.py must run on BOTH machines (22 Nov 2026).
 
-It read only C:\\Users\\Lance\\Amigo\\private-names.txt, a desktop path, so on the Surface (user
+It read only C:\\Users\\<you>\\Amigo\\private-names.txt, a desktop path, so on the Surface (user
 tokka, where the factory runs) it printed "note: ... not checked" and published anyway.
 These tests use made-up names and throwaway lists; no real family name is in this file.
 Run: python -m unittest test_private_names

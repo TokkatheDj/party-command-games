@@ -1,4 +1,4 @@
-"""On the Surface (no SHIP IT list) the nightly check emails Lance once a day about games ready for the
+"""On the Surface (no SHIP IT list) the nightly check emails the owner once a day about games ready for the
 Arcade; on the desktop (SHIP IT list present) it still queues the step and sends nothing (22 Nov 2026).
 No real email is sent: send() is captured. Run: python -m unittest test_arcade_email
 """

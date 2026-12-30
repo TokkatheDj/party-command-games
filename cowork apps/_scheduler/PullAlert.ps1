@@ -1,6 +1,6 @@
 # PullAlert.ps1 (22 Nov 2026)
 # After Update-Routines returns "kept" (the pull was refused, the run uses the prompts on disk), hand the
-# WARN line to pull_alert.py, which emails Lance at most once a day. Without this the only trace of a
+# WARN line to pull_alert.py, which emails the owner at most once a day. Without this the only trace of a
 # blocked pull was that WARN line: on 20-21 Nov ~36 factory runs used stale prompts and nobody knew.
 # Never throws and never fails the run. Dot-sourced by Run-CoworkRoutine.ps1; test_pull_alert.ps1 tests it.
 

@@ -4,12 +4,12 @@ Game files for https://amigo-arcade.vercel.app that are too big to paste into a 
 The Arcade's games/<name>.html is a small loader that fetches the file from here
 (GitHub Pages sends Access-Control-Allow-Origin: *). Same games, same public audience.
 
-- squad-leader.html - Squad Leader, by a student (from the desktop AppVerse,
+- squad-leader.html - Squad Leader (from the desktop AppVerse,
   Shooting Games/2026-10-17-space-shooter-squad-leader.html, updated 4 Nov 2026)
   14 Dec 2026: the Rogue (Cards) button is off the menu; its slot is now EASY / NORMAL / HARD (7/5/4 hull,
   enemy toughness x0.7/x1/x1.35, fire rate x0.7/x1/x1.25, bullet speed x0.8/x1/x1.15; NORMAL = the old game).
   Each difficulty keeps its own best (NORMAL keeps the old keys). The desktop AppVerse copy does not have this yet.
-- squad-leader-frontier.html - Squad Leader: Frontier, by a student (from the desktop AppVerse,
+- squad-leader-frontier.html - Squad Leader: Frontier (from the desktop AppVerse,
   Shooting Games/2026-11-02-squad-leader-frontier-rpg.html, updated 6 Nov 2026: two-player co-pilot; P2 from a second device works only
   inside AppVerse at home, through its relay, so here the button stays hidden)
   29 Nov 2026: during a boss quest, 20 s at the base brings that boss to attack the base (turrets help; the lair still works).
@@ -28,7 +28,7 @@ The Arcade's games/<name>.html is a small loader that fetches the file from here
   ten new bosses (two in every zone, levels 16-34) with three challenges between them (Mirror Master, Combo Ace, Nest
   Breaker). That chain is kept apart from the saved quest numbers, so every save keeps its place and gets it once the
   five are beaten. Rogue is unchanged.
-  7 Dec 2026 (desktop, Lance's picks): Amigo talks by default on Cadet only again; the rank-screen button reads
+  7 Dec 2026 (desktop): Amigo talks by default on Cadet only again; the rank-screen button reads
   "Amigo talks: Cadet only", and a tap cycles ON (every rank) / OFF / back, remembered. The button has no emoji.
   The softer hit, drone-lost and game-over sounds stay. The private source and the desktop AppVerse copy match this file.
 - jungle-jumpers.html - Jungle Jumpers: Monkey Mango Dash (Amigo App Builder, 24 Nov 2026). Changes: after a fall the

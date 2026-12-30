@@ -179,7 +179,7 @@ def give_voices():
 
 
 def kid_rules(out):
-    """16 Dec 2026: Lance's kids-game rules (big_kid_check.js). A kids game needs a big-kid level, and on that
+    """16 Dec 2026: the owner's kids-game rules (big_kid_check.js). A kids game needs a big-kid level, and on that
     level its Hint must nudge the thinking, never glow or name the answer; from 17 Dec its CONCEPT line must
     say how ("Big-kid hint: ..."). A failing game is not ok, so add_to_arcade.py keeps it off the Arcade.
     If the check itself can't run, say so and fail nothing."""
@@ -492,7 +492,7 @@ def email_arcade_ready(known, state=ARCADE_MAIL_STATE, send=None, today=None, in
         msg = EmailMessage()
         msg["Subject"] = "Cowork factory: %d new game%s ready for the Games Arcade" % (len(ok), "" if len(ok) == 1 else "s")
         msg["From"] = "%s <%s>" % ((cfg or {}).get("from_name", "AppVerse"), (cfg or {}).get("smtp_user", "factory@localhost"))
-        msg["To"] = (cfg or {}).get("owner_email", "lance@localhost")
+        msg["To"] = (cfg or {}).get("owner_email", "owner@localhost")
         lines = ["The nightly check on the Surface played these and found nothing wrong. They're on GitHub's",
                  "doorstep but not on the Arcade yet:", ""]
         lines += ["  - %s   (%s)" % (v["title"][:60], k) for k, v in ok]
@@ -526,7 +526,7 @@ def queue_arcade_step(known):
     """Keep ONE waiting SHIP IT step, "put these on the Arcade", for the apps that passed -
     a phone tap once you've played them (add_to_arcade.py does the work). Updated each
     night; removed when nothing that passed is waiting. No ship-queue.txt (the Surface, where the
-    SHIP IT list doesn't live): email Lance instead - see email_arcade_ready."""
+    SHIP IT list doesn't live): email the owner instead - see email_arcade_ready."""
     try:
         qpath = open(SHIP_QUEUE, encoding="utf-8").read().strip()
         q = json.load(open(qpath, encoding="utf-8"))

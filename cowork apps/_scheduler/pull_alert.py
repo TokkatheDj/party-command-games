@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-pull_alert.py - email Lance once a day when the Surface can't pull from GitHub (22 Nov 2026).
+pull_alert.py - email the owner once a day when the Surface can't pull from GitHub (22 Nov 2026).
 
 Why: Update-Routines.ps1 never blocks a run. When `git pull --ff-only` is refused it logs
 "WARN: routines NOT updated" and the routine runs on the prompts already on disk. Nobody reads

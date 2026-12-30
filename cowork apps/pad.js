@@ -154,7 +154,7 @@
   // pad, swap A<->B and X<->Y. "Auto" goes by the pad's name; the Controller Practice page can set it by
   // hand for a site (localStorage "amigoPadLayout" = "nintendo" | "xbox").
   const NINTENDO = /nintendo|pro controller|switch|joy-?con|057e/i;
-  // NOT an Apple exception: on Lance's iPad (19 Nov, Chrome and Safari) the bottom button also arrives as B
+  // NOT an Apple exception: on the owner's iPad (19 Nov, Chrome and Safari) the bottom button also arrives as B
   // by LABEL, like Windows. An earlier guess that iPads report by position was wrong.
   function nintendoLayout(p) {
     let o = null;

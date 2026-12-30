@@ -1,7 +1,7 @@
 # Surface auto-start & backup setup
 
 Provisioning scripts for running the Cowork Apps / AppVerse server automatically on
-the **Surface** machine (`lance_surface\tokka`) and keeping the daily backup healthy.
+the **Surface** machine and keeping the daily backup healthy.
 Verified end-to-end via a real reboot on 2026-07-18.
 
 > These scripts hard-code this machine's paths (`C:\Users\tokka\Claude Local\cowork apps`,
