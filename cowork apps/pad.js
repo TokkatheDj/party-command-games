@@ -302,7 +302,20 @@
   // the receiver inside a student game's locked frame runs the same function.
   function navFocus(doc, dir) {
     var W = doc.defaultView, hit = doc.elementFromPoint(W.innerWidth / 2, W.innerHeight / 2);
-    if (hit && hit.tagName === "CANVAS") return null;
+    if (hit && hit.tagName === "CANVAS") {
+      // A picture in the middle usually means the game drives itself with the arrows. 29 Dec 2026: not when it never mentions
+      // arrows (Slow Focus, Telephone Doodle: the D-pad did nothing at all) or asks for its buttons with
+      // <html data-pad="buttons">. A game with script files this can't read is left as it was.
+      var asks = doc.documentElement.getAttribute("data-pad") === "buttons";
+      if (dir === "first" || dir === "start") return null;
+      if (!asks) {
+        var knows = [].some.call(doc.scripts, function (s) {
+          if (s.src) return !/\/(pad|midi-keys|amigo-theme)\.js/.test(s.src);
+          return s.text.indexOf("amigoPad") < 0 && /Arrow(Up|Down|Left|Right)|["'`]Arrow|\bkeyCode\b/.test(s.text);
+        });
+        if (knows || doc.querySelector("[onkeydown]")) return null;
+      }
+    }
     if (!doc.getElementById("amigo-pad-focus-style")) {
       var st = doc.createElement("style"); st.id = "amigo-pad-focus-style";
       st.textContent = ".amigo-pad-focus{outline:4px solid #ffcc33 !important;outline-offset:3px !important;box-shadow:0 0 0 8px rgba(20,26,51,.55) !important}";
