@@ -35,7 +35,7 @@ const http = require("http");
 const path = require("path");
 
 const ROOT = __dirname;
-const PORT = 8766;
+const PORT = +process.env.SMOKE_PORT || 8766;   // SMOKE_PORT, FLASH_PORT: run a second check beside the first
 const IDLE_S = 15;
 const PLAY_S = 5;
 const VIEWPORTS = [

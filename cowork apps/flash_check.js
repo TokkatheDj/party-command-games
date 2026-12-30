@@ -30,7 +30,7 @@ const fs = require("fs"), path = require("path"), http = require("http");
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); if (i < 0) return dflt; const v = args[i + 1]; args.splice(i, 2); return v; };
-const SECONDS = +opt("--seconds", 8), PORT = +opt("--port", 8768);
+const SECONDS = +opt("--seconds", 8), PORT = +opt("--port", process.env.FLASH_PORT || 8768);
 // WCAG measures flash AREA in absolute terms: about 341x256 px on a 1024x768 screen (25% of a 10-degree
 // field of view), so the check runs at 1024x768 and a big transition is >= 341*256/(1024*768) = 11% of it.
 // The first version used 25% of a phone screen and missed Light Jockey's 8-9 Hz stage (25% of the phone).
