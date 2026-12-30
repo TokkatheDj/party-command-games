@@ -1005,7 +1005,7 @@
     </div>
     <div class="rack-mod filter-controls">
       <span class="rack-lbl">FILTER</span>
-      <label>CUT <input type="range" id="synthCutoff" min="100" max="15000" value="3500" title="Filter cutoff"></label>
+      <label>CUT <input type="range" id="synthCutoff" min="100" max="15000" value="700" title="Filter cutoff"></label>
       <label>RES <input type="range" id="synthReso" min="1" max="20" value="1" title="Filter resonance"></label>
       <label>ENV <input type="range" id="synthFilterDecay" min="5" max="200" value="50" title="Filter decay sweep time"></label>
     </div>
@@ -1533,7 +1533,7 @@ function playNote(freq, t, dur, type, vol, filterFreq, attack, dest){
   o.start(t); o.stop(t+dur+0.05);
   return {osc:o, gain:g};
 }
-const midiHz = m => 440*Math.pow(2,(m-69)/12);
+const midiHz = m => { while(m > 91) m -= 12; return 440*Math.pow(2,(m-69)/12); };   // 30 Dec 2026: above the high G (1,568 Hz) a note sounds an octave lower, so it is never shrill
 
 /* ================= SEQUENCER ================= */
 const STEPS = 16;
@@ -1558,7 +1558,7 @@ const LOOPS = [
    notes:[36,null,36,null,43,null,36,null,39,null,36,null,34,null,31,null]},
   {name:"Chill Chords", color:"#38bdf8", on:false, type:"triangle", vol:0.16, filter:2500, dur:1.8, attack:0.3,
    chords:{0:[48,51,55],8:[46,50,53]}},
-  {name:"Arpeggio", color:"#2dd4a7", on:false, type:"square", vol:0.10, filter:3200, dur:0.16,
+  {name:"Arpeggio", color:"#2dd4a7", on:false, type:"square", vol:0.12, filter:780, dur:0.16,
    notes:[60,63,67,72,60,63,67,72,58,62,65,70,58,62,65,70]},
   {name:"Sparkles", color:"#ffd166", on:false, type:"triangle", vol:0.13, filter:7000, dur:0.45,
    notes:[96,null,94,91,null,87,null,84,91,null,87,84,null,82,null,79]},
@@ -1566,7 +1566,7 @@ const LOOPS = [
    notes:[36,36,null,36,null,36,39,null,34,34,null,34,null,34,38,null]},
   {name:"Dream Pad", color:"#a78bfa", on:false, type:"sine", vol:0.14, filter:1800, dur:1.9, attack:0.5,
    chords:{0:[48,51,55,58],8:[44,48,51,55]}},
-  {name:"Rising Arp", color:"#38bdf8", on:false, type:"sawtooth", vol:0.09, filter:2800, dur:0.14,
+  {name:"Rising Arp", color:"#38bdf8", on:false, type:"sawtooth", vol:0.10, filter:1000, dur:0.14,
    notes:[48,51,55,58,60,63,67,70,72,70,67,63,60,58,55,51]},
   {name:"Star Melody", color:"#ff9f43", on:false, type:"triangle", vol:0.15, filter:5000, dur:0.35,
    notes:[72,null,null,75,null,null,79,null,null,null,77,null,75,null,74,null]},
@@ -1576,7 +1576,7 @@ const LOOPS = [
    chords:{0:[60,63,67],7:[58,62,65],10:[60,63,67]}},
   {name:"Tech Bass", color:"#2dd4a7", on:false, type:"sawtooth", vol:0.24, filter:800, dur:0.16,
    notes:[null,null,36,null,null,null,36,null,null,null,36,null,null,null,39,null]},
-  {name:"House Stabs", color:"#f43f5e", on:false, type:"sawtooth", vol:0.11, filter:2000, dur:0.22,
+  {name:"House Stabs", color:"#f43f5e", on:false, type:"sawtooth", vol:0.12, filter:680, dur:0.22,
    chords:{2:[60,63,67],6:[60,63,67],10:[60,63,67],14:[58,62,65]}},
 ];
 
@@ -2444,7 +2444,8 @@ function triggerSynthNoteOn(midi, semi = null){
   const t = ctx.currentTime;
   
   // Read Filter parameters
-  const cutoffVal = parseFloat(document.getElementById("synthCutoff").value);
+  const cutKnob = parseFloat(document.getElementById("synthCutoff").value);
+  const cutoffVal = Math.max(cutKnob, Math.min(freq*1.2, cutKnob*2.2)); // 30 Dec 2026: follows the key, so high notes are not lost
   const resoVal = parseFloat(document.getElementById("synthReso").value);
   const filterDecay = parseFloat(document.getElementById("synthFilterDecay").value) / 100; // 0.05s to 2.0s
 
@@ -2452,12 +2453,15 @@ function triggerSynthNoteOn(midi, semi = null){
   f.Q.value = resoVal;
   
   // Apply envelope to cutoff frequency
-  const startCutoff = Math.min(20000, cutoffVal * 2.5 + 2000);
+  const startCutoff = Math.min(20000, cutoffVal * (1.1 + cutoffVal / 3500));
   f.frequency.setValueAtTime(startCutoff, t);
   f.frequency.exponentialRampToValueAtTime(cutoffVal, t + filterDecay);
 
   const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
-  f.connect(g); g.connect(secGains ? secGains.keys : synthFx.input);
+  // buzzy voices get a second filter
+  const f2 = ctx.createBiquadFilter(); f2.type = "lowpass"; f2.Q.value = 0.6;
+  f2.frequency.value = /^(saw|squ|fat|plu|wob|str)/.test(kind) ? cutoffVal*0.85 : 20000;
+  f.connect(f2); f2.connect(g); g.connect(secGains ? secGains.keys : synthFx.input);
   if(keyLooper.state==="recording"){
     keyLooper.pending[midi] = {type:"note", midi, kind, off:Math.max(0, looperNowBeats(keyLooper))};
   }
@@ -2496,7 +2500,7 @@ function triggerSynthNoteOn(midi, semi = null){
     case "sample": {
       const sp = samplePadForKeys();
       const s = ctx.createBufferSource(); s.buffer = sp.buffer; s.loop = true;
-      s.playbackRate.value = Math.pow(2, (midi-60)/12);
+      s.playbackRate.value = midiHz(midi)/midiHz(60);
       s.connect(f); oscs.push(s);
       vol = 0.45;
       break;
@@ -3092,6 +3096,11 @@ samplePads.forEach((p,i)=>{
 });
 
 /* ================= DJ SOUNDS ================= */
+function softBuzz(o, hz){ // 30 Dec 2026: takes the harsh edge off a buzzy sound (24 dB an octave)
+  const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter();
+  [a,b].forEach(f=>{ f.type = "lowpass"; f.frequency.value = hz; f.Q.value = 0.6; });
+  o.connect(a); a.connect(b); return b;
+}
 function djGain(t, peak){
   const g = ctx.createGain();
   g.gain.setValueAtTime(peak, t);
@@ -3151,17 +3160,17 @@ const DJ_SOUNDS = [
         g.gain.exponentialRampToValueAtTime(0.16, t+d+0.02);
         g.gain.setValueAtTime(0.16, t+d+hd-0.05);
         g.gain.exponentialRampToValueAtTime(0.001, t+d+hd);
-        o.connect(g); o.start(t+d); o.stop(t+d+hd+0.05);
+        softBuzz(o, 600).connect(g); o.start(t+d); o.stop(t+d+hd+0.05);
       });
     });
   }},
   {name:"Laser", color:"#2dd4a7", dur:0.35, play:t=>{
     const o = ctx.createOscillator(); o.type="square";
-    o.frequency.setValueAtTime(2200, t);
+    o.frequency.setValueAtTime(1400, t);
     o.frequency.exponentialRampToValueAtTime(110, t+0.26);
     const g = djGain(t, 0.35);
     g.gain.exponentialRampToValueAtTime(0.001, t+0.3);
-    o.connect(g); o.start(t); o.stop(t+0.32);
+    softBuzz(o, 1100).connect(g); o.start(t); o.stop(t+0.32);
   }},
   {name:"Sweep", color:"#38bdf8", dur:1.3, play:t=>{
     const n = djNoiseSrc(t, 1.3);
@@ -3322,16 +3331,20 @@ function playLoopEvent(ev, t){
 function replayKeyNote(ev, t){
   const freq = midiHz(ev.midi);
   const dur = Math.max(0.08, ev.dur*(60/bpm));
-  const cutoffVal = parseFloat(document.getElementById("synthCutoff").value);
+  const cutKnob = parseFloat(document.getElementById("synthCutoff").value);
+  const cutoffVal = Math.max(cutKnob, Math.min(freq*1.2, cutKnob*2.2)); // 30 Dec 2026: follows the key, so high notes are not lost
   const resoVal = parseFloat(document.getElementById("synthReso").value);
   const filterDecay = parseFloat(document.getElementById("synthFilterDecay").value) / 100;
   const f = ctx.createBiquadFilter(); f.type="lowpass";
   f.Q.value = resoVal;
-  const startCutoff = Math.min(20000, cutoffVal * 2.5 + 2000);
+  const startCutoff = Math.min(20000, cutoffVal * (1.1 + cutoffVal / 3500));
   f.frequency.setValueAtTime(startCutoff, t);
   f.frequency.exponentialRampToValueAtTime(cutoffVal, t + filterDecay);
   const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
-  f.connect(g); g.connect(secGains ? secGains.keys : synthFx.input);
+  // buzzy voices get a second filter
+  const f2 = ctx.createBiquadFilter(); f2.type = "lowpass"; f2.Q.value = 0.6;
+  f2.frequency.value = /^(saw|squ|fat|plu|wob|str)/.test(ev.kind) ? cutoffVal*0.85 : 20000;
+  f.connect(f2); f2.connect(g); g.connect(secGains ? secGains.keys : synthFx.input);
   const oscs = [], extras = [];
   function add(type, fr, det, amp){
     const o = ctx.createOscillator(); o.type = type; o.frequency.value = fr;
@@ -3369,7 +3382,7 @@ function replayKeyNote(ev, t){
       const sp = samplePadForKeys();
       if(!sp) return; // sample got cleared since recording the loop
       const s = ctx.createBufferSource(); s.buffer = sp.buffer; s.loop = true;
-      s.playbackRate.value = Math.pow(2, (ev.midi-60)/12);
+      s.playbackRate.value = midiHz(ev.midi)/midiHz(60);
       s.connect(f); oscs.push(s);
       vol = 0.45;
       break;
@@ -3572,7 +3585,7 @@ dropBtn.onclick = ()=>{
   og.gain.setValueAtTime(0.0001, t0);
   og.gain.exponentialRampToValueAtTime(0.12, t0+rise);
   og.gain.setValueAtTime(0.0001, t0+rise+0.01);
-  o.connect(og); og.connect(master);
+  softBuzz(o, 900).connect(og); og.connect(master);
   o.start(t0); o.stop(t0+rise+0.05);
   // THE DROP: huge boom + crash, right on the bar
   const td = t0 + rise;
@@ -3721,10 +3734,10 @@ function applySettings(){
 
 /* metronome tick — goes straight to the speakers so it never ends up in recordings */
 function metroTick(t, accent){
-  const o = ctx.createOscillator(); o.type = "square";
-  o.frequency.value = accent ? 1800 : 1200;
+  const o = ctx.createOscillator(); o.type = "triangle";
+  o.frequency.value = accent ? 1200 : 800;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(accent ? 0.22 : 0.12, t);
+  g.gain.setValueAtTime(accent ? 0.34 : 0.2, t);
   g.gain.exponentialRampToValueAtTime(0.001, t+0.05);
   o.connect(g); g.connect(ctx.destination);
   o.start(t); o.stop(t+0.06);
