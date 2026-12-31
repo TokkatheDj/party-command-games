@@ -29,7 +29,7 @@ it; a private one when it's older than RECENT_DAYS. Public waiting apps that pas
 once you've played them. It goes away by itself when nothing that passed is waiting.
 Runs from the "CoworkApps-NewAppCheck" scheduled task (pythonw, no window).
 """
-import hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
+import concurrent.futures, hashlib, json, os, re, shutil, socket, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -45,7 +45,11 @@ SKIP_DIRS = ("test_reports/", "node_modules/", "review-kit/", "_retired_launcher
              "vr_prompts/", "__pycache__/")
 RECENT_DAYS = 3                 # the least it looks back; see lookback_days()
 MAX_LOOKBACK = 21               # the most, so a long-dead state file can't trigger a huge replay
-BATCH = 8                       # apps per browser run; progress is saved after each
+BATCH = 4                       # apps per browser run; progress is saved after each
+# 31 Dec 2026: one app at a time (75 s each) fits about 75 in the task's 2 hours. On 28, 29 and 30 Dec more had
+# changed, Windows ended the run, and no report was written. Now several browsers play side by side, the run stops
+# starting new ones in time to write its report, and what it did not reach is first in line the next night.
+STOP_AFTER = 90 * 60            # seconds; the task itself is ended at 2 hours
 REVIEWS = os.path.join(HERE, "Reviews")
 MARK = "<!-- played by new_app_check.py -->"
 NO_WINDOW = 0x08000000
@@ -134,10 +138,66 @@ GAME_FOLDERS = ("kids_apps/", "party_apps/", "action_games/", "card_games_apps/"
                 "sports_games_apps/", "music_game_apps/", "adult_puzzle_apps/")   # the same list as simple_fresh_check.js
 
 
+def workers():
+    """How many browsers side by side: 4 on a big computer, 1 on a small one (the Surface runs out of memory)."""
+    try:
+        import ctypes
+
+        class Mem(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(x, ctypes.c_ulonglong) for x in "abcdefg"]
+        m = Mem(size=ctypes.sizeof(Mem))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        free = m.b / 2 ** 30                       # free memory now, in GB
+    except Exception:
+        return 1
+    return 4 if (os.cpu_count() or 1) >= 16 and free >= 12 else 1
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return str(s.getsockname()[1])
+
+
+def node(args, timeout):
+    """Runs a checker on its own port. One that hangs is ended together with its browsers."""
+    env = dict(os.environ, SMOKE_PORT=free_port(), FLASH_PORT=free_port())
+    p = subprocess.Popen([NODE] + args, cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/pid", str(p.pid), "/t", "/f"], capture_output=True, creationflags=NO_WINDOW)
+        p.communicate()
+        raise
+    return subprocess.CompletedProcess(args, p.returncode, out, err)
+
+
+def play_all(apps, stop_at, n, play_=None):
+    """Plays the apps n groups at a time and yields each group's results as they come. Starts nothing after stop_at.
+    A group that fails is played again one app at a time, so one bad app can't hide the others."""
+    play_ = play_ or play
+
+    def group(batch):
+        if time.time() > stop_at:
+            return []
+        res = play_(batch)
+        if res is not None:
+            return [(batch, res)]
+        if len(batch) == 1:
+            return [(batch, None)]
+        return [(b, play_(b)) for b in ([a] for a in batch) if time.time() <= stop_at]
+    with concurrent.futures.ThreadPoolExecutor(n) as pool:
+        for f in concurrent.futures.as_completed([pool.submit(group, apps[i:i + BATCH]) for i in range(0, len(apps), BATCH)]):
+            yield from f.result()
+
+
 def play(apps):
-    r = subprocess.run([NODE, os.path.join(HERE, "smoke_new_apps.js")] + apps, cwd=HERE,
-                       capture_output=True, text=True, encoding="utf-8", timeout=60 * (2 + 3 * len(apps)),   # 3 min an app since plays_right_check.js (30 Nov 2026)
-                       creationflags=NO_WINDOW)
+    try:
+        r = node([os.path.join(HERE, "smoke_new_apps.js")] + apps, 60 * (2 + 3 * len(apps)))   # 3 min an app since plays_right_check.js (30 Nov 2026)
+    except (subprocess.SubprocessError, OSError) as e:      # until 31 Dec 2026 this ended the whole run without a word
+        log("checker stopped (%s) on: %s" % (type(e).__name__, ", ".join(os.path.basename(a) for a in apps)))
+        return None
     try:
         out = json.loads(r.stdout)
     except ValueError:
@@ -146,9 +206,7 @@ def play(apps):
     # 10 Nov 2026: also MEASURE fast flashing (seizure risk; Light Jockey strobed the whole screen 8-9 times a
     # second). A breach fails the app. If flash_check itself can't run, say so and keep the smoke results.
     try:
-        f = subprocess.run([NODE, os.path.join(HERE, "flash_check.js"), "--seconds", "6"] + apps, cwd=HERE,
-                           capture_output=True, text=True, encoding="utf-8", timeout=60 + 30 * len(apps),
-                           creationflags=NO_WINDOW)
+        f = node([os.path.join(HERE, "flash_check.js"), "--seconds", "6"] + apps, 60 + 30 * len(apps))
         fl = {a["app"]: a for a in json.loads(f.stdout)["apps"]}
         for a in out.get("apps", []):
             m = fl.get(a["app"])
@@ -331,6 +389,7 @@ def sha(rel):
 
 
 def main():
+    started = time.time()
     try:
         state = json.load(open(STATE, encoding="utf-8"))
     except (OSError, ValueError):
@@ -344,26 +403,36 @@ def main():
         return 1
     lookback = lookback_days(state)
     recent = recent_apps(lookback)
+    left = {a for a in state.get("left", []) if os.path.isfile(os.path.join(HERE, a))}   # not reached last night
+    recent = sorted(set(recent) | left)
     every = sorted(set(waiting) | set(recent))
     hidden = private(every)
     redo = "--all-again" in sys.argv
     todo = [a for a in every if redo or known.get(a, {}).get("sha") != sha(a)]
 
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 2 * 86400))
+    todo.sort(key=lambda a: (a not in left, a not in waiting, os.path.basename(a)[:10] < today, a))   # the longest wait first, then new apps
+    undone = list(todo)
+
     def save():
-        json.dump({"run_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "apps": known},
-                  open(STATE, "w", encoding="utf-8"), indent=1)
+        with open(STATE + ".part", "w", encoding="utf-8") as f:
+            json.dump({"run_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "left": undone, "apps": known}, f, indent=1)
+        os.replace(STATE + ".part", STATE)
 
     failed = 0
-    for i in range(0, len(todo), BATCH):
-        result = play(todo[i:i + BATCH])
-        if result is None:
+    before = {a: sha(a) for a in todo}      # an app changed while it was being played is played again tomorrow
+    for batch, result in play_all(todo, started + STOP_AFTER, workers()):
+        if result is None:                  # it failed on its own too: say so, and don't try it every night
             failed += 1
-            continue
+            result = {"checked_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "apps": [
+                {"app": batch[0], "title": os.path.basename(batch[0]), "ok": False,
+                 "problems": ["the nightly check could not finish playing it"]}]}
         for a in result["apps"]:
-            known[a["app"]] = {"sha": sha(a["app"]), "title": a["title"], "ok": a["ok"],
+            known[a["app"]] = {"sha": before[a["app"]], "title": a["title"], "ok": a["ok"],
                                "problems": a["problems"], "a11y": a.get("a11y", []), "checked": result["checked_at"],
                                **look(a["app"])}
-        save()                  # a long first run keeps what it has done
+        undone = [a for a in undone if a not in batch]
+        save()                  # a long run keeps what it has done
     for k, v in known.items():
         v["public"] = k not in hidden
         v["waiting"] = k in waiting
@@ -373,8 +442,8 @@ def main():
     save()
     run_at = time.strftime("%Y-%m-%dT%H:%M:%S")
     bad = [v["title"] for v in known.values() if not v["ok"]]
-    log("played %d new/changed (%d batch(es) failed), %d on the list, %d need a look%s"
-        % (len(todo), failed, len(known), len(bad), (": " + ", ".join(bad)) if bad else ""))
+    log("played %d new/changed%s (%d could not be played), %d on the list, %d need a look%s"
+        % (len(todo) - len(undone), ", %d left for tomorrow" % len(undone) if undone else "", failed, len(known), len(bad), (": " + ", ".join(bad)) if bad else ""))
     for k, v in known.items():               # apps checked before the look check existed
         if "font" not in v:
             v.update(look(k))
