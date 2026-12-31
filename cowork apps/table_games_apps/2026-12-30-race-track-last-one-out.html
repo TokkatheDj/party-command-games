@@ -1,0 +1,419 @@
+<!-- CONCEPT: race & track (last-to-leave collecting, visible next roll) - Last One Out: two teams of three hikers walk a trail of 22 campsites, and nobody scores for arriving: a camp goes into the pack of whoever leaves it LAST, whether it holds sandwiches (+) or smelly socks (-), so you want company at the bad camps and to be alone at the good ones; packed camps vanish from the trail so everyone behind steps further, and both your roll and your rival's next roll are on show, so you can plan a move ahead. Rule: Tap one hiker to walk your roll; whoever leaves a camp last packs up its points, good or bad, and most points wins when everyone is home. | Players: 1 vs AI (3 levels) or 2 hot-seat | ~5 min [style: Clay / sound: Music Box] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Last One Out</title>
+<style>
+:root{
+  --bg:#e9e4f5; --panel:#f4f1fb; --text:#2a2340; --muted:#5b5470; --btn:#6b4fd8; --btn-d:#4c35a8;
+  --a:#6b4fd8; --b:#f4a259; --good:#cdebc5; --bad:#f7c9c1; --trail:#cbbfe6;
+  --lift:-5px -5px 10px #ffffff, 5px 6px 12px #b9aed6;
+  --dent:inset 3px 3px 7px #c3b9de, inset -3px -3px 7px #ffffff;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  background:var(--bg);color:var(--text);font-family:"Nunito","Trebuchet MS",Verdana,sans-serif;font-weight:700}
+button{font:inherit;color:var(--text);cursor:pointer;border:0;touch-action:manipulation}
+button:focus-visible,summary:focus-visible{outline:4px solid var(--text);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.clay{min-height:48px;padding:8px 16px;border-radius:24px;background:var(--panel);box-shadow:var(--lift);font-size:clamp(15px,4vw,18px);transition:transform .12s}
+.clay:active{transform:scale(.95,.9);box-shadow:var(--dent)}
+.clay:disabled{color:var(--muted);box-shadow:none;cursor:default;transform:none}
+.main{background:var(--btn);color:#fff}
+.main:active{box-shadow:inset 3px 3px 8px var(--btn-d)}
+.armed{background:#8c1d3a;color:#fff}
+
+.page{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden}
+.col{width:min(460px,100%);min-height:100%;margin:0 auto;padding:18px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.crew{display:flex;justify-content:center;align-items:flex-end;gap:4px;height:84px}
+.crew svg{width:62px;height:80px}
+.crew svg:nth-child(2){width:50px;height:66px}
+h1{margin:0;text-align:center;font-size:clamp(36px,11vw,54px);line-height:1;font-weight:800;color:var(--btn-d)}
+.card{margin:0;padding:14px 18px;border-radius:24px;background:var(--panel);box-shadow:var(--lift);font-size:clamp(16px,4.4vw,19px);line-height:1.4;text-align:center}
+.lab{margin:0 0 8px;font-size:16px}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick{min-height:56px;padding:6px 10px;border-radius:24px;background:var(--panel);box-shadow:var(--lift);font-size:17px;line-height:1.2}
+.pick small{display:block;font-size:13px;color:var(--muted)}
+.pick[aria-pressed=true]{background:var(--btn);color:#fff;box-shadow:inset 3px 3px 8px var(--btn-d)}
+.pick[aria-pressed=true] small{color:#fff}
+#go{min-height:60px;font-size:23px;font-weight:800}
+details{border-radius:24px;background:var(--panel);box-shadow:var(--lift)}
+summary{min-height:48px;padding:12px 18px;cursor:pointer;font-size:16px;border-radius:24px}
+.howText ul{margin:0;padding:0 18px 16px 36px;font-size:16px;line-height:1.45;font-weight:400}
+.howText li{margin-bottom:7px}
+.meta{margin:0;text-align:center;color:var(--muted);font-size:14px}
+
+#play{position:absolute;inset:0;max-width:760px;margin:0 auto;padding:8px;display:grid;gap:8px;grid-template:auto auto auto minmax(0,1fr) auto / minmax(0,1fr)}
+#scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side{min-width:0;display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;background:var(--panel);border:3px solid var(--panel)}
+.side svg{flex:none;width:26px;height:34px}
+.side span{min-width:0;font-size:15px;line-height:1.15;overflow-wrap:anywhere}
+.side b{margin-left:auto;font-size:clamp(24px,7vw,32px);line-height:1;font-weight:800}
+.side.on{border-color:var(--text);box-shadow:var(--lift)}
+#rolls{display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px}
+#rolls div{display:flex;align-items:center;gap:8px}
+#rolls .nx{color:var(--muted);margin-left:8px;font-size:14px}
+.die{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:46px;height:46px;padding:7px;border-radius:13px;background:#fff;box-shadow:var(--lift)}
+.die i{width:8px;height:8px;border-radius:50%;place-self:center;background:var(--text)}
+.nx .die{width:32px;height:32px;padding:4px;border-radius:9px}.nx .die i{width:6px;height:6px}
+.die.roll{animation:tumble .32s ease-out}
+@keyframes tumble{0%{transform:rotate(-70deg) scale(.7)}70%{transform:rotate(10deg) scale(1.08)}}
+#msg{height:40px;display:grid;place-items:center;text-align:center;font-size:clamp(14px,3.9vw,17px);line-height:1.2;overflow:hidden}
+#stage{position:relative;min-height:0;min-width:0}
+#trail{position:absolute;inset:0;width:100%;height:100%}
+#trail polyline{fill:none;stroke:var(--trail);stroke-width:12;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.camp{position:absolute;border-radius:20px;background:var(--good);box-shadow:3px 4px 8px #b9aed6, inset 2px 2px 5px #ffffff;transition:transform .35s,opacity .35s;text-align:center}
+.camp.bad{background:var(--bad)}
+.camp.end{background:var(--panel)}
+.camp .pic{position:absolute;inset:4px 0 22px;display:grid;place-items:center;font-size:clamp(20px,6vw,28px);line-height:1}
+.camp.occ .pic{visibility:hidden}
+.camp .val{position:absolute;left:0;right:0;bottom:3px;font-size:17px;line-height:19px;font-weight:800}
+.camp.end .val{font-size:14px}
+.camp.aim{outline:4px dashed var(--btn-d);outline-offset:-2px}
+.camp.gone{transform:scale(.1);opacity:0}
+.hiker{position:absolute;left:0;top:0;padding:0;background:none;border-radius:14px;transition:transform .17s ease-out;z-index:2}
+.hiker svg{display:block;width:100%;height:100%;pointer-events:none}
+.hiker:disabled{cursor:default}
+.hiker.can svg{animation:ready 1.1s ease-in-out infinite}
+.hiker.go{z-index:4}
+.hiker.under{visibility:hidden}
+@keyframes ready{50%{transform:translateY(-4px)}}
+.hiker em{position:absolute;right:-1px;top:-3px;min-width:20px;height:20px;padding:0 3px;border-radius:10px;background:var(--text);color:#fff;font-size:13px;line-height:20px;font-style:normal}
+.pop{position:absolute;z-index:6;padding:2px 12px;border-radius:18px;background:var(--text);color:#fff;font-size:24px;font-weight:800;pointer-events:none;white-space:nowrap;animation:rise 1.1s ease-out forwards}
+@keyframes rise{0%{transform:translate(-50%,0) scale(.5)}20%{transform:translate(-50%,-14px) scale(1.1)}100%{transform:translate(-50%,-34px)}}
+#bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#bar .clay{padding:4px;font-size:clamp(13px,3.5vw,16px);line-height:1.1}
+
+h2{margin:0;text-align:center;font-size:clamp(28px,8.5vw,42px);line-height:1.1;font-weight:800;color:var(--btn-d)}
+.haul{padding:12px 16px;border-radius:24px;background:var(--panel);box-shadow:var(--lift)}
+.haul h3{margin:0 0 8px;display:flex;justify-content:space-between;font-size:21px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:30px;font-size:15px}
+.chips span{padding:4px 9px;border-radius:12px;background:var(--good)}
+.chips .bad{background:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+dialog{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow-y:auto;padding:18px;border:0;border-radius:24px;color:var(--text);background:var(--panel)}
+dialog::backdrop{background:rgb(42 35 64 / .55)}
+dialog h2{margin-bottom:10px;font-size:25px}
+dialog .clay{width:100%}
+@media (orientation:landscape) and (max-height:560px){
+  #play{max-width:none;grid-template:auto auto 1fr auto / minmax(250px,1fr) minmax(0,2fr)}
+  #stage{grid-column:2;grid-row:1/5}#scores,#rolls,#msg,#bar{grid-column:1}
+  #scores{grid-template-columns:1fr;gap:6px}#rolls{gap:6px}#rolls .nx{margin:0}#msg{height:auto}#bar{grid-template-columns:1fr 1fr}
+  .col{justify-content:flex-start}
+}
+@media (prefers-reduced-motion:reduce){.hiker.can svg,.die.roll{animation:none}.hiker,.camp{transition-duration:.01s}.pop{animation:none;transform:translate(-50%,-24px)}}
+</style>
+<style>html,body{-webkit-touch-callout:none}</style>
+<script>/* a long press opens no phone menu (31 Dec 2026) */document.addEventListener("contextmenu",function(e){if(!e.target.closest||!e.target.closest("a,input"))e.preventDefault()});</script>
+<style id="side">/* phone on its side: Start in reach (31 Dec 2026) */
+@media (max-height:480px) and (orientation:landscape){
+.col{padding:8px 14px;gap:8px;width:min(760px,100%)}.crew{display:none}h1{font-size:30px}.card{padding:8px 14px;font-size:15px}.lab{display:none}.picks{grid-template-columns:repeat(4,1fr);gap:8px}.pick{font-size:15px}#go{min-height:50px}
+}</style>
+</head>
+<body>
+
+<main id="start" class="page">
+  <div class="col">
+    <div class="crew" id="crew" aria-hidden="true"></div>
+    <h1>Last One Out</h1>
+    <p class="card">Tap one hiker to walk your roll; whoever leaves a camp last packs up its points, good or bad, and most points wins when everyone is home.</p>
+    <div>
+      <p class="lab" id="labWho">Who do you play?</p>
+      <div class="picks" id="levels" role="group" aria-labelledby="labWho"></div>
+    </div>
+    <button class="clay main" id="go">Start</button>
+    <details><summary>How to play</summary><div class="howText"></div></details>
+    <p class="meta">1 or 2 players, about 5 minutes</p>
+  </div>
+</main>
+
+<main id="play" hidden>
+  <h2 class="sr">Last One Out</h2>
+  <div id="scores">
+    <div class="side" id="s0"></div>
+    <div class="side" id="s1"></div>
+  </div>
+  <div id="rolls"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="stage" role="group" aria-label="The trail"></div>
+  <div id="bar">
+    <button class="clay" id="undo">Take back</button>
+    <button class="clay" id="help">Rules</button>
+    <button class="clay" id="snd">Sound on</button>
+    <button class="clay" id="quit">Quit</button>
+  </div>
+</main>
+
+<main id="end" class="page" hidden>
+  <div class="col">
+    <h2 id="eTitle"></h2>
+    <p class="card" id="eText"></p>
+    <div class="haul"><h3><span id="en0"></span><span id="ep0"></span></h3><div class="chips" id="ec0"></div></div>
+    <div class="haul"><h3><span id="en1"></span><span id="ep1"></span></h3><div class="chips" id="ec1"></div></div>
+    <div class="two"><button class="clay main" id="again">Play again</button><button class="clay" id="menu">Menu</button></div>
+  </div>
+</main>
+
+<dialog id="rules" aria-labelledby="rTitle"><h2 id="rTitle">How to play</h2><div class="howText"></div><button class="clay main" id="rClose">Got it</button></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KEY = 'cowork-lastoneout-';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const signed = n => n > 0 ? '+' + n : n < 0 ? '−' + -n : '0';
+const num = n => n < 0 ? '−' + -n : '' + n;
+const say = n => n < 0 ? 'minus ' + -n : 'plus ' + n;
+const pts = n => num(n) + (Math.abs(n) === 1 ? ' point' : ' points');
+
+const N = 22, HOME = N, PER = 3;          // camps 0..21; -1 = start, 22 = home
+const pic = v => (v > 0 ? ['🍓', '🍪', '🥪', '🧁'] : ['🍂', '🐜', '🧦', '🗑️'])[Math.min(3, Math.floor((Math.abs(v) - 1) / 3))];
+
+document.querySelectorAll('.howText').forEach(e => e.innerHTML = `<ul>
+<li>The die rolls itself. Tap one of your three hikers to walk that many camps. You must move one every turn.</li>
+<li>If other hikers are still at the camp you left, nothing happens. If it is now empty, you were last out: its points go in your pack.</li>
+<li>Green camps hold +1 to +11. Red camps hold −1 to −11.</li>
+<li>A packed camp is gone. Later steps skip over it.</li>
+<li>You can also see the next roll, so check what your rival could do.</li>
+<li>Getting home scores nothing. A team that is all home sits out while the other walks on. When all six hikers are home, most points wins.</li>
+<li>Wrong hiker? Take back undoes your last move.</li>
+</ul>`);
+
+const hikerSVG = t => `<svg viewBox="0 0 44 56" aria-hidden="true"><ellipse cx="22" cy="52" rx="14" ry="3.5" fill="#8f83b3"/>
+<rect x="5" y="25" width="13" height="19" rx="6" fill="${t ? '#7a4a1c' : '#2f2170'}"/>
+<path d="M11 50C9 32 14 25 22 25s13 7 11 25q-11 4-22 0Z" fill="${t ? '#f4a259' : '#6b4fd8'}" stroke="#2a2340" stroke-width="2"/>
+<circle cx="22" cy="19" r="9" fill="#f7d9bd" stroke="#2a2340" stroke-width="2"/>
+${t ? '<path d="M12 16a10 10 0 0 1 20 0Z" fill="#f4a259" stroke="#2a2340" stroke-width="2"/><circle cx="22" cy="5" r="3.6" fill="#fff" stroke="#2a2340" stroke-width="2"/>'
+    : '<path d="M14 15 22 1l8 14Z" fill="#6b4fd8" stroke="#2a2340" stroke-width="2" stroke-linejoin="round"/><path d="M9 15.5h26" stroke="#2a2340" stroke-width="4" stroke-linecap="round"/>'}
+<circle cx="19" cy="20" r="1.5" fill="#2a2340"/><circle cx="25" cy="20" r="1.5" fill="#2a2340"/><path d="M19 23.5q3 2.4 6 0" fill="none" stroke="#2a2340" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+$('crew').innerHTML = hikerSVG(0) + hikerSVG(1) + hikerSVG(0);
+
+/* ---------- sound: Music Box ---------- */
+let soundOn = load(KEY + 'sound', true) !== false, ac = null, master, room;
+function audio() {
+  if (!ac) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
+    ac = new C(); master = ac.createGain(); master.gain.value = soundOn ? .5 : 0;
+    const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+    const len = Math.floor(ac.sampleRate * 1.1), ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    room = ac.createConvolver(); room.buffer = ir; const wet = ac.createGain(); wet.gain.value = .25; room.connect(wet); wet.connect(master);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return true;
+}
+function tine(f, at = 0, vol = .3, len = 1.2) {
+  if (!soundOn || !audio()) return;
+  const t = ac.currentTime + at;
+  [[f, vol, len], [f * 3, vol * .16, len * .5], [2000 + f * .7, vol * .07, .12]].forEach(([q, v, l]) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = q;
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + l);
+    o.connect(g); g.connect(master); g.connect(room); o.start(t); o.stop(t + l + .05);
+  });
+}
+const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99];
+const sfx = {
+  tap: () => tine(523.25, 0, .16, .3),
+  hop: k => tine(SCALE[k % 6], 0, .15, .35),
+  good: () => { tine(659.25); tine(880, .1); },
+  bad: () => { tine(311.13, 0, .32, .7); tine(233.08, .14, .34, .9); },
+  start: () => [392, 523.25, 659.25].forEach((f, i) => tine(f, i * .14)),
+  win: () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tine(f, i * .16, .32, 1.6)),
+  lose: () => [523.25, 466.16, 392].forEach((f, i) => tine(f, i * .24, .28, 1.4))
+};
+
+/* ---------- rules ---------- */
+const d6 = () => 1 + Math.floor(Math.random() * 6);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function newState(first) {
+  const v = []; for (let i = 1; i <= N / 2; i++) v.push(i, -i);
+  return { v: shuffle(v), gone: Array(N).fill(false), pos: Array(PER * 2).fill(-1), score: [0, 0], pack: [[], []], turn: first, roll: d6(), next: d6(), dice: [], at: 0 };   // dice: later rolls, kept so a move taken back and replayed gets the same ones
+}
+const clone = s => ({ v: s.v, gone: s.gone.slice(), pos: s.pos.slice(), score: s.score.slice(), pack: s.pack.map(p => p.slice()), turn: s.turn, roll: s.roll, next: s.next, dice: s.dice, at: s.at });
+const team = i => i < PER ? 0 : 1;
+const step = (s, p) => { p++; while (p < N && s.gone[p]) p++; return p; };
+function stops(s, i) { const out = []; let p = s.pos[i]; for (let r = s.roll; r > 0 && p < HOME; r--) out.push(p = step(s, p)); return out; }
+const dest = (s, i) => { let p = s.pos[i]; for (let r = s.roll; r > 0 && p < HOME; r--) p = step(s, p); return p; };
+const walking = (s, t) => { for (let i = t * PER; i < t * PER + PER; i++) if (s.pos[i] < HOME) return true; return false; };
+function moves(s) {                                    // one hiker per spot: team-mates at one camp are the same move
+  const out = []; for (let i = s.turn * PER; i < s.turn * PER + PER; i++) if (s.pos[i] < HOME && !out.some(j => s.pos[j] === s.pos[i])) out.push(i); return out;
+}
+const lastOut = (s, i) => { const p = s.pos[i]; return p >= 0 && p < HOME && !s.pos.some((q, j) => j !== i && q === p); };
+const gain = (s, i) => lastOut(s, i) ? s.v[s.pos[i]] : 0;
+const nextTeam = s => walking(s, 1 - s.turn) ? 1 - s.turn : s.turn;
+function apply(s, i) {
+  const p = s.pos[i], packs = lastOut(s, i), to = dest(s, i);
+  s.pos[i] = to;
+  if (packs) { s.gone[p] = true; s.score[s.turn] += s.v[p]; s.pack[s.turn].push(s.v[p]); }
+  s.turn = nextTeam(s); s.roll = s.next; s.next = s.dice ? (s.dice[s.at] = s.dice[s.at] || d6()) : d6(); s.at++;
+  return packs ? p : -1;
+}
+const over = s => s.pos.every(p => p === HOME);
+
+/* ---------- AI ---------- */
+function feel(s, i) {                                  // quick judgement of one move
+  const p = s.pos[i], d = dest(s, i); let x = gain(s, i);
+  if (p >= 0 && !lastOut(s, i)) {
+    const left = s.pos.map((q, j) => j).filter(j => j !== i && s.pos[j] === p);
+    if (left.length === 1) x += (team(left[0]) === s.turn ? .5 : -.5) * s.v[p];
+  }
+  if (d < HOME && !s.pos.includes(d)) x += s.v[d] * .5;
+  return x;
+}
+function best(list, f) { let b = -Infinity, o = []; for (const i of list) { const v = f(i); if (v > b + 1e-9) { b = v; o = [i]; } else if (v > b - 1e-9) o.push(i); } return o[Math.floor(Math.random() * o.length)]; }
+function think(s, level) {
+  const list = moves(s); if (list.length === 1) return list[0];
+  if (level === 'easy') return best(list, i => gain(s, i) + Math.random() * 4);
+  if (level === 'medium') return best(list, i => feel(s, i));
+  const me = s.turn, sum = list.map(() => 0), end = performance.now() + 140;       // hard: play out many possible endings
+  for (let k = 0; k < 160 && (k < 20 || performance.now() < end); k++) list.forEach((i, n) => {
+    const c = clone(s); c.dice = null;             // no peeking: imagined games roll their own dice
+    apply(c, i); while (!over(c)) apply(c, best(moves(c), j => feel(c, j)));
+    const d = c.score[me] - c.score[1 - me]; sum[n] += d + 8 * Math.sign(d);
+  });
+  return list[sum.indexOf(Math.max(...sum))];
+}
+
+/* ---------- screens ---------- */
+const LEVELS = [['easy', 'Easy', 'grabs what it sees'], ['medium', 'Medium', 'watches the camps'], ['hard', 'Hard', 'thinks far ahead'], ['two', '2 players', 'share this screen']];
+let level = load(KEY + 'level', 'easy'); if (!LEVELS.some(l => l[0] === level)) level = 'easy';
+let S = null, G = null, busy = false, first = 0, undoTo = null, els = null, record = load(KEY + 'record', null);
+if (!record || typeof record !== 'object') record = {};
+const ai = () => level !== 'two';
+const NAME = t => ai() ? ['You', 'Orange'][t] : ['Purple', 'Orange'][t];
+
+function drawLevels() {
+  $('levels').innerHTML = LEVELS.map(([k, n, d]) => `<button class="pick" data-k="${k}" aria-pressed="${k === level}">${n}<small>${d}</small></button>`).join('');
+}
+$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; level = b.dataset.k; save(KEY + 'level', level); drawLevels(); $('levels').querySelector(`[data-k=${level}]`).focus({ preventScroll: true }); sfx.tap(); });
+function show(id) { ['start', 'play', 'end'].forEach(x => $(x).hidden = x !== id); $(id).scrollTop = 0; }
+
+function begin() {
+  G = {}; S = newState(first); first = 1 - first; undoTo = null; busy = false;
+  show('play'); build(); sfx.start(); turn(ai() && S.turn === 0 ? 'You walk first. ' : NAME(S.turn) + (ai() && !S.turn ? ' walk' : ' walks') + ' first. ');
+}
+function build() {
+  const st = $('stage');
+  st.innerHTML = '<svg id="trail" preserveAspectRatio="none" aria-hidden="true"><polyline/></svg>'
+    + Array.from({ length: N + 2 }, (_, c) => { const p = c - 1, end = p < 0 || p === HOME, v = S.v[p];
+      return `<div class="camp${end ? ' end' : v < 0 ? ' bad' : ''}"><span class="pic" aria-hidden="true">${p < 0 ? '🥾' : p === HOME ? '🏡' : pic(v)}</span><span class="val">${p < 0 ? 'Start' : p === HOME ? 'Home' : signed(v)}</span></div>`; }).join('')
+    + S.pos.map((_, i) => `<button class="hiker" data-i="${i}">${hikerSVG(team(i))}<em aria-hidden="true" hidden></em></button>`).join('');
+  els = { camp: [...st.querySelectorAll('.camp')], hiker: [...st.querySelectorAll('.hiker')] };
+  layout();
+}
+let L = null;
+function layout() {
+  const st = $('stage'), W = st.clientWidth, H = st.clientHeight; if (!els || !W || !H) return;
+  let cols = 4, top = -1; for (const c of [4, 6, 8]) { const q = Math.min(W / c / 88, H / (24 / c) / 72); if (q > top) { top = q; cols = c; } }
+  const rows = 24 / cols, cw = W / cols, ch = H / rows, gap = 5, size = Math.min(cw / 2 - .5, 74), tall = Math.min(size * 1.27, ch - gap * 2 - 17);
+  const at = c => { const r = Math.floor(c / cols), k = c % cols; return [(r % 2 ? cols - 1 - k : k) * cw, r * ch]; };
+  L = { cw, ch, at, size, tall };
+  els.camp.forEach((e, c) => { const [x, y] = at(c); e.style.cssText = `left:${x + 3}px;top:${y + gap}px;width:${cw - 6}px;height:${ch - gap * 2}px`; });
+  const svg = $('trail'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.firstChild.setAttribute('points', els.camp.map((_, c) => { const [x, y] = at(c); return (x + cw / 2) + ',' + (y + ch / 2); }).join(' '));
+  els.hiker.forEach((e, i) => { e.style.width = size + 'px'; e.style.height = tall + 'px'; place(i, S.pos[i]); });
+}
+function place(i, p) {
+  const [x, y] = L.at(p + 1);
+  els.hiker[i].style.transform = `translate(${x + L.cw / 2 + (team(i) ? 0 : -L.size)}px,${y + 6}px)`;
+}
+new ResizeObserver(() => { if (S && !$('play').hidden) layout(); }).observe($('stage'));
+
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const die = (n, cls = '') => `<span class="die ${cls}" role="img" aria-label="${n}">${PIPS[n].map(k => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join('')}</span>`;
+
+function draw(live) {                                  // live = a person may tap now
+  [0, 1].forEach(t => { $('s' + t).innerHTML = hikerSVG(t) + `<span>${NAME(t)}</span><b>${num(S.score[t])}</b>`; $('s' + t).classList.toggle('on', S.turn === t && !over(S)); });
+  const who = t => ai() ? (t ? "Orange's roll" : 'Your roll') : NAME(t) + "'s roll", nt = nextTeam(S);
+  const fin = over(S);
+  $('rolls').innerHTML = fin ? '' : `<div><span>${who(S.turn)}</span>${die(S.roll, live === null ? '' : 'roll')}</div><div class="nx"><span>Next: ${ai() ? (nt ? 'Orange' : 'you') : NAME(nt)}</span>${die(S.next)}</div>`;
+  const can = live ? moves(S) : [];
+  els.camp.forEach((e, c) => { const p = c - 1; e.classList.toggle('gone', !!S.gone[p]); e.classList.toggle('occ', S.pos.includes(p)); e.classList.remove('aim'); });
+  can.forEach(i => els.camp[dest(S, i) + 1].classList.add('aim'));
+  els.hiker.forEach((e, i) => {
+    const mates = S.pos.map((_, j) => j).filter(j => team(j) === team(i) && S.pos[j] === S.pos[i]), lead = mates[0] === i, ok = can.includes(i), em = e.querySelector('em');
+    e.classList.toggle('under', !lead); e.classList.toggle('can', ok); e.classList.remove('go'); e.disabled = !ok;
+    em.hidden = mates.length < 2; em.textContent = mates.length;
+    const spot = p => p < 0 ? 'the start' : p === HOME ? 'home' : `the ${say(S.v[p])} camp`;
+    e.setAttribute('aria-label', `${team(i) ? 'Orange' : 'Purple'} hiker${mates.length > 1 ? `, one of ${mates.length},` : ''} at ${spot(S.pos[i])}` + (ok ? `, walks to ${spot(dest(S, i))}` + (lastOut(S, i) ? `, packs up ${say(S.v[S.pos[i]])}` : ', packs up nothing') : ''));
+    place(i, S.pos[i]);
+  });
+  $('undo').disabled = !undoTo || busy;
+}
+function turn(before = '') {
+  const mine = G, human = !ai() || S.turn === 0;
+  busy = !human; draw(human);
+  if (over(S)) { busy = true; $('undo').disabled = true; $('msg').textContent = before + 'Everyone is home!'; setTimeout(() => { if (G === mine) finish(); }, 1300); return; }
+  if (human) { $('msg').textContent = before + (ai() ? 'Tap' : NAME(S.turn) + ', tap') + ` a hiker to walk ${S.roll}.`; return; }
+  $('msg').textContent = before + 'Orange is thinking.';
+  setTimeout(() => { if (G !== mine) return; walk(think(S, level)); }, before ? 1050 : 700);
+}
+async function walk(i) {
+  const mine = G, who = S.turn, path = stops(S, i), from = S.pos[i], v = gain(S, i), el = els.hiker[i], wait = ms => new Promise(r => setTimeout(r, ms));
+  busy = true; $('undo').disabled = true;
+  els.hiker.forEach((e, j) => { e.disabled = true; e.classList.remove('can'); if (j !== i && team(j) === who && S.pos[j] === from) e.classList.remove('under'); e.querySelector('em').hidden = true; });
+  els.camp.forEach(e => e.classList.remove('aim')); els.camp[path[path.length - 1] + 1].classList.add('aim');
+  el.classList.add('go');
+  for (let k = 0; k < path.length; k++) { place(i, path[k]); sfx.hop(k); await wait(calm ? 60 : 185); if (G !== mine) return; }
+  const packed = apply(S, i); let text = '';
+  const me = ai() && who === 0;
+  if (packed >= 0) {
+    const [x, y] = L.at(packed + 1), pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('aria-hidden', 'true'); pop.textContent = pic(v) + ' ' + signed(v);
+    pop.style.left = Math.max(46, Math.min($('stage').clientWidth - 46, x + L.cw / 2)) + 'px'; pop.style.top = Math.max(36, y + L.ch / 2 - 10) + 'px';
+    $('stage').append(pop); setTimeout(() => pop.remove(), 1100);
+    v > 0 ? sfx.good() : sfx.bad();
+    text = `${me ? 'You were' : NAME(who) + ' was'} last out: ${signed(v)}. `;
+  } else if (from >= 0) text = `${me ? 'You' : NAME(who)} left company behind. `;
+  turn(text);
+}
+$('stage').addEventListener('click', e => {
+  const b = e.target.closest('.hiker'); if (!b || busy || b.disabled) return;
+  const i = +b.dataset.i; if (!moves(S).includes(i)) return;
+  undoTo = clone(S); walk(i);
+});
+$('undo').onclick = () => { if (!undoTo || busy) return; S = undoTo; undoTo = null; sfx.tap(); turn('Taken back. '); };
+
+function finish() {
+  const [a, b] = S.score, win = a === b ? -1 : a > b ? 0 : 1;
+  if (ai()) { const r = record[level] && typeof record[level] === 'object' ? record[level] : { w: 0, n: 0 }; r.n = (r.n | 0) + 1; r.w = (r.w | 0) + (win === 0 ? 1 : 0); record[level] = r; save(KEY + 'record', record); }
+  $('eTitle').textContent = win < 0 ? "It's a tie!" : ai() ? (win ? 'Orange wins' : 'You win!') : NAME(win) + ' wins!';
+  const r = record[level], lv = (LEVELS.find(l => l[0] === level) || [])[1];
+  $('eText').textContent = (win < 0 ? `Both teams packed ${pts(a)}.` : `Ahead by ${pts(Math.abs(a - b))}.`) + (ai() ? ` You have won ${r.w} of ${r.n} ${r.n === 1 ? 'game' : 'games'} on ${lv}.` : '');
+  [0, 1].forEach(t => { $('en' + t).textContent = NAME(t); $('ep' + t).textContent = num(S.score[t]);
+    $('ec' + t).innerHTML = S.pack[t].slice().sort((x, y) => y - x).map(v => `<span${v < 0 ? ' class="bad"' : ''}>${pic(v)} ${signed(v)}</span>`).join('') || 'An empty pack'; });
+  show('end'); ai() && win === 1 ? sfx.lose() : sfx.win();
+}
+
+/* ---------- buttons ---------- */
+$('go').onclick = begin; $('again').onclick = begin;
+$('menu').onclick = () => { sfx.tap(); show('start'); };
+$('help').onclick = () => { sfx.tap(); $('rules').showModal(); };
+$('rClose').onclick = () => { $('rules').close(); sfx.tap(); };
+const drawSound = () => $('snd').textContent = soundOn ? 'Sound on' : 'Sound off';
+$('snd').onclick = () => { soundOn = !soundOn; save(KEY + 'sound', soundOn); if (ac) master.gain.setTargetAtTime(soundOn ? .5 : 0, ac.currentTime, .02); drawSound(); sfx.tap(); };
+{
+  const btn = $('quit'), label = 'Quit'; let armedAt = 0;
+  const calmDown = () => { armedAt = 0; btn.textContent = label; btn.classList.remove('armed'); };
+  btn.onclick = () => {
+    const now = performance.now();
+    if (!armedAt) { armedAt = now; btn.textContent = 'Really quit?'; btn.classList.add('armed'); return; }
+    if (now - armedAt < 700) return;
+    calmDown(); G = null; sfx.tap(); show('start');
+  };
+  document.addEventListener('click', e => { const o = e.target.closest && e.target.closest('button,input,select,a,label'); if (!o || o === btn || !armedAt) return; calmDown(); }, true);
+}
+drawLevels(); drawSound();
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>

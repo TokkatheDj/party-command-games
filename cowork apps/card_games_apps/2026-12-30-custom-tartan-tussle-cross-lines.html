@@ -1,0 +1,461 @@
+<!-- CONCEPT: CROSS-LINE DUEL (rows against columns, where you take from steers the other side) - Tartan Tussle: twenty-five cards lie face-up in a square, you only ever take from rows and your rival only from columns, so every take is also a choice of what to leave them, and a cloth weaves itself where the cards were. Rule: Take one card from your lit row, and its column is where your rival must take next; red cards add points, black cards take points away, and the highest total wins. | Players: 1 (vs AI, 3 levels) | ~2 min a board, ~6 min best of three [style: Storybook / sound: Marimba] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tartan Tussle</title>
+<style>
+:root{
+  --page:#fbf3e0; --panel:#fffaf0; --ink:#2b1d0e; --muted:#6b5536; --wine:#8c2f39; --white:#ffffff;
+  --rust:#a11622; --moss:#1d5a38; --moss-pale:#bfdcc4; --loch:#264a86; --loch-pale:#c3d3ee; --bare:#efe3c6;
+  --cw:min(calc((100vw - 58px) / 5), calc((100dvh - 274px) / 6.4), 104px);
+  --ch:calc(var(--cw) * 1.24);
+  --gap:6px;
+}
+*,*::before,*::after{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden]{ display:none!important; }
+html,body{ height:100%; margin:0; padding:0; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+body{ background:var(--page); color:var(--ink); font-family:Merriweather,Georgia,"Times New Roman",serif; overflow-x:clip; overflow-y:auto; }
+.sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
+.screen{ position:relative; min-height:100%; max-width:620px; margin:0 auto; padding:12px 14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:clamp(9px,2dvh,18px); }
+h1,h2,p{ margin:0; }
+h1{ line-height:1.05; letter-spacing:-.01em; }
+#start h1{ font-size:clamp(40px,12.5vw,72px); text-align:center; }
+.cloth{ display:block; border:2px solid var(--ink); border-radius:6px; }
+#banner{ width:100%; height:clamp(44px,9dvh,84px); }
+.meta{ color:var(--muted); font-size:clamp(14px,3.8vw,17px); line-height:1.4; text-align:center; }
+.rule{ width:100%; font-size:clamp(17px,4.6vw,21px); line-height:1.45; padding:12px 2px; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); }
+.rule::first-letter{ font-size:3.05em; float:left; line-height:.82; padding:.06em .08em 0 0; color:var(--wine); font-weight:700; }
+.btn{ font:inherit; font-size:clamp(15px,4vw,17px); font-weight:700; color:var(--ink); background:var(--panel); border:2px solid var(--ink); border-radius:6px; min-height:46px; min-width:46px; padding:6px 12px; cursor:pointer; }
+.btn:active{ translate:0 2px; }
+.btn.go{ background:var(--wine); color:var(--white); border-color:var(--ink); }
+.btn.big{ font-size:clamp(20px,5.6vw,26px); padding:11px 44px; }
+.btn[aria-pressed="true"]{ background:var(--ink); color:var(--white); }
+.btn:disabled{ background:var(--bare); color:var(--muted); border-color:var(--muted); cursor:default; }
+.btn:focus-visible,.card:focus-visible,summary:focus-visible{ outline:4px solid #0b63c4; outline-offset:2px; }
+.row{ display:flex; gap:8px; width:100%; justify-content:center; flex-wrap:wrap; }
+.pick .btn{ flex:1 1 0; min-width:0; }
+.pick small{ display:block; font-weight:400; font-size:clamp(13px,3.4vw,15px); margin-top:2px; }
+details{ width:100%; border:2px solid var(--ink); border-radius:6px; background:var(--panel); padding:0 14px; }
+summary{ cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:700; font-size:clamp(15px,4vw,17px); }
+details ul{ margin:0 0 14px; padding-left:20px; line-height:1.5; font-size:clamp(15px,3.9vw,17px); }
+details li{ margin-bottom:6px; }
+
+/* board screen */
+#play{ justify-content:space-evenly; gap:8px; padding:8px 12px; }
+.bar{ width:100%; display:flex; gap:7px; align-items:center; }
+.bar h1{ flex:1; min-width:0; font-size:clamp(20px,5.8vw,30px); }
+.bar .btn{ min-height:44px; font-size:clamp(13px,3.6vw,16px); padding:4px 10px; }
+.scores{ width:100%; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.side{ display:flex; align-items:center; gap:8px; border:2px solid var(--ink); border-radius:6px; padding:3px 11px; background:var(--panel); min-width:0; }
+.side .who{ flex:1; min-width:0; overflow-wrap:anywhere; font-weight:700; font-size:clamp(15px,4.1vw,18px); line-height:1.15; }
+.side .who small{ display:block; font-weight:400; font-size:clamp(12px,3.3vw,14px); }
+.side b{ font-size:clamp(28px,8.4vw,42px); line-height:1.1; font-variant-numeric:lining-nums tabular-nums; }
+#sideYou.on{ background:var(--moss); color:var(--white); }
+#sideFoe.on{ background:var(--loch); color:var(--white); }
+#say{ width:100%; height:calc(2.7em + 4px); display:flex; align-items:center; justify-content:center; text-align:center; font-size:clamp(15px,4.1vw,18px); line-height:1.35; }
+#board{ position:relative; display:grid; grid-template-columns:repeat(5,var(--cw)); grid-template-rows:repeat(5,var(--ch)); gap:var(--gap); padding:7px; }
+#band{ z-index:0; margin:-6px; border-radius:8px; border:2px solid var(--ink); }
+#band.you{ background:var(--moss-pale); }
+#band.foe{ background:var(--loch-pale); }
+.cell{ position:relative; z-index:1; min-width:0; }
+.cell .cloth{ position:absolute; inset:0; width:100%; height:100%; border-width:1px; }
+.card{ position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; font-family:inherit; color:var(--ink); background:var(--panel); border:2px solid var(--ink); border-radius:6px; overflow:hidden; display:flex; flex-direction:column; cursor:default; }
+.card.red{ color:var(--rust); }
+.card.lit{ cursor:pointer; box-shadow:0 4px 0 var(--ink); translate:0 -3px; }
+.card.lit:active{ translate:0 1px; box-shadow:none; }
+.card .face{ flex:1; display:flex; align-items:center; justify-content:center; gap:.04em; font-weight:700; line-height:1; font-size:calc(var(--cw) * .43); letter-spacing:-.04em; font-variant-numeric:lining-nums; }
+.card .suit{ font-family:"Segoe UI Symbol","Arial Unicode MS",Georgia,serif; font-weight:400; letter-spacing:0; }
+.card .pts{ background:var(--ink); color:var(--white); font-weight:700; line-height:1; padding:.2em 0 .24em; font-size:calc(var(--cw) * .27); text-align:center; font-variant-numeric:lining-nums; }
+.card.red .pts{ background:var(--rust); }
+.fly{ position:fixed; z-index:20; pointer-events:none; }
+.deal .card{ animation:deal .34s both cubic-bezier(.2,.8,.3,1); animation-delay:calc(var(--n) * 22ms); }
+@keyframes deal{ from{ transform:translateY(-26px) rotate(-7deg); opacity:0; } to{ transform:none; opacity:1; } }
+.foot{ width:100%; display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:clamp(14px,3.8vw,16px); color:var(--muted); }
+
+@media (max-height:500px) and (min-width:560px){
+  :root{ --ch:calc((100dvh - 54px) / 5); --cw:min(calc(var(--ch) * 1.35), calc((100vw - 330px) / 5)); }
+  #play{ max-width:none; display:grid; grid-template-columns:auto minmax(230px,330px); grid-template-rows:auto auto 1fr auto; justify-content:center; align-items:center; gap:6px 20px; padding:6px 12px; }
+  #board{ grid-column:1; grid-row:1 / 5; }
+  #play .bar,#play .scores,#play #say,#play .foot{ grid-column:2; }
+  .card{ flex-direction:row; }
+  .bar h1{ font-size:clamp(15px,2.5vw,26px); }
+  .card .face{ font-size:min(calc(var(--ch) * .38), calc(var(--cw) * .27)); }
+  .card .pts{ font-size:min(calc(var(--ch) * .25), calc(var(--cw) * .18)); width:38%; letter-spacing:-.03em; display:flex; align-items:center; justify-content:center; }
+  #say{ height:5.4em; }
+}
+/* end screen */
+#over h1{ font-size:clamp(34px,10vw,58px); text-align:center; }
+#keep{ width:min(58vw,34dvh,280px); height:min(58vw,34dvh,280px); }
+.final{ display:flex; gap:34px; justify-content:center; text-align:center; font-size:clamp(16px,4.2vw,19px); }
+.final b{ display:block; font-size:2.7em; line-height:1.1; font-variant-numeric:lining-nums; }
+.note{ text-align:center; line-height:1.5; font-size:clamp(16px,4.2vw,19px); max-width:32em; }
+@media (prefers-reduced-motion:reduce){ .deal .card{ animation:none; } }
+</style>
+<style>html,body{-webkit-touch-callout:none}</style>
+<script>/* a long press opens no phone menu (31 Dec 2026) */document.addEventListener("contextmenu",function(e){if(!e.target.closest||!e.target.closest("a,input"))e.preventDefault()});</script>
+<style id="side">/* phone on its side: Start in reach (31 Dec 2026) */
+@media (max-height:480px) and (orientation:landscape){
+#start{max-width:760px;gap:7px;padding:6px 14px;justify-content:flex-start}#banner{display:none}#start h1{font-size:30px}#start .meta{display:none}.rule{font-size:15px;line-height:1.3;padding:5px 2px}.rule::first-letter{font-size:1em;float:none;padding:0}#start .btn{padding:3px 10px;min-height:44px}#start .btn.big{padding:3px 44px}.pick small{font-size:12px;margin:0}#foes small+small{display:none}
+}</style>
+</head>
+<body>
+
+<main class="screen" id="start">
+  <svg class="cloth" id="banner" aria-hidden="true"></svg>
+  <h1>Tartan Tussle</h1>
+  <p class="meta">A card duel for 1 player against the computer. About 2 minutes a board.</p>
+  <p class="rule">Take one card from your lit row, and its column is where your rival must take next; red cards add points, black cards take points away, and the highest total wins.</p>
+  <div class="row pick" id="foes"></div>
+  <div class="row pick" id="lens">
+    <button class="btn" data-need="1">One board</button>
+    <button class="btn" data-need="2">Best of three</button>
+  </div>
+  <button class="btn go big" id="startBtn">Start</button>
+  <details>
+    <summary>How to play</summary>
+    <ul>
+      <li>All 25 cards are face-up: 17 red and 8 black, dealt from a pack that runs from ace (1) to 10. The strip at the foot of each card shows what it is worth.</li>
+      <li>You always take from a row. Your rival always takes from a column. Tap a card in the green row to take it.</li>
+      <li>The column your card came from turns blue, and your rival must take from it. The row of the card they take is your next green row.</li>
+      <li>You cannot pass. If only black cards are left in your line, you must take one.</li>
+      <li>The board ends as soon as someone's line has no cards left. Cards still on the board count for nobody, so a player who is ahead can try to end it early.</li>
+      <li>Before you take a big card, look down its column. What are you leaving?</li>
+      <li>The first line is the one whose best card is the lowest, which keeps going first from being an edge. A coin toss picks who starts, then you take turns starting.</li>
+      <li>Take back undoes your card until your rival takes theirs. It does not work once the board has ended.</li>
+      <li>In best of three, the first to win two boards wins. A tied board counts for nobody.</li>
+      <li>On a keyboard, keys 1 to 5 take the card in that column of your row.</li>
+    </ul>
+  </details>
+  <button class="btn" id="snd1"></button>
+</main>
+
+<main class="screen" id="play" hidden>
+  <div class="bar">
+    <h1>Tartan Tussle</h1>
+    <button class="btn" id="snd2"></button>
+    <button class="btn" id="quit">Quit</button>
+  </div>
+  <div class="scores">
+    <div class="side" id="sideYou"><span class="who">You<small id="youSub"></small></span><b id="youPts">0</b></div>
+    <div class="side" id="sideFoe"><span class="who"><span id="foeName"></span><small id="foeSub"></small></span><b id="foePts">0</b></div>
+  </div>
+  <p id="say" role="status"></p>
+  <div id="board"></div>
+  <div class="foot"><span id="left"></span><button class="btn" id="undo">Take back</button></div>
+</main>
+
+<main class="screen" id="over" hidden>
+  <h1 id="ovHead"></h1>
+  <svg class="cloth" id="keep" role="img" aria-label="The cloth you and your rival wove: green stripes where you took a card, blue where your rival did"></svg>
+  <div class="final">
+    <div>You<b id="ovYou"></b></div>
+    <div><span id="ovName"></span><b id="ovFoe"></b></div>
+  </div>
+  <p class="note" id="ovNote"></p>
+  <div class="row">
+    <button class="btn go big" id="again"></button>
+    <button class="btn" id="change">Change rival</button>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KEY = 'cowork-tartan-tussle-';
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const N = 5, YOU = 0, FOE = 1;               // YOU takes along rows (axis 0), FOE along columns (axis 1)
+const FOES = [
+  { id: 'isla', name: 'Isla', tag: 'Easy going', depth: 1, noise: 7, ends: false,
+    win: 'Isla grins. “I never looked down the column!”', lose: 'Isla is delighted, and a little surprised.' },
+  { id: 'hamish', name: 'Hamish', tag: 'Steady', depth: 2, noise: 0, ends: false,
+    win: 'Hamish tips his cap. “Neatly done.”', lose: 'Hamish hums. He always checks what he leaves you.' },
+  { id: 'morag', name: 'Morag', tag: 'Sharp', depth: 6, noise: 0, ends: true,
+    win: 'Morag puts down her tea. “Again. Now.”', lose: 'Morag saw the last few cards coming long ago.' }
+];
+const SUITS = { h: ['♥\uFE0E', 'hearts', 1], d: ['♦\uFE0E', 'diamonds', 1], s: ['♠\uFE0E', 'spades', -1], c: ['♣\uFE0E', 'clubs', -1] };
+
+let foeId = load(KEY + 'rival', 'isla'); if (!FOES.some(f => f.id === foeId)) foeId = 'isla';
+let need = load(KEY + 'length', 1) === 2 ? 2 : 1;
+let sound = load(KEY + 'sound', true) !== false;
+let rec = load(KEY + 'record', {}); if (!rec || typeof rec !== 'object' || Array.isArray(rec)) rec = {};
+let match = null, G = null, byKeys = false, lastStart = -1;
+const foe = () => FOES.find(f => f.id === foeId);
+const signed = v => v > 0 ? '+' + v : v < 0 ? '−' + -v : '0';
+const total = v => v < 0 ? '−' + -v : String(v);
+const wonWith = id => { const n = rec[id] && Number(rec[id].won); return n > 0 ? Math.floor(n) : 0; };
+
+/* ---------- cloth ---------- */
+const mossHex = '#1d5a38', lochHex = '#264a86';
+function weave(who, x, y) {                  // one 20 x 20 patch: stripes run the way that player takes
+  const c = who === YOU ? mossHex : lochHex, base = who === YOU ? '#bfdcc4' : '#c3d3ee';
+  let s = `<rect x="${x}" y="${y}" width="20" height="20" fill="${base}"/>`;
+  for (const [o, w, f] of [[2, 5, c], [9, 1.4, '#8c2f39'], [13, 5, c]])
+    s += who === YOU ? `<rect x="${x}" y="${y + o}" width="20" height="${w}" fill="${f}"/>` : `<rect x="${x + o}" y="${y}" width="${w}" height="20" fill="${f}"/>`;
+  return s;
+}
+const patch = who => `<svg class="cloth" viewBox="0 0 20 20" preserveAspectRatio="none" aria-hidden="true">${weave(who, 0, 0)}</svg>`;
+(function () {
+  const b = $('banner'); let s = '';
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 17; x++) s += weave((x + y) % 2, x * 20, y * 20);
+  b.setAttribute('viewBox', '0 0 340 60'); b.setAttribute('preserveAspectRatio', 'xMidYMid slice'); b.innerHTML = s;
+})();
+
+/* ---------- marimba ---------- */
+let AC = null, out = null;
+function wake() {
+  if (!sound) return;
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = AC.createDynamicsCompressor(); out = AC.createGain(); out.gain.value = .55;
+      out.connect(comp); comp.connect(AC.destination);
+    }
+    if (AC.state !== 'running') AC.resume().catch(() => {});
+  } catch (e) { AC = null; }
+}
+function bar(f, at = 0, vol = .5, ring = .42, bite = 1.6) {
+  if (!sound || !AC) return;
+  const t = AC.currentTime + .01 + at, car = AC.createOscillator(), mod = AC.createOscillator(), idx = AC.createGain(), env = AC.createGain();
+  car.frequency.value = f; mod.frequency.value = f * 4;
+  idx.gain.setValueAtTime(f * bite, t); idx.gain.exponentialRampToValueAtTime(f * .01, t + .09);
+  env.gain.setValueAtTime(.0001, t); env.gain.linearRampToValueAtTime(vol, t + .006); env.gain.exponentialRampToValueAtTime(.0001, t + ring);
+  mod.connect(idx); idx.connect(car.frequency); car.connect(env); env.connect(out);
+  car.start(t); mod.start(t); car.stop(t + ring + .03); mod.stop(t + ring + .03);
+}
+const SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880];
+const sfx = {
+  tap: () => bar(330, 0, .25, .16, .8),
+  no: () => { bar(208, 0, .35, .14, .5); bar(208, .1, .3, .14, .5); },
+  deal: () => { for (let i = 0; i < 6; i++) bar(SCALE[[0, 3, 1, 4, 2, 5][i]], i * .08, .2, .2); },
+  take: (v, who) => { const k = who === FOE ? .75 : 1;
+    if (v > 0) { bar(SCALE[v - 1] * k, 0, .5); if (v > 6) bar(SCALE[v - 1] * k * 1.25, .09, .35); }
+    else { bar(294 * k, 0, .45, .3); bar(220 * k, .11, .45, .5); } },
+  start: () => [392, 523, 440, 659].forEach((f, i) => bar(f, i * .12, .45)),
+  win: () => [392, 523, 440, 659, 784, 1047].forEach((f, i) => bar(f, i * .13, .5, .6)),
+  lose: () => [440, 392, 330, 262].forEach((f, i) => bar(f, i * .18, .4, .55)),
+  tie: () => [392, 440, 392].forEach((f, i) => bar(f, i * .16, .4, .5))
+};
+
+/* ---------- cards and thinking ---------- */
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function dealCards() {
+  const pack = shuffle(['h', 'd', 's', 'c'].flatMap(s => Array.from({ length: 10 }, (_, i) => ({ s, n: i + 1, v: (i + 1) * SUITS[s][2] }))));
+  return shuffle([...pack.filter(c => c.v > 0).slice(0, 17), ...pack.filter(c => c.v < 0).slice(0, 8)]);
+}
+const lineCells = (axis, line) => Array.from({ length: N }, (_, i) => axis ? i * N + line : line * N + i);
+const inLine = (g, axis, line) => lineCells(axis, line).filter(k => g[k]);
+const across = (axis, k) => axis ? Math.floor(k / N) : k % N;     // the line the next player gets
+function firstLine(g, axis) {
+  const rows = Array.from({ length: N }, (_, l) => { const c = lineCells(axis, l).map(k => g[k]); return [l, Math.max(...c), c.reduce((a, b) => a + b)]; });
+  return rows.sort((a, b) => a[1] - b[1] || a[2] - b[2])[0][0];
+}
+function look(g, axis, line, d, a, b) {      // best (mine - theirs) for the player to move
+  const ms = inLine(g, axis, line); if (!ms.length) return 0;
+  ms.sort((x, y) => g[y] - g[x]);
+  if (d <= 0) return g[ms[0]] * .5;
+  let best = -1e9;
+  for (const k of ms) {
+    const v = g[k]; g[k] = 0;
+    const s = v - look(g, 1 - axis, across(axis, k), d - 1, v - b, v - a);
+    g[k] = v; if (s > best) best = s; if (s > a) a = s; if (a >= b) break;
+  }
+  return best;
+}
+function choose(cells, axis, line, lead, brain) {
+  const g = cells.slice(), ms = shuffle(inLine(g, axis, line)), solve = brain.ends && g.filter(x => x).length <= 14;
+  let best = -1e9, pickK = ms[0];
+  for (const k of ms) {
+    const v = g[k]; g[k] = 0;
+    let s = v - (brain.depth > 1 ? look(g, 1 - axis, across(axis, k), solve ? 25 : brain.depth - 2, -1e9, 1e9) : 0);
+    g[k] = v;
+    if (solve) { const f = lead + s; s = s * .01 + Math.sign(f) * 100; }
+    s += (Math.random() - .5) * brain.noise;
+    if (s > best) { best = s; pickK = k; }
+  }
+  return pickK;
+}
+
+/* ---------- the game ---------- */
+function show(id) { for (const s of ['start', 'play', 'over']) $(s).hidden = s !== id; scrollTo(0, 0); }
+function startMatch() {
+  match = { need, wins: [0, 0], board: 0, starter: lastStart < 0 ? (Math.random() < .5 ? YOU : FOE) : 1 - lastStart };
+  startBoard();
+}
+function startBoard() {
+  match.board++; if (match.board > 1) match.starter = 1 - match.starter;
+  lastStart = match.starter;
+  const cards = dealCards();
+  G = { cards, g: cards.map(c => c.v), by: Array(N * N).fill(-1), pts: [0, 0], took: [0, 0], turn: match.starter, line: 0, step: 0, done: false, back: null };
+  G.line = firstLine(G.g, G.turn);
+  buildBoard(); show('play'); match.board > 1 ? sfx.deal() : sfx.start();
+  say(G.turn === YOU ? 'You start. Take a card from the green row.' : `${foe().name} starts, from the blue column.`);
+  paint();
+  if (G.turn === FOE) foeSoon(1700); else focusRow();
+}
+function buildBoard() {
+  const b = $('board'); b.innerHTML = '<div id="band"></div>'; b.className = 'deal';
+  G.cards.forEach((c, k) => {
+    const cell = document.createElement('div'), btn = document.createElement('button'), [sym, word] = SUITS[c.s];
+    cell.className = 'cell'; cell.style.gridArea = `${Math.floor(k / N) + 1} / ${k % N + 1}`; cell.style.setProperty('--n', k);
+    btn.className = 'card' + (c.v > 0 ? ' red' : ''); btn.dataset.k = k;
+    btn.innerHTML = `<span class="sr">${c.n === 1 ? 'Ace' : c.n} of ${word}, ${c.v > 0 ? 'adds' : 'takes away'} ${c.n}</span>` +
+      `<span class="face" aria-hidden="true">${c.n === 1 ? 'A' : c.n}<span class="suit">${sym}</span></span><span class="pts" aria-hidden="true">${signed(c.v)}</span>`;
+    btn.onclick = () => tapCard(k);
+    cell.append(btn); b.append(cell);
+  });
+  const mine = G; setTimeout(() => { if (G === mine) b.className = ''; }, 1000);
+}
+const cardBtn = k => $('board').querySelector(`.card[data-k="${k}"]`);
+function say(t) { $('say').textContent = t; }
+function paint() {
+  const f = foe(), yours = G.turn === YOU && !G.done;
+  $('youPts').textContent = total(G.pts[YOU]); $('foePts').textContent = total(G.pts[FOE]);
+  $('foeName').textContent = f.name;
+  const sub = w => match.need > 1 ? `Boards won: ${match.wins[w]}` : w === YOU ? 'takes from rows' : 'takes from columns';
+  $('youSub').textContent = sub(YOU); $('foeSub').textContent = sub(FOE);
+  $('sideYou').classList.toggle('on', yours); $('sideFoe').classList.toggle('on', G.turn === FOE && !G.done);
+  const band = $('band'); band.className = G.turn === YOU ? 'you' : 'foe';
+  band.style.gridArea = G.turn === YOU ? `${G.line + 1} / 1 / auto / -1` : `1 / ${G.line + 1} / -1 / auto`;
+  const lit = new Set(inLine(G.g, G.turn, G.line));
+  for (const btn of $('board').querySelectorAll('.card')) {
+    const k = +btn.dataset.k, ok = yours && lit.has(k);
+    btn.hidden = G.by[k] >= 0; btn.classList.toggle('lit', ok); btn.tabIndex = ok ? 0 : -1; btn.setAttribute('aria-disabled', String(!ok));
+    const cloth = btn.parentNode.querySelector('.cloth');
+    if (G.by[k] >= 0 && !cloth) btn.insertAdjacentHTML('beforebegin', patch(G.by[k])); else if (G.by[k] < 0 && cloth) cloth.remove();
+  }
+  $('left').textContent = `Cards left: ${G.g.filter(x => x).length}`;
+  $('undo').disabled = !G.back || G.done;
+}
+function focusRow() { if (byKeys) { const k = inLine(G.g, YOU, G.line)[0]; if (k != null) cardBtn(k).focus(); } }
+const nameOf = c => (c.n === 1 ? 'A' : c.n) + SUITS[c.s][0];
+function fly(k, who) {
+  if (calm()) return;
+  const btn = cardBtn(k), a = btn.getBoundingClientRect(), z = $(who === YOU ? 'youPts' : 'foePts').getBoundingClientRect();
+  const c = btn.cloneNode(true); c.className = btn.className.replace(' lit', '') + ' fly'; c.setAttribute('aria-hidden', 'true'); c.tabIndex = -1; c.removeAttribute('data-k');
+  Object.assign(c.style, { inset: 'auto', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+  document.body.append(c);
+  const dx = z.left + z.width / 2 - a.left - a.width / 2, dy = z.top + z.height / 2 - a.top - a.height / 2;
+  c.animate([{ transform: 'none' }, { transform: `translate(${dx * .4}px,${dy * .4 - 24}px) rotate(${who === YOU ? -9 : 9}deg) scale(1.08)`, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.25)` }], { duration: 520, easing: 'ease-in-out' });
+  setTimeout(() => c.remove(), 510);
+}
+function tapCard(k) {
+  if (!G || G.done || !G.g[k]) return;
+  if (G.turn !== YOU) { sfx.no(); return; }
+  if (Math.floor(k / N) !== G.line) { sfx.no(); say('That card is not in your green row.'); return; }
+  G.back = { k, line: G.line };
+  take(k);
+}
+function take(k) {
+  const who = G.turn, c = G.cards[k];
+  fly(k, who); sfx.take(c.v, who);
+  G.pts[who] += c.v; G.took[who]++; G.g[k] = 0; G.by[k] = who; G.step++;
+  G.line = across(who, k); G.turn = 1 - who;
+  if (who === FOE) G.back = null;
+  const f = foe().name, did = `${who === YOU ? 'You' : f} took ${nameOf(c)} (${signed(c.v)}).`;
+  if (!inLine(G.g, G.turn, G.line).length) { finish(did); return; }
+  const forced = inLine(G.g, G.turn, G.line).every(j => G.g[j] < 0);
+  say(who === YOU ? `${did} ${forced ? `Only black cards for ${f}!` : `${f} looks down the blue column.`}` : `${did} ${forced ? 'Only black cards in your row!' : 'Your turn: take from the green row.'}`);
+  paint();
+  if (G.turn === FOE) foeSoon(1500); else focusRow();
+}
+let movedAt = -1e9;                          // the rival waits while a controller or keyboard is on its way to Take back
+document.addEventListener('focusin', () => { if (performance.now() - pressedAt > 500) movedAt = performance.now(); });
+let pressedAt = -1e9; document.addEventListener('pointerdown', () => { pressedAt = performance.now(); }, true);
+function foeSoon(ms, waited = 0) {
+  const mine = G, step = G.step;
+  setTimeout(() => {
+    if (G !== mine || G.step !== step || G.done || G.turn !== FOE) return;
+    if (G.back && waited < 8000 && performance.now() - movedAt < 1100) { foeSoon(300, waited + 300); return; }
+    take(choose(G.g, FOE, G.line, G.pts[FOE] - G.pts[YOU], foe()));
+  }, ms);
+}
+function takeBack() {
+  if (!G || G.done || !G.back || G.turn !== FOE) return;
+  const { k, line } = G.back;
+  G.pts[YOU] -= G.cards[k].v; G.took[YOU]--; G.g[k] = G.cards[k].v; G.by[k] = -1; G.line = line; G.turn = YOU; G.back = null; G.step++;
+  sfx.tap(); say('Card put back. Take one from the green row.'); paint(); focusRow();
+}
+function finish(did) {
+  G.done = true; G.back = null;
+  const d = G.pts[YOU] - G.pts[FOE], f = foe();
+  if (d) match.wins[d > 0 ? YOU : FOE]++;
+  if (d > 0) { rec[f.id] = { won: wonWith(f.id) + 1 }; save(KEY + 'record', rec); }
+  say(`${did} ${G.turn === YOU ? 'Your row' : `${f.name}’s column`} is empty, so the board ends.`);
+  paint();
+  const mine = G; setTimeout(() => { if (G === mine) showOver(d); }, 1900);
+}
+function showOver(d) {
+  const f = foe(), over = match.need === 1 || match.wins.some(w => w >= match.need), w = match.wins;
+  $('ovHead').textContent = match.need > 1 && over ? (w[YOU] > w[FOE] ? 'You win the match!' : `${f.name} wins the match`)
+    : d > 0 ? (match.need > 1 ? `Board ${match.board} is yours!` : 'You win!') : d < 0 ? (match.need > 1 ? `Board ${match.board} goes to ${f.name}` : `${f.name} wins`) : 'A tie!';
+  $('ovYou').textContent = total(G.pts[YOU]); $('ovFoe').textContent = total(G.pts[FOE]); $('ovName').textContent = f.name;
+  const n = wonWith(f.id);
+  let t = d > 0 ? f.win : d < 0 ? f.lose : 'Same total, so nobody takes this one.';
+  if (match.need > 1) t += ` Boards won: you ${w[YOU]}, ${f.name} ${w[FOE]}.`;
+  if (over && n) t += ` Boards you have ever won against ${f.name}: ${n}.`;
+  $('ovNote').textContent = t;
+  let s = '<rect width="100" height="100" fill="#efe3c6"/>';
+  G.by.forEach((p, k) => { if (p >= 0) s += weave(p, k % N * 20, Math.floor(k / N) * 20); });
+  $('keep').setAttribute('viewBox', '0 0 100 100'); $('keep').innerHTML = s;
+  $('again').textContent = over ? 'Play again' : 'Next board';
+  $('again').onclick = () => { if (performance.now() - shown < 400) return; over ? startMatch() : startBoard(); };
+  const shown = performance.now(); overAt = shown;
+  show('over'); (d > 0 ? sfx.win : d < 0 ? sfx.lose : sfx.tie)();
+  if (byKeys) $('again').focus();
+}
+let overAt = 0;
+function goHome() { G = null; match = null; drawPickers(); show('start'); }
+$('change').onclick = () => { if (performance.now() - overAt < 400) return; sfx.tap(); goHome(); };
+$('undo').onclick = takeBack;
+$('startBtn').onclick = startMatch;
+
+/* ---------- choices ---------- */
+function drawPickers() {
+  $('foes').innerHTML = FOES.map(f => `<button class="btn" data-foe="${f.id}" aria-pressed="${f.id === foeId}">${f.name}<small>${f.tag}</small><small>Won: ${wonWith(f.id)}</small></button>`).join('');
+  for (const b of $('lens').children) b.setAttribute('aria-pressed', String(+b.dataset.need === need));
+}
+$('foes').onclick = e => { const b = e.target.closest('[data-foe]'); if (!b) return; foeId = b.dataset.foe; save(KEY + 'rival', foeId); sfx.tap();
+  for (const o of $('foes').children) o.setAttribute('aria-pressed', String(o === b)); };
+$('lens').onclick = e => { const b = e.target.closest('[data-need]'); if (!b) return; need = +b.dataset.need; save(KEY + 'length', need); sfx.tap();
+  for (const o of $('lens').children) o.setAttribute('aria-pressed', String(o === b)); };
+function drawSound() { for (const id of ['snd1', 'snd2']) $(id).textContent = sound ? 'Sound on' : 'Sound off'; }
+for (const id of ['snd1', 'snd2']) $(id).onclick = () => {
+  sound = !sound; save(KEY + 'sound', sound); drawSound();
+  if (sound) { wake(); if (out) out.gain.value = .55; sfx.tap(); } else if (out) out.gain.value = 0;
+};
+
+/* Quit needs a second, unhurried tap; any other tap calms it down again */
+(function () {
+  const btn = $('quit'); let armedAt = 0;
+  const calmDown = () => { armedAt = 0; btn.textContent = 'Quit'; };
+  btn.onclick = () => {
+    const now = performance.now();
+    if (!armedAt) { armedAt = now; btn.textContent = 'Tap again to quit'; return; }
+    if (now - armedAt < 700) return;
+    calmDown(); goHome();
+  };
+  document.addEventListener('click', e => { const o = e.target.closest && e.target.closest('button,input,select,a,label'); if (!o || o === btn || !armedAt) return; calmDown(); }, true);
+})();
+
+document.addEventListener('pointerdown', () => { byKeys = false; wake(); }, true);
+document.addEventListener('keydown', e => {
+  byKeys = true; wake();
+  if ($('play').hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !/^[1-5]$/.test(e.key) || !G || G.turn !== YOU) return;
+  tapCard(G.line * N + +e.key - 1);
+}, true);
+
+drawPickers(); drawSound();
+
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
