@@ -1,0 +1,521 @@
+<!-- CONCEPT: MUSIC MAKER (drag a city skyline into a melody) - Rooftop Riff: a pixel cat runs along a row of neon buildings and every rooftop she lands on plays a marimba note, higher roof = higher note, wider roof = longer note; you shape the skyline, so the tune is always your own, but fish hang at certain heights, she can only jump so many floors, matching roofs move together (a motif that comes back) and stone towers never move, across 10 nights plus a no-limits Free Roofs street and a concert of every tune you wrote. Rule: Drag the rooftops up and down to write the cat a tune with no jump too big, until she has grabbed every fish. Nights 6 to 10 are the big-kid nights. Big-kid hint: points at the red jump or a missed fish and asks a question, never names the roof or the floor. | Audience: ages 6+, kids, families & music beginners [style: Neon Arcade / sound: Marimba] -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rooftop Riff</title>
+<style>
+:root{
+  --bg:#0b0b1a; --panel:#16162e; --text:#f0f0ff; --muted:#a9a3c0; --accent:#00e5ff; --ink:#0b0b1a;
+  --line:#3a3a66; --body:"VT323","Courier New",monospace; --head:"Press Start 2P","Courier New",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--body);font-weight:700;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow:hidden}
+.screen{height:100%;overflow-y:auto;overflow-x:hidden}
+button{font:inherit;color:var(--text);background:var(--panel);border:2px solid var(--line);border-radius:0;min-height:48px;padding:6px 10px;cursor:pointer}
+button:active{border-color:var(--accent)}
+button:focus-visible,summary:focus-visible,.roof:focus-visible{outline:3px solid #ffe45e;outline-offset:-3px}
+.primary{background:var(--accent);color:var(--ink);border-color:var(--accent);box-shadow:0 0 12px var(--accent)}
+
+/* menu */
+.menu{max-width:560px;margin:0 auto;padding:clamp(14px,4vh,34px) 18px 18px;display:flex;flex-direction:column;gap:14px;min-height:100%}
+h1{font-family:var(--head);font-size:clamp(28px,9vw,46px);line-height:1.1;margin:0;color:var(--accent);text-shadow:0 0 12px var(--accent);letter-spacing:-1px}
+.rule{font-size:clamp(18px,4.8vw,22px);line-height:1.35;margin:0}
+.sub{font-size:16px;color:var(--muted);margin:0}
+#menuArt{width:100%;height:96px;display:block}
+#nights{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#nights button{min-height:56px;font-size:20px;padding:2px}
+#nights button.done{background:#0d4a57;border-color:var(--accent)}
+#go{font-size:22px;min-height:58px}
+.pair{display:flex;gap:8px}.pair button{flex:1;min-width:0;font-size:17px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:17px;color:var(--accent)}
+details ul{margin:0;padding:0 0 10px 20px;font-size:16px;line-height:1.45}
+details li{margin-bottom:6px}
+
+/* game */
+#game{display:flex;flex-direction:column;padding:6px 8px 8px}
+#hud{flex:none;display:flex;align-items:center;gap:12px;min-height:34px;font-size:17px}
+#hud h2{margin:0;font-size:19px;color:var(--accent);flex:1;min-width:0;white-space:nowrap}
+#hud span{white-space:nowrap}
+#bpm{color:var(--muted)}
+#stage{flex:1;min-height:210px;position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.roof{position:absolute;touch-action:none;cursor:ns-resize}
+#bar{flex:none;height:60px;display:flex;align-items:center;gap:10px;font-size:clamp(15px,4.1vw,18px);line-height:1.2}
+#msg{flex:1;min-width:0}
+#next{flex:none;font-size:18px}
+#tools{flex:none;display:flex;gap:6px}
+#tools button{flex:1;min-width:0;font-size:15px;padding:4px 2px}
+@media (max-height:460px){#bar{height:48px}#hud{min-height:26px}#game{padding-top:2px}}
+</style>
+<style>html,body{-webkit-touch-callout:none}</style>
+<script>/* a long press opens no phone menu */document.addEventListener("contextmenu",function(e){if(!e.target.closest||!e.target.closest("a,input"))e.preventDefault()});</script>
+<style>.kb:focus{outline:4px solid #ffe45e;outline-offset:-4px}</style>
+</head>
+<body>
+<main id="menu" class="screen"><div class="menu">
+  <h1>Rooftop Riff</h1>
+  <canvas id="menuArt" aria-hidden="true"></canvas>
+  <p class="rule">Drag the rooftops up and down to write the cat a tune with no jump too big, until she has grabbed every fish.</p>
+  <p class="sub">For ages 6 and up. The tune is always yours.</p>
+  <button id="go" class="primary">Start night 1</button>
+  <div id="nights"></div>
+  <div class="pair"><button id="free">Free roofs</button><button id="concert">Play my tunes</button></div>
+  <details><summary>How to play</summary><ul>
+    <li>Each roof is a note. Higher roof, higher note. Wider roof, longer note.</li>
+    <li>Drag a roof, or tap above it to bring it up. With a keyboard or a controller, left and right pick a roof, up and down move it.</li>
+    <li>A fish is grabbed when the cat lands right beside it, so put that roof just under the fish.</li>
+    <li>A red zigzag marks a jump that is too big. Each night says how many floors she can jump. Nights 6 to 10 are for big kids: Hint gives you something to think about, not the answer.</li>
+    <li>Roofs with the same shape on the wall move together. Stone towers never move.</li>
+    <li>She starts each street fresh, so the last roof of one street need not match the first roof of the next.</li>
+    <li>Free roofs has no fish and no limits. Play my tunes is a concert of every night you have finished.</li>
+  </ul></details>
+</div></main>
+
+<main id="game" class="screen" hidden>
+  <div id="hud"><h2 id="title"></h2><span id="bpm"></span><span id="fishN"></span></div>
+  <div id="stage"><canvas id="cv" aria-hidden="true"></canvas><div id="roofs"></div></div>
+  <div id="bar"><div id="msg" role="status"></div><button id="next" class="primary" hidden></button></div>
+  <div id="tools"><button id="home">Nights</button><button id="hint">Hint</button><button id="reset">Start over</button><button id="mute" aria-pressed="false">Sound: on</button></div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const KEY = 'cowork-rooftopriff-';
+
+/* ---------- nights ----------
+   w = roof widths in eighth notes (a street is 8), s = one tune that works (gives the fish and stone heights),
+   f = roofs with a fish, g = a-d matching roofs / # stone, L = biggest jump in floors, r = key note */
+const SCALES = { maj: [0,2,4,7,9,12,14,16], min: [0,3,5,7,10,12,15,17], moon: [0,2,3,7,8,12,14,15] };
+const BASS = { maj: [0,-3,-7,-5], min: [0,-4,-2,0], moon: [0,-4,0,-5] };
+const NIGHTS = [
+  { w:'2222', s:'2345', f:[1,3], g:'....', L:2, b:100, r:60, m:'maj', tip:'Drag a roof until it sits just under a fish.' },
+  { w:'21122', s:'13542', f:[0,2], g:'.....', L:2, b:104, r:55, m:'maj', tip:'She can jump 2 floors. Build her a way up.' },
+  { w:'21122|1124', s:'543102456', f:[0,4,8], g:'.........', L:2, b:108, r:57, m:'min', tip:'Two streets tonight. Wide roofs are long notes.' },
+  { w:'2114|2114', s:'35643567', f:[1,4], g:'abc.abc.', L:2, b:104, r:60, m:'maj', tip:'Roofs with the same shape move together.' },
+  { w:'111122|22112', s:'02456434543', f:[4,7,10], g:'#..#....#..', L:2, b:112, r:62, m:'min', tip:'Stone towers never move. Work around them.' },
+  { w:'11111111|2222', s:'123454323456', f:[0,4,7,11], g:'............', L:1, b:116, r:60, m:'maj', tip:'Sleepy paws tonight: she can only jump 1 floor.' },
+  { w:'211211|11114', s:'31235464645', f:[1,3,4,8,10], g:'a..a..b.b..', L:2, b:108, r:57, m:'moon', tip:'Same shape, same height, wherever it is.' },
+  { w:'2222|112112', s:'0363525741', f:[0,2,6,9], g:'.a.ab.b...', L:3, b:112, r:64, m:'min', tip:'Big leaps! She can jump 3 floors.' },
+  { w:'112112|112112', s:'246531757642', f:[3,5,6,10], g:'abc......cba', L:2, b:104, r:65, m:'maj', tip:'The first three roofs come back in reverse.' },
+  { w:'211211|11222', s:'35435713123', f:[5,8,10], g:'ab.ab.c.c.a', L:2, b:116, r:57, m:'min', tip:'Last night. One shape turns up three times.' },
+];
+const FLAT = 2, N_LV = 8;
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+function build(def) {
+  const roofs = [], starts = []; let i = 0, unit = 0;
+  def.w.split('|').forEach((st, s) => { let a = 0; [...st].forEach(c => {
+    const w = +c, g = def.g[i];
+    roofs.push({ i, s, a, w, g, fish: def.f.includes(i) ? +def.s[i] : -1, h: g === '#' ? +def.s[i] : FLAT });
+    starts[unit] = i; unit += w; a += w; i++; }); });
+  return { def, roofs, starts, total: unit, streets: def.w.split('|').length };
+}
+const linked = (B, i) => i > 0 && B.roofs[i].s === B.roofs[i-1].s;
+const tooBig = (B, i) => linked(B, i) && Math.abs(B.roofs[i].h - B.roofs[i-1].h) > B.def.L;
+const valid = B => B.roofs.every(r => (r.fish < 0 || r.fish === r.h) && !tooBig(B, r.i));
+/* nearest working skyline to the one on screen, for Hint */
+function solve(B) {
+  const n = B.roofs.length, h = Array(n).fill(-1), byG = {};
+  const go = i => {
+    if (i === n) return true;
+    const r = B.roofs[i], tw = /[a-d]/.test(r.g);
+    let c = r.g === '#' ? [r.h] : tw && byG[r.g] != null ? [byG[r.g]] : [0,1,2,3,4,5,6,7].sort((x, y) => Math.abs(x - r.h) - Math.abs(y - r.h));
+    if (r.fish >= 0) c = c.filter(x => x === r.fish);
+    for (const x of c) {
+      if (linked(B, i) && Math.abs(x - h[i-1]) > B.def.L) continue;
+      const fresh = tw && byG[r.g] == null; if (fresh) byG[r.g] = x;
+      h[i] = x; if (go(i + 1)) return true; if (fresh) delete byG[r.g];
+    }
+    return false;
+  };
+  return go(0) ? h : null;
+}
+
+/* ---------- sound: Marimba kit (FM, sine carrier + sine modulator at 4x) ---------- */
+let ac = null, master, muted = !!load(KEY + 'muted', false);
+function audio() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    ac = new AC({ latencyHint: 'interactive' });
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(comp);
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+  return true;
+}
+function bar(midi, t, vel = 0.4, dec = 0.45, index = 1.6) {
+  if (!ac) return;
+  const f = 440 * Math.pow(2, (midi - 69) / 12), c = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+  t = Math.max(t, ac.currentTime);
+  c.frequency.value = f; m.frequency.value = f * 4;
+  mg.gain.setValueAtTime(f * index, t); mg.gain.exponentialRampToValueAtTime(f * 0.01, t + 0.09);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+  m.connect(mg).connect(c.frequency); c.connect(g).connect(master);
+  c.start(t); m.start(t); c.stop(t + dec + 0.03); m.stop(t + dec + 0.03);
+  c.onended = () => { g.disconnect(); mg.disconnect(); };
+}
+const pitch = (B, h) => B.def.r + SCALES[B.def.m][h];
+const noteName = (B, h) => NAMES[pitch(B, h) % 12];
+const now = () => ac ? ac.currentTime : performance.now() / 1000;
+const mew = t => { bar(58, t, 0.35, 0.2, 0.6); bar(53, t + 0.13, 0.35, 0.35, 0.6); };
+const motif = t => [0,4,7,12].forEach((n, i) => bar(64 + n, t + i * 0.1, 0.3, 0.4));
+
+/* ---------- state ---------- */
+let R = null;                          // the run on screen; a new object every time a street is opened
+let openedAt = 0, sel = 0;
+const tunes = load(KEY + 'tunes', {}) || {}, drafts = load(KEY + 'drafts', {}) || {};
+const okTune = (a, B) => Array.isArray(a) && a.length === B.roofs.length && a.every(x => Number.isInteger(x) && x >= 0 && x < N_LV);
+
+function newFree() {
+  const cuts = ['2222','21122','112112','211211','11114','2114','11222','121121','22112'], p = () => cuts[Math.random() * cuts.length | 0];
+  const w = p() + '|' + p(), n = w.length - 1, k = ['maj','min','moon'][Math.random() * 3 | 0];
+  return { w, s: '2'.repeat(n), f: [], g: '.'.repeat(n), L: 7, b: 100 + (Math.random() * 5 | 0) * 4, r: { maj:60, min:57, moon:57 }[k], m: k, tip: 'No fish, no limits. Write any tune you like.' };
+}
+function open(mode, idx, list) {
+  let def, heights = null;
+  if (mode === 'free') { const d = drafts.free; def = d && d.def ? d.def : newFree(); heights = d && d.h; }
+  else { def = NIGHTS[idx]; heights = mode === 'concert' ? tunes[idx] : (drafts[idx] || tunes[idx]); }
+  const B = build(def);
+  if (okTune(heights, B)) B.roofs.forEach(r => { if (r.g !== '#') r.h = heights[r.i]; });
+  const old = R;
+  R = { mode, idx, list, B, U: 30 / def.b, next: now() + 0.35, clock: 0, pos: 0, wait: 0, restart: false,
+        got: new Set(), seen: new Set(), events: [], due: [], cur: null, won: false, touched: false, hint: null, lit: [], band: mode === 'concert', party: 0 };
+  if (old) old.dead = true;
+  openedAt = performance.now(); sel = mode === 'night' ? idx : sel;
+  $('menu').hidden = true; $('game').hidden = false;
+  $('title').textContent = mode === 'free' ? 'Free roofs' : (mode === 'concert' ? 'Your night ' : 'Night ') + (idx + 1);
+  $('bpm').textContent = def.b + ' BPM';
+  $('next').hidden = true; disarm();
+  $('hint').hidden = mode === 'concert'; $('hint').textContent = mode === 'free' ? 'New street' : 'Hint';
+  $('reset').hidden = mode === 'concert';
+  makeRoofs(); layout(); hud();
+  say(mode === 'concert' ? 'Your tune from night ' + (idx + 1) + ', with the whole band.' : def.tip);
+}
+const say = t => { if ($('msg').textContent !== t) $('msg').textContent = t; };
+function hud() {
+  const n = R.B.def.f.length;
+  $('fishN').textContent = n && R.mode === 'night' ? 'Fish ' + R.seen.size + '/' + n : '';
+}
+const floors = n => n + (n === 1 ? ' floor' : ' floors');
+function status() {
+  const B = R.B; if (R.mode === 'free') return say('No fish, no limits. Write any tune you like.');
+  if (R.won) return say(valid(B) ? 'New version saved. Keep playing, or move on.' : 'Your saved tune is safe. Play with it all you like.');
+  const bad = B.roofs.filter(r => tooBig(B, r.i));
+  if (bad.length) return say('She can jump ' + floors(B.def.L) + '. That red jump is ' + floors(Math.abs(bad[0].h - B.roofs[bad[0].i-1].h)) + '.');
+  const left = B.roofs.filter(r => r.fish >= 0 && r.fish !== r.h).length;
+  say(left ? left + ' fish still out of reach.' : 'That works. Watch her go!');
+}
+
+/* ---------- roofs you can drag ---------- */
+let G = null;                          // geometry
+function makeRoofs() {
+  const box = $('roofs'); box.textContent = '';
+  if (R.mode === 'concert') return;
+  R.B.roofs.forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'roof'; d.tabIndex = 0; d.setAttribute('role', 'slider');
+    d.setAttribute('aria-orientation', 'vertical'); d.setAttribute('aria-valuemin', 1); d.setAttribute('aria-valuemax', N_LV);
+    d.setAttribute('aria-label', 'Roof ' + (r.i + 1) + (r.g === '#' ? ', stone' : r.g !== '.' ? ', matching set ' + r.g.toUpperCase() : ''));
+    if (r.g === '#') d.setAttribute('aria-disabled', 'true');
+    d.addEventListener('pointerdown', e => grab(e, r, d)); d.addEventListener('pointermove', e => drag(e, r));
+    d.addEventListener('pointerup', drop); d.addEventListener('pointercancel', drop); d.addEventListener('lostpointercapture', drop);
+    d.addEventListener('keydown', e => {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); audio(); bar(pitch(R.B, r.h), now(), 0.4, 0.4); return; }
+      const side = { ArrowRight: 1, ArrowLeft: -1 }[e.key];        // left and right walk along the roofs, then on to the buttons
+      if (side) { e.preventDefault(); const n = R.B.roofs[r.i + side]; if (n) toRoof(n); else light(side < 0 ? $('home') : $('next').hidden ? $('hint') : $('next')); return; }
+      const k = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!k) return;
+      e.preventDefault(); audio(); if (r.g === '#') return stone();
+      if (setH(r, r.h + k)) settle();
+    });
+    r.el = d; box.appendChild(d); aria(r);
+  });
+}
+const light = e => { document.querySelectorAll('.kb').forEach(x => x.classList.remove('kb')); e.classList.add('kb'); e.focus(); };
+const toRoof = r => { light(r.el); R.at = r.i; };
+// a controller or the arrow keys: the first press picks a roof, and up from the buttons goes back to the roofs
+document.addEventListener('keydown', e => {
+  if (!R || R.mode === 'concert' || $('game').hidden || !/^Arrow/.test(e.key)) return;
+  const a = document.activeElement, on = a && a.closest && a.closest('button');
+  if (a && a.classList.contains('roof')) return;
+  if (on && on.getClientRects().length && e.key !== 'ArrowUp') {   // along the buttons
+    const all = [...$('game').querySelectorAll('button')].filter(b => b.getClientRects().length), to = all[all.indexOf(on) + (e.key === 'ArrowLeft' ? -1 : 1)];
+    e.preventDefault(); e.stopPropagation(); if (to) light(to); return;
+  }
+  e.preventDefault(); e.stopPropagation(); toRoof(R.B.roofs[Math.min(R.at || 0, R.B.roofs.length - 1)]);
+}, true);
+const aria = r => { if (!r.el) return; r.el.setAttribute('aria-valuenow', r.h + 1);
+  r.el.setAttribute('aria-valuetext', 'floor ' + (r.h + 1) + ', note ' + noteName(R.B, r.h) + (r.fish >= 0 ? ', fish at floor ' + (r.fish + 1) : '')); };
+const stone = () => { bar(45, now(), 0.4, 0.12, 0.5); say('That tower is stone. It never moves.'); };
+let held = null;
+const topY = r => G.st[r.s].base - (r.h + 1) * G.u;
+function grab(e, r, d) {
+  if (performance.now() - openedAt < 400 || held) return;
+  audio(); if (r.g === '#') return stone();
+  const y = e.clientY - $('stage').getBoundingClientRect().top;
+  held = { R, r, id: e.pointerId, off: 0 };
+  try { d.setPointerCapture(e.pointerId); } catch (x) {}
+  if (y >= topY(r)) { held.off = y - (topY(r) - G.u / 2); bar(pitch(R.B, r.h), now(), 0.4, 0.4); }   // grabbed the wall: move with the finger
+  else if (!moveTo(y)) bar(pitch(R.B, r.h), now(), 0.4, 0.4);                                         // tapped above: come up to the finger
+}
+function moveTo(y) { const r = held.r; return setH(r, Math.round((G.st[r.s].base - (y - held.off)) / G.u - 1.5)); }
+function drag(e, r) { if (!held || held.id !== e.pointerId || held.r !== r || held.R !== R) return; moveTo(e.clientY - $('stage').getBoundingClientRect().top); }
+function drop(e) { if (!held || held.id !== e.pointerId) return; const same = held.R === R; held = null; if (same) settle(); }
+function setH(r, h) {
+  h = Math.max(0, Math.min(N_LV - 1, h)); if (h === r.h) return false;
+  R.B.roofs.forEach(o => { if (o === r || (r.g !== '.' && o.g === r.g)) { o.h = h; aria(o); } });
+  R.touched = true; R.hint = null; bar(pitch(R.B, h), now(), 0.42, 0.45); status(); return true;
+}
+function settle() {                    // a roof was let go
+  if (!R.touched) return;
+  const h = R.B.roofs.map(r => r.h);
+  drafts[R.mode === 'free' ? 'free' : R.idx] = R.mode === 'free' ? { def: R.B.def, h } : h; save(KEY + 'drafts', drafts);
+  if (R.mode === 'night' && valid(R.B)) { if (R.won) keep(); else R.restart = true; }
+  status();
+}
+const keep = () => { tunes[R.idx] = R.B.roofs.map(r => r.h); save(KEY + 'tunes', tunes); };
+
+/* ---------- the run: one step per eighth note, scheduled a little ahead ---------- */
+function step(t) {
+  const B = R.B, c = R.clock++, root = B.def.r, half = Math.floor(R.pos / 4) % 4;
+  if (c % 4 === 0) bar(root - 12 + BASS[B.def.m][R.wait ? 0 : half], t, 0.34, 0.55, 0.9);
+  else if (c % 2 === 0) bar(root - 5, t, 0.08, 0.12, 0.5);
+  if (R.wait > 0 && --R.wait > 0) return;
+  if (R.restart && c % 2 === 0) { R.restart = false; R.pos = 0; }
+  if (R.pos === 0) { R.got = new Set(); R.events.push({ t, clear: true }); }
+  const i = B.starts[R.pos];
+  if (i != null) {
+    const r = B.roofs[i];
+    if (tooBig(B, i)) {
+      mew(t); R.events.push({ t, i: i - 1, sit: true }); R.pos = 0; R.wait = 8 - (c % 8); if (R.wait < 4) R.wait += 4; return;
+    }
+    const p = pitch(B, r.h);
+    bar(p, t, 0.5, 0.3 + r.w * 0.2);
+    if (R.band) {
+      bar(pitch(B, Math.max(0, r.h - 2)), t, 0.2, 0.3 + r.w * 0.15);
+      if (r.w >= 2) for (let k = 1; k < r.w * 2; k++) bar(p, t + k * R.U / 2, 0.13, 0.25, 0.8);     // a soft roll keeps long notes singing
+    }
+    const fish = r.fish === r.h;
+    if (fish) { R.got.add(i); if (!R.won && !R.band) { bar(p + 7 > 86 ? p : p + 7, t + 0.05, 0.22, 0.3); bar(p + 12 > 86 ? p : p + 12, t + 0.11, 0.22, 0.4); } }
+    R.events.push({ t, i, fish });
+  }
+  if (++R.pos >= B.total) {
+    R.pos = 0;
+    if (R.mode === 'night' && !R.won && R.got.size === B.def.f.length && valid(B)) R.due.push({ t: t + R.U, f: win });
+    if (R.mode === 'concert') { R.wait = 5; R.due.push({ t: t + R.U * 4, f: nextInConcert }); }
+  }
+}
+function win() {
+  if (R.won || !valid(R.B)) return;    // a roof moved in the last instant: she simply runs again
+  R.won = R.band = true; R.party = now(); R.B.def.f.forEach(i => R.seen.add(i)); hud(); keep(); motif(now());
+  const n = R.B.def.f.length; say('All ' + n + ' fish! Your tune is saved. Here comes the band.');
+  $('next').hidden = false; if (document.activeElement.matches('.roof.kb')) setTimeout(() => light($('next')), 0); $('next').textContent = R.idx + 1 < NIGHTS.length ? 'Next night' : 'All nights';
+}
+function nextInConcert() {
+  const k = R.list.indexOf(R.idx) + 1;
+  if (k < R.list.length) open('concert', R.list[k], R.list); else { motif(now()); menu(); }
+}
+setInterval(() => {
+  if (!R || !ac || ac.state !== 'running') return;
+  if (R.next < ac.currentTime - 0.1) R.next = ac.currentTime + 0.05;      // came back from the background
+  const mine = R; while (R === mine && R.next < ac.currentTime + 0.11) { const t = R.next; R.next += R.U; step(t); }
+}, 25);
+document.addEventListener('visibilitychange', () => { if (ac) { if (document.hidden) ac.suspend().catch(() => {}); else ac.resume().catch(() => {}); } });
+
+/* ---------- drawing ---------- */
+const INK = { '.':'#00e5ff', a:'#ff5ec4', b:'#ffe45e', c:'#7dff6a', d:'#c79bff', '#':'#a9a3c0' };
+const SPR = {
+  a:['#.........#.#.','#.........####','.#........#e##','.############.','..##########..','..#########...','.##......##...','#..#....#..#..'],
+  b:['..........#.#.','##........####','..#.......#e##','..###########.','..##########..','..#########...','...###..###...','....##..##....'],
+  sit:['....#.#.','....####','....#e##','...####.','..####..','.#####..','######..','#.####..'],
+  fish:['..####..#','.#e####.#','#########','.######.#','..####..#'] };
+function sprite(g, s, x, y, p, col) {  // x = centre, y = feet
+  const m = SPR[s], x0 = Math.round(x - m[0].length * p / 2), y0 = Math.round(y - m.length * p);
+  m.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { g.fillStyle = row[i] === 'e' ? '#0b0b1a' : col; g.fillRect(x0 + i * p, y0 + j * p, p, p); } });
+}
+function neon(g, x, y, w, h, col) {
+  g.fillStyle = '#16162e'; g.fillRect(x, y, w, h);
+  g.strokeStyle = col; g.globalAlpha = 0.22; g.lineWidth = 7; g.strokeRect(x, y, w, h + 10);
+  g.globalAlpha = 1; g.lineWidth = 2; g.strokeRect(x, y, w, h + 10);
+  g.fillStyle = col; g.fillRect(x - 2, y - 2, w + 4, 5);
+}
+function shape(g, k, x, y, s, col) {
+  g.fillStyle = col; g.beginPath();
+  if (k === 'a') { g.moveTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x, y + s); g.lineTo(x - s, y); }
+  else if (k === 'b') g.arc(x, y, s * 0.85, 0, 7);
+  else if (k === 'c') { g.moveTo(x, y - s); g.lineTo(x + s, y + s * 0.8); g.lineTo(x - s, y + s * 0.8); }
+  else g.rect(x - s * 0.8, y - s * 0.8, s * 1.6, s * 1.6);
+  g.fill();
+}
+const cv = $('cv'), g = cv.getContext('2d');
+function layout() {
+  if (!R) return;
+  const b = $('stage').getBoundingClientRect(), W = b.width, H = b.height, S = R.B.streets, dpr = Math.min(2, devicePixelRatio || 1);
+  if (W < 10 || H < 10) return;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const side = S > 1 && W > H * 1.3, sw = Math.min(side ? (W - 16) / 2 : W, 720), sh = Math.min(side || S === 1 ? H : H / 2, 480);
+  const u = sh / 9.9, st = [];
+  for (let s = 0; s < S; s++) {
+    const x = side ? (W - sw * 2 - 16) / 2 + s * (sw + 16) : (W - sw) / 2;
+    const y0 = side || S === 1 ? (H - sh) / 2 : (H - sh * 2) / 2 + s * sh;
+    st.push({ x, y0, base: y0 + sh });
+  }
+  G = { W, H, dpr, u, sw, sh, px: sw / 8, st };
+  R.B.roofs.forEach(r => { if (r.el) Object.assign(r.el.style, { left: st[r.s].x + r.a * G.px + 'px', top: st[r.s].y0 + 'px', width: r.w * G.px + 'px', height: sh + 'px' }); });
+}
+new ResizeObserver(layout).observe($('stage'));
+
+function catAt(t) {
+  const e = R.cur; if (!e) return null;
+  const B = R.B, r = B.roofs[e.i], st = G.st[r.s], n = B.roofs[e.i + 1], hasNext = n && n.s === r.s;
+  if (e.sit) return { x: st.x + (r.a + r.w) * G.px - G.u * 0.6, y: topY(r), s: 'sit', huh: true };
+  const p = Math.min(1, (t - e.t) / (r.w * R.U)), end = hasNext ? r.w + 0.32 : r.w - 0.3;
+  let x = st.x + (r.a + 0.32 + p * (end - 0.32)) * G.px, y = topY(r);
+  const q = 1 - (1 - p) * r.w / 0.45;                                       // the hop fills the last bit before the next note
+  if (hasNext && q > 0) {
+    if (tooBig(B, n.i)) return { x: st.x + (r.a + r.w) * G.px - G.u * 0.6, y, s: 'sit' };
+    y += (topY(n) - y) * (1 - Math.pow(1 - q, 2.6)) - 4 * q * (1 - q) * G.u * 0.9;
+    return { x, y, s: 'a' };
+  }
+  return { x, y, s: Math.floor(t / R.U * 2) % 2 ? 'a' : 'b' };
+}
+const STARS = Array.from({ length: 46 }, (_, i) => [(i * 0.6180339) % 1, (i * 0.7548776) % 1, i % 5 ? 1 : 2]);
+function draw(t) {
+  const { W, H, u, px } = G, B = R.B;
+  g.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); g.fillStyle = '#0b0b1a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#5a5a8c'; STARS.forEach(s => g.fillRect(s[0] * W, s[1] * H, s[2], s[2]));
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fs = Math.max(13, Math.min(20, u * 0.62));
+  G.st.forEach((st, s) => {
+    g.fillStyle = '#1d1d3a'; for (let h = 0; h < N_LV; h++) g.fillRect(st.x, Math.round(st.base - (h + 1) * u), G.sw, 1);
+  });
+  B.roofs.forEach(r => {
+    const st = G.st[r.s], x = st.x + r.a * px + 3, w = r.w * px - 6, y = topY(r), hh = st.base - y, col = INK[r.g], cx = x + w / 2;
+    g.save(); g.beginPath(); g.rect(st.x - 6, st.y0 - 6, G.sw + 12, G.sh + 6); g.clip();
+    neon(g, x, y, w, hh, col);
+    const glow = Math.max(0, 1 - (t - (R.lit[r.i] || -9)) / (r.w * R.U));     // windows light while the note rings
+    g.fillStyle = col; g.fillRect(x, y, w, 3 + glow * u * 0.18);
+    const ws = Math.max(5, u * 0.26), cols = Math.max(1, Math.floor(w / (ws * 2.6)));
+    for (let k = 2; k <= r.h; k++) for (let c = 0; c < cols; c++) {
+      g.fillStyle = glow > 0.02 ? '#ffe45e' : '#34345c'; g.globalAlpha = glow > 0.02 ? 0.35 + glow * 0.65 : 1;
+      g.fillRect(x + w * (c + 0.5) / cols - ws / 2, y + k * u + u * 0.3, ws, ws); g.globalAlpha = 1;
+    }
+    g.font = '700 ' + fs + 'px "VT323","Courier New",monospace'; g.fillStyle = '#f0f0ff';
+    if (r.g === '.') g.fillText(noteName(B, r.h), cx, y + u * 0.58);
+    else if (r.g === '#') { g.fillText(noteName(B, r.h), cx, y + u * 0.58); g.strokeStyle = '#6a6788'; g.lineWidth = 1.5; for (let k = 1; k <= r.h; k++) { const by = y + k * u; g.beginPath(); g.moveTo(x, by); g.lineTo(x + w, by); g.moveTo(cx + (k % 2 ? -w / 5 : w / 5), by); g.lineTo(cx + (k % 2 ? -w / 5 : w / 5), by + u); g.stroke(); } }
+    else { g.fillText(noteName(B, r.h), cx - fs * 0.5, y + u * 0.58); shape(g, r.g, cx + fs * 0.55, y + u * 0.56, fs * 0.36, col); }
+    g.restore();
+    if (R.hint && R.hint.i === r.i) {
+      const ty = st.base - (R.hint.h + 1) * u; g.setLineDash([6, 5]); g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x, ty); g.lineTo(x + w, ty); g.stroke(); g.setLineDash([]);
+    }
+  });
+  B.roofs.forEach(r => {
+    if (r.fish >= 0 && !R.seen.has(r.i)) {
+      const st = G.st[r.s], p = Math.max(2, Math.round(u / 11));
+      sprite(g, 'fish', st.x + (r.a + r.w / 2) * px, st.base - (r.fish + 1) * u - u * 0.24 + Math.sin(t * 2.4 + r.i) * 1.5, p, r.fish === r.h ? '#ffe45e' : '#ff9f1c');
+    }
+    if (tooBig(B, r.i)) {
+      const x = G.st[r.s].x + r.a * px, a = topY(B.roofs[r.i - 1]), b = topY(r), n = 6;
+      g.strokeStyle = '#ff5470'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, a);
+      for (let k = 1; k < n; k++) g.lineTo(x + (k % 2 ? 7 : -7), a + (b - a) * k / n);
+      g.lineTo(x, b); g.stroke();
+    }
+  });
+  const c = catAt(t);
+  if (c) {
+    const p = Math.max(2, Math.round(u / 10)); sprite(g, c.s, c.x, c.y - 2, p, '#f0f0ff');
+    if (c.huh) { g.font = '700 ' + fs * 1.2 + 'px "Courier New",monospace'; g.fillStyle = '#ff8fa3'; g.fillText('mew?', Math.min(W - 26, Math.max(26, c.x)), c.y - u * 1.35); }
+  }
+  const pt = R.party ? t - R.party : 9;
+  if (pt < 2.6) for (let k = 0; k < 44; k++) {                                // small paper-square sparkles, no flashing
+    const a = k * 2.399, d = (40 + (k * 37) % 160) * Math.min(1, pt * 1.5), s = 6 * (1 - pt / 2.6);
+    g.fillStyle = Object.values(INK)[k % 5]; g.fillRect(W / 2 + Math.cos(a) * d * 1.2, H * 0.4 + Math.sin(a) * d + pt * pt * 40, s, s);
+  }
+}
+function frame() {
+  requestAnimationFrame(frame);
+  if (!R || !G || $('game').hidden) return;
+  const t = now(), mine = R;
+  while (R.events.length && R.events[0].t <= t) {
+    const e = R.events.shift();
+    if (e.clear) { if (!R.won) R.seen.clear(); hud(); continue; }
+    R.cur = e; if (!e.sit) R.lit[e.i] = e.t; if (e.fish) { R.seen.add(e.i); hud(); }
+  }
+  while (R === mine && R.due.length && R.due[0].t <= t) R.due.shift().f();
+  if (R === mine) draw(t);
+}
+requestAnimationFrame(frame);
+
+/* ---------- menu ---------- */
+function menu() {
+  if (R) R.dead = true; R = null; held = null;
+  $('game').hidden = true; $('menu').hidden = false; $('menu').scrollTop = 0;
+  const done = NIGHTS.map((_, i) => okTune(tunes[i], build(NIGHTS[i])));
+  sel = done.indexOf(false); const all = sel < 0; if (all) sel = 0;
+  $('go').textContent = (all ? 'Play again: night ' : 'Start night ') + (sel + 1);
+  $('nights').textContent = '';
+  NIGHTS.forEach((_, i) => { const b = document.createElement('button'); b.textContent = (i + 1) + (done[i] ? ' ★' : ''); b.className = done[i] ? 'done' : '';
+    b.setAttribute('aria-label', (i + 1) + (done[i] ? ' ★ night finished' : ' night')); b.onclick = () => { audio(); open('night', i); }; $('nights').appendChild(b); });
+  $('concert').hidden = !done.some(Boolean); art(done);
+}
+function art(done) {
+  const c = $('menuArt'), W = c.clientWidth || 340, H = 96, d = Math.min(2, devicePixelRatio || 1), k = c.getContext('2d'), hs = [1,2,3,2,4,3,5,4,2,3], w = W / 10;
+  c.width = W * d; c.height = H * d; k.setTransform(d, 0, 0, d, 0, 0); k.clearRect(0, 0, W, H);
+  hs.forEach((h, i) => neon(k, i * w + 3, H - h * 12 - 6, w - 6, h * 12 + 6, done[i] ? '#ffe45e' : '#00e5ff'));
+  sprite(k, 'a', w * 6.4, H - 5 * 12 - 9, 3, '#f0f0ff'); sprite(k, 'fish', w * 8.6, H - 48, 3, '#ff9f1c');
+}
+const doneList = () => NIGHTS.map((_, i) => i).filter(i => okTune(tunes[i], build(NIGHTS[i])));
+$('go').onclick = () => { audio(); motif(now()); open('night', sel); };
+$('free').onclick = () => { audio(); open('free', -1); };
+$('concert').onclick = () => { const l = doneList(); if (l.length) { audio(); open('concert', l[0], l); } };
+$('home').onclick = menu;
+$('next').onclick = () => { if (!R) return; if (R.idx + 1 < NIGHTS.length) open('night', R.idx + 1); else menu(); };
+$('hint').onclick = () => {
+  if (!R) return;
+  if (R.mode === 'free') { const fresh = () => { delete drafts.free; save(KEY + 'drafts', drafts); open('free', -1); }; if (R.B.roofs.some(r => r.h !== FLAT)) twice($('hint'), fresh); else fresh(); return; }
+  if (valid(R.B)) { say('This skyline already works. Let her run!'); return; }
+  if (R.idx >= 5) {                      // big-kid nights: a nudge to think with, never the roof or the floor
+    say(R.B.roofs.some(r => tooBig(R.B, r.i)) ? 'Look at the red jump. Which side of it is free to move?' : 'Pick a fish she misses. Can the roofs before it climb up to it, ' + floors(R.B.def.L) + ' at most each time?');
+    return;
+  }
+  const h = solve(R.B), r = h && R.B.roofs.find(o => o.h !== h[o.i]);
+  if (r) { R.hint = { i: r.i, h: h[r.i] }; say('Try roof ' + (r.i + 1) + ' at the dotted line.'); }
+};
+const muteUI = () => { $('mute').textContent = muted ? 'Sound: off' : 'Sound: on'; $('mute').setAttribute('aria-pressed', String(muted)); };
+$('mute').onclick = () => { muted = !muted; save(KEY + 'muted', muted); audio(); if (ac) master.gain.setTargetAtTime(muted ? 0 : 0.8, ac.currentTime, 0.015); muteUI(); };
+muteUI();
+/* Start over and New street throw a tune away: two taps, at least 0.7 s apart, and any other tap calls it off */
+let armedAt = 0, armedBtn = null, plain = '';
+function disarm() { if (armedBtn) armedBtn.textContent = plain; armedAt = 0; armedBtn = null; }
+function twice(btn, act) {
+  const t = performance.now();
+  if (armedBtn !== btn) { disarm(); armedBtn = btn; plain = btn.textContent; armedAt = t; btn.textContent = 'Tap again'; return; }
+  if (t - armedAt < 700) return;
+  disarm(); act();
+}
+$('reset').onclick = () => { if (R) twice($('reset'), () => {
+  if (R.mode === 'free') drafts.free = { def: R.B.def, h: R.B.roofs.map(() => FLAT) }; else drafts[R.idx] = R.B.roofs.map(r => r.g === '#' ? r.h : FLAT);
+  save(KEY + 'drafts', drafts); open(R.mode, R.idx);
+}); };
+const callOff = e => { if (armedBtn && !(e.target.closest && e.target.closest('button') === armedBtn)) disarm(); };
+document.addEventListener('click', callOff, true); document.addEventListener('pointerdown', callOff, true);
+addEventListener('resize', () => { if (!$('menu').hidden) art(NIGHTS.map((_, i) => !!tunes[i])); });
+menu();
+
+/* a double-tap must not press the next screen */
+(function () { let t0 = 0, el = null, x0 = 0, y0 = 0;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    if (now - t0 < 400 && b !== el && gone && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; x0 = e.clientX; y0 = e.clientY; }, true); })();
+</script>
+</body>
+</html>
