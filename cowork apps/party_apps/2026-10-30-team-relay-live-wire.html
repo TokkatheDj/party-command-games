@@ -488,9 +488,11 @@ function showReady() {
 const armed = {};
 function confirmTap(sel, msg) {
   const now = Date.now(), el = $(sel);
+  if (armed[sel] && armed[sel].el !== el) delete armed[sel];   // a new screen's button starts unarmed
+  if (armed[sel] && now - armed[sel].t < 700) return false;    // a double-tap must not confirm itself
   if (armed[sel] && now - armed[sel].t < 2500) { delete armed[sel]; return true; }
   const orig = armed[sel] ? armed[sel].orig : el.textContent;
-  armed[sel] = { t: now, orig };
+  armed[sel] = { t: now, orig, el };
   el.textContent = msg;
   setTimeout(() => { if (armed[sel] && Date.now() - armed[sel].t >= 2400) { el.textContent = armed[sel].orig; delete armed[sel]; } }, 2500);
   return false;
@@ -513,7 +515,7 @@ function startRun(opts) {
   });
   document.documentElement.style.setProperty('--tc', opts.team.color);
   $('#hTeam').textContent = opts.team.name;
-  $('#skipBtn').textContent = 'SKIP LEG +15s'; delete armed['#skipBtn'];
+  $('#skipBtn').textContent = 'SKIP LEG +15s'; $('#skipBtn').disabled = false; delete armed['#skipBtn'];
   $('#pauseBtn').textContent = 'PAUSE';
   show('play');
   sizeCanvas();
@@ -687,7 +689,7 @@ function togglePause(force) {
   if (!P || P.done) return;
   const want = force !== undefined ? force : !P.paused;
   if (want === P.paused) return;
-  P.paused = want;
+  P.paused = want; $('#skipBtn').disabled = want;   // no skipping while the clock is stopped
   const ov = $('#ov');
   if (want && !P.running) { P.timers.forEach(clearTimeout); P.timers = []; } // stop the 3-2-1 so it can't overwrite the pause screen
   if (want) {
@@ -923,6 +925,16 @@ $('#practiceBtn').onclick = () => {
 $('#muteBtn').onclick = () => { audio(); setSound(!setup.sound); };
 $('#muteBtn2').onclick = () => { audio(); setSound(!setup.sound); };
 renderSetup();
+</script>
+<script>/* 1 Jan 2027: the second tap of a double-tap must not press a button on the next screen */
+(function () { let t0 = 0, el = null, was = '', x0 = 0, y0 = 0;
+  const name = b => (b.getAttribute('aria-label') || b.textContent).trim();
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button,[role="button"]');
+    if (!b || b.closest('[data-rapid]') || (!e.detail && !e.clientX && !e.clientY)) return;
+    const now = performance.now(), gone = el && !(el.isConnected && el.getClientRects().length);
+    // the same button drawn again (a + or a counter) keeps every quick tap
+    if (now - t0 < 400 && b !== el && gone && name(b) !== was && Math.hypot(e.clientX - x0, e.clientY - y0) < 56) { e.stopPropagation(); e.preventDefault(); return; }
+    t0 = now; el = b; was = name(b); x0 = e.clientX; y0 = e.clientY; }, true); })();
 </script>
 </body>
 </html>
