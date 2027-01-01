@@ -727,12 +727,13 @@
   }
   function connect() {
     if (access) { if (API.state === "on") toggleMap(); else wire(); return; }
+    if (connect.asking) return; connect.asking = true;          // one connection, ever: a second one hears every key again
     API.state = "asking";
     navigator.requestMIDIAccess({ sysex: false }).then(function (a) {
-      access = a;
+      connect.asking = false; access = a;
       a.onstatechange = function () { wire(); };
       wire();
-    }, function () { API.state = "refused"; say("Keyboard blocked: allow MIDI for this site"); });
+    }, function () { connect.asking = false; API.state = "refused"; say("Keyboard blocked: allow MIDI for this site"); });
   }
 
   /* ---------- look now, and again when the page changes (a piano may appear after Start) ---------- */
