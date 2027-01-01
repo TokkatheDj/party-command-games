@@ -256,8 +256,10 @@ function control(a, b, src) {
   const i = k >= 0 ? k : 8 + f; dial(i, ease(K[i], o, b), 1);
 }
 /* pad lights: one color message a pad, only to the MiniLab's main port. This second permission is used for its OUTPUT only: reading its inputs would play every key twice */
+// strong colors for the lights (0-127): the screen's pale ones look washed out on a pad. Same order as HUES
+const LED = [[127, 16, 0], [127, 46, 0], [127, 92, 0], [0, 127, 8], [0, 127, 72], [0, 44, 127], [36, 8, 127], [88, 0, 127], [127, 0, 52], [127, 104, 64]];
 let lamps = null, shown = {}, lightsOk = false, hot = {};
-function glow() { if (!lamps) return; for (let i = 0; i < 8; i++) { const c = HUES[hue(SPECIAL[i][1])].map(v => hot[i] ? v >> 1 : Math.round(v * .09)), w = c.join(); if (shown[i] === w) continue; shown[i] = w; for (const base of [4, 20, 52, 68]) try { lamps.send([0xf0, 0, 0x20, 0x6b, 0x7f, 0x42, 2, 2, 0x16, base + i, ...c, 0xf7]); } catch (e) {} } }
+function glow() { if (!lamps) return; for (let i = 0; i < 8; i++) { const c = LED[hue(SPECIAL[i][1])].map(v => hot[i] ? v : Math.round(v * .5)), w = c.join(); if (shown[i] === w) continue; shown[i] = w; for (const base of [4, 20, 52, 68]) try { lamps.send([0xf0, 0, 0x20, 0x6b, 0x7f, 0x42, 2, 2, 0x16, base + i, ...c, 0xf7]); } catch (e) {} } }
 function flash(i) { if (!lamps) return; clearTimeout(hot[i]); hot[i] = setTimeout(() => { hot[i] = 0; glow(); }, 320); glow(); }
 async function lights(tap) { try { const a = await navigator.requestMIDIAccess({ sysex: true }); lamps = [...a.outputs.values()].find(o => /minilab/i.test(o.name || '') && !/MIDIOUT\d|din|mcu|alv/i.test(o.name)) || null; $('lights').hidden = !!lamps; shown = {}; glow(); if (tap) say(lamps ? 'Pad lights on.' : 'No MiniLab lights found.'); } catch (e) { if (tap) say('Pad lights not allowed. Everything else still works.'); } }
 function wire() { const ins = [...access.inputs.values()]; ins.forEach(i => i.onmidimessage = midi); $('con').hidden = ins.length > 0; if (!ins.length) { lamps = null; gust = 0; } else if (!lamps && lightsOk) lights(false); $('lights').hidden = !ins.length || !!lamps || lightsOk; say(ins.length ? (ac && ac.state === 'running' ? 'Keyboard connected.' : 'Keyboard connected. Tap the screen once for sound.') : asked ? 'No keyboard found. Plug it in and it will connect.' : ''); }
