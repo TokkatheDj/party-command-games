@@ -35,6 +35,7 @@ button:focus-visible{outline:4px solid #ffd76a;outline-offset:2px}
 #year{position:fixed;left:0;right:0;top:24vh;text-align:center;font-size:clamp(34px,9vw,128px);line-height:1.05;font-weight:800;color:#ffe9b0;text-shadow:0 0 28px #ff9d3d99,0 4px 14px #000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:1}#year.on{opacity:1}
 @media(max-width:620px){h1{display:none}#top{justify-content:center;gap:6px}#top button{padding:4px 9px;font-size:15px}#pads{grid-template-columns:repeat(4,1fr)}#keys .w{font-size:0}}
 @media(max-height:480px){#top{padding-top:6px}#top button,#pads button{min-height:40px}#pads{margin-bottom:5px}#keys{height:70px}#say{top:52px;font-size:16px}#dial{top:54px;font-size:17px;padding:4px 14px}#look{top:54px;bottom:128px}.card{padding:12px 20px}.card h2{font-size:27px}.card p,.card li{font-size:16px;margin:4px 0}.card button{min-height:46px;font-size:19px}}
+@media(max-height:350px){#top{gap:4px;padding-top:4px}#top button{min-height:36px;padding:2px 7px;font-size:13px}#pads{margin-bottom:3px}#pads button{min-height:36px;font-size:13px}#keys{height:54px}}
 </style>
 </head>
 <body data-rapid>
@@ -97,11 +98,12 @@ function size() {
   for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,255,255,${.12 + r() * .35})`; const q = 1 + r() * 1.4; x.fillRect(r() * W, r() * H * .6, q, q); }
   let at = 0; while (at < W) { const bw = U * (.03 + r() * .06), bh = U * (.03 + r() * .13); x.fillStyle = '#0a0f28'; x.fillRect(at, H * .8 - bh, bw + 1, bh + 2); x.fillStyle = '#ffd98a66'; for (let a = at + U * .008; a < at + bw - U * .008; a += U * .013) for (let b = H * .8 - bh + U * .01; b < H * .8 - U * .012; b += U * .018) if (r() > .62) x.fillRect(a, b, U * .005, U * .007); at += bw + U * r() * .012; }
 }
-function dot(x, y, vx, vy, life, r, c, o) { P.push({ x, y, drag: 3.1, ...o, vx: vx * 2.1 * M.size, vy: vy * 2.1 * M.size, life: life * M.hang, t: 0, r: r * Math.sqrt(M.size), c: hue(c), c2: o && o.c2 != null ? hue(o.c2) : null, fall: ((o && o.fall) ?? .1) * 1.7 }); }   // out fast, then hang and droop
+function dot(x, y, vx, vy, life, r, c, o) { P.push({ x, y, drag: 3.1, ...o, vx: vx * 2.1 * M.size, vy: vy * 2.1 * M.size, life: life * (M.hang > 1 ? 1 + (M.hang - 1) * ease01() : M.hang), t: 0, r: r * Math.sqrt(M.size), c: hue(c), c2: o && o.c2 != null ? hue(o.c2) : null, fall: ((o && o.fall) ?? .1) * 1.7 }); }   // out fast, then hang and droop
 function trail(x, y, c) { const n = 20, w = rnd(-1, 1) * U * .02; for (let i = 0; i < n; i++) { const k = (i + 1) / n; dot(x + w * k * k + rnd(-1, 1) * U * .0015, y + (H * .8 - y) * k, 0, -U * .03, .2 + .5 * (1 - k), U * (.0052 - .0034 * k), i % 3 ? 2 : c, { fall: .03, tw: i % 2 }); } }
 /* an even round shell, seen from the ground: points spread over a ball, nearer sparks bigger */
 function sphere(x, y, n, sp, life, r, c, o = {}) { const turn = Math.random() * 6.283; for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, a = turn + i * 2.39996, q = sp * Math.sqrt(1 - z * z) * rnd(.94, 1.04); dot(x, y, Math.cos(a) * q, Math.sin(a) * q, life * rnd(.72, 1.08), r * (1 + z * .28), typeof c === 'function' ? c(i) : c, o); } }
-const many = n => Math.max(12, Math.round(n * quality * M.sparks));
+const ease01 = () => clamp((quality - .4) / .4, 0, 1);   // a struggling computer gives up the extra sparks and hang time first
+const many = n => Math.max(12, Math.round(n * quality * (1 + (M.sparks - 1) * (M.sparks > 1 ? ease01() : 1))));
 /* four kinds, chosen by the note, so neighboring keys look different */
 function burst(x, y, big, c, twinkle, kind = 0) {
   const n = 40 + big * 100, sp = U * (.16 + big * .36), life = .95 + big * 1.6, r = U * (.005 + big * .0042), c2 = (c + 3) % HUES.length, o = { fall: .05 + big * .07, tw: twinkle, gl: 1 }; light(x, y, big, c);
@@ -132,7 +134,7 @@ function special(i, vel = .8, o = {}) { const [, c, f, n] = SPECIAL[i], x = o.x 
 let last = 0, slow = 0, frames = 0;
 function step(dt) {
   if (later.length) { const due = []; later = later.filter(l => (l.in -= dt) > 0 || (due.push(l), false)); due.forEach(l => l.f()); }
-  const most = MAX * Math.min(1, quality + .25); if (P.length > most) P.splice(0, P.length - most);   // a struggling computer keeps fewer sparks
+  const most = quality > .8 ? MAX : MAX * (.35 + (quality - .4) * 1.5); if (P.length > most) P.splice(0, P.length - most);   // a struggling computer keeps fewer sparks
   const pop = [], blow = clamp(M.wind + gust, -1.5, 1.5) * U * .9; let n = 0;
   for (const p of P) { p.t += dt; if (p.t >= p.life) { if (p.pop) pop.push(p); continue; } const d = Math.exp(-p.drag * dt); p.vx *= d; p.vx += blow * dt; p.vy = p.vy * d + p.fall * M.fall * U * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y < H * .97) P[n++] = p; }
   P.length = n; for (const p of pop) for (let i = 0; i < 5; i++) dot(p.x, p.y, rnd(-1, 1) * U * .13, rnd(-1, 1) * U * .13, rnd(.25, .6), U * .0045, 2, { gl: 2 });
@@ -273,9 +275,10 @@ $('light').onclick = () => { begin(); connect(false); key(60, .8); };
 $('show').onclick = toggle; $('con').onclick = () => { audio(); connect(true); };
 $('snd').onclick = () => { soundOn = !soundOn; audio(); if (out) out.gain.setTargetAtTime(soundOn ? .5 : 0, ac.currentTime, .03); $('snd').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); $('snd').setAttribute('aria-pressed', soundOn); };
 $('rec').onclick = toggleRec; $('shows').onclick = () => mix ? endMix() : openMine(); $('bye').onclick = shutMine; $('lights').onclick = () => lights(true);
-const look = o => { $('look').hidden = !o; $('knobs').setAttribute('aria-expanded', o); if (!o) { hold = performance.now() + 450; $('knobs').focus(); } else fit(); }, fit = () => { const l = $('look').style; l.top = $('top').getBoundingClientRect().bottom + 8 + 'px'; l.bottom = innerHeight - $('dock').getBoundingClientRect().top + 8 + 'px'; }; addEventListener('resize', () => { if (!$('look').hidden) fit(); }); $('knobs').onclick = () => look($('look').hidden); $('done').onclick = () => look(false);
+const look = o => { $('look').hidden = !o; $('knobs').setAttribute('aria-expanded', o); if (!o) { hold = performance.now() + 450; $('knobs').focus(); } else { fit(); bars[0].focus(); } }, fit = () => { const l = $('look').style; l.top = $('top').getBoundingClientRect().bottom + 8 + 'px'; l.bottom = innerHeight - $('dock').getBoundingClientRect().top + 8 + 'px'; }; addEventListener('resize', () => { if (!$('look').hidden) fit(); }); $('knobs').onclick = () => look($('look').hidden); $('done').onclick = () => look(false);
 $('plain').onclick = () => { DIAL.forEach((d, i) => { dial(i, d[1], 2); mark('k', i, d[1]); }); key(60, .7); };
-let peek = 0; DIAL.forEach(([t], i) => { if (i === 0 || i === 7) { const h = document.createElement('h2'); h.textContent = i ? 'Sound' : 'Fireworks'; $('dials').append(h); } const l = document.createElement('label'), r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 100; r.value = K[i] * 100; r.addEventListener('input', () => { audio(); dial(i, r.value / 100, 0); if (performance.now() - peek > 450) { peek = performance.now(); i === 9 ? special(0, .6, { x: W * .65 }) : key([57, 50, 62, 67][peek % 4 | 0], .7, { x: W * rnd(.5, .85) }); } }); l.append(t, r); $('dials').append(l); bars[i] = r; });
+let peek = 0; DIAL.forEach(([t], i) => { if (i === 0 || i === 7) { const h = document.createElement('h2'); h.textContent = i ? 'Sound' : 'Fireworks'; $('dials').append(h); } const l = document.createElement('label'), r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 100; r.value = K[i] * 100; r.tabIndex = 0;   // the controller add-on only reaches things with a tabindex, and its arrows do not turn a slider by themselves
+  r.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); r.value = +r.value + d; r.dispatchEvent(new Event('input')); }); r.addEventListener('input', () => { audio(); dial(i, r.value / 100, 0); if (performance.now() - peek > 450) { peek = performance.now(); i === 9 ? special(0, .6, { x: W * .65 }) : key([57, 50, 62, 67][peek % 4 | 0], .7, { x: W * rnd(.5, .85) }); } }); l.append(t, r); $('dials').append(l); bars[i] = r; });
 const showSky = () => { $('crk').textContent = 'Sky crackle: ' + (skyOn ? 'on' : 'off'); $('crk').setAttribute('aria-pressed', skyOn); }; showSky();
 $('crk').onclick = () => { skyOn = !skyOn; audio(); try { localStorage.setItem('fireworks-crackle', skyOn ? 'on' : 'off'); } catch (e) {} showSky(); if (skyOn) crackle(.6); else { for (const v of cracks) v.g.gain.setTargetAtTime(0, ac.currentTime, .05); cracks = []; } };
 $('full').onclick = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else if (d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(() => {}); }; if (!document.fullscreenEnabled) $('full').hidden = true;
