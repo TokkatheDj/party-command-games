@@ -44,7 +44,12 @@ function serve() {
 
 // What a child can't reach: things ending below the visible screen, where nothing scrolls to them.
 // Runs inside a frame; offsetTop is where that frame sits on the screen, bottom the screen's height.
-function unreachable({ offsetTop, bottom }) {
+function unreachable({ offsetTop, bottom, skipCovered }) {
+  // skipCovered (1 Jan 2027, arcade-ready): while a welcome card covers the screen, what waits behind it doesn't count
+  let cover = null;
+  if (skipCovered) for (let a = document.elementFromPoint(innerWidth / 2, innerHeight / 2); a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+    const q = a.getBoundingClientRect(), o = getComputedStyle(a).position;
+    if ((o === "fixed" || o === "absolute" || a.tagName === "DIALOG") && q.width >= innerWidth * .95 && q.height >= innerHeight * .95 || a.tagName === "DIALOG" && a.open) cover = a; }
   // Can a FINGER scroll the page? (Code can scroll an overflow:hidden page, a finger can't.)
   // The page scrolls by <html>'s overflow, or <body>'s when <html> leaves it "visible".
   const se = document.scrollingElement || document.documentElement;
@@ -66,6 +71,7 @@ function unreachable({ offsetTop, bottom }) {
     return false; };
   const out = [];
   for (const el of document.querySelectorAll("button, canvas, input, select, textarea, a[href], [role=button]")) {
+    if (cover && !cover.contains(el)) continue;
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     if (!r.width || !r.height || cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0) continue;
     if (r.top + offsetTop >= bottom + 400) continue;            // parked far off-screen on purpose (slide-in panels)
@@ -144,7 +150,7 @@ async function fitProblems(browser, url) {
   }
   return out;
 }
-module.exports = { PHONES, imitateBars, check, fitProblems };
+module.exports = { PHONES, imitateBars, check, fitProblems, unreachable };
 
 if (require.main === module) (async () => {
   const server = await serve();

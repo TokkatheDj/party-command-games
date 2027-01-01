@@ -203,6 +203,59 @@ def section_block(hub, key):
     return m.end(), end
 
 
+def with_tiles(hubs, plan):
+    """Add each planned game's tile (and its "New games" shelf entry) to the text of both catalogs, in place. p["id"]
+    gets the tile's id. 1 Jan 2027: split out of main() so arcade-ready/ready.py can try a game before anything is written."""
+    stamp = time.strftime("%d %b %Y").lstrip("0")
+    for h, s in hubs.items():
+        nl = "\r\n" if "\r\n" in s else "\n"
+        ids = set(re.findall(r"\{ id: '([^']+)'", s))
+        for p in plan:
+            if ("src: '%s'" % p["src"]) in s:
+                p["id"] = re.search(r"\{ id: '([^']+)'[^\n]*src: '%s'" % re.escape(p["src"]), s).group(1)
+                continue
+            base = p["section"] + "-" + re.sub(r"[^a-z0-9]+", "", p["name"].lower())[:12]
+            gid, n = base, 2
+            while gid in ids:
+                gid, n = "%s%d" % (base, n), n + 1
+            ids.add(gid)
+            p["id"] = gid
+            line = "      { id: %-17s name: %-20s emoji: '%s', type: 'plain', src: '%s' }, // added %s%s" % (
+                "'%s'," % gid, "'%s'," % p["name"].replace("'", "\\'"), p["emoji"], p["src"], stamp, nl)
+            _, end = section_block(s, p["section"])
+            s = s[:end] + line + s[end:]
+            s = shelf_add(s, gid, nl)          # 23 Dec 2026: the "New games" shelf at the top of the Arcade
+        hubs[h] = s
+    return hubs
+
+
+def count_games(hub):
+    """(all games, {"party-": n, "kids-": n}) - the numbers the READMEs carry"""
+    registry = re.search(r"const SECTIONS = \[(.*?)\n\];", hub, re.S).group(1)
+    total = len(re.findall(r"\{ id: '", registry))
+    # the README counts each section too, and the weekly health check compares them (13 Oct)
+    per = {k: len(re.findall(r"\{ id: '%s" % k, registry)) for k in ("party-", "kids-")}
+
+    return total, per
+
+
+def write_counts(total, per):
+    """Put the new counts in the READMEs; returns the files that changed."""
+    counted = []
+    for path, pat, fmt, n in ((README, r"\*\*\d+ games\*\*", "**%d games**", total),
+                              (README, r"Party Games \(\d+\)", "Party Games (%d)", per["party-"]),
+                              (README, r"Kids Games \(\d+\)", "Kids Games (%d)", per["kids-"]),
+                              (PROFILE, r"^\d+ party, carnival", "%d party, carnival", total)):
+        if os.path.isfile(path):
+            t = open(path, encoding="utf-8", newline="").read()
+            t2 = re.sub(pat, fmt % n, t, count=1, flags=re.M)
+            if t2 != t:
+                open(path, "w", encoding="utf-8", newline="").write(t2)
+                if path not in counted:
+                    counted.append(path)
+    return counted
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")     # emoji on a cp1252 console
@@ -271,28 +324,8 @@ def main():
         plan.append({"rel": rel, "src": src, "section": sec, "name": name, "emoji": a.emoji or emoji_for(rel, name),
                      "already": all(("src: '%s'" % src) in s for s in hubs.values())})
 
-    stamp = time.strftime("%d %b %Y").lstrip("0")
-    for h, s in hubs.items():
-        nl = "\r\n" if "\r\n" in s else "\n"
-        ids = set(re.findall(r"\{ id: '([^']+)'", s))
-        for p in plan:
-            if ("src: '%s'" % p["src"]) in s:
-                continue
-            base = p["section"] + "-" + re.sub(r"[^a-z0-9]+", "", p["name"].lower())[:12]
-            gid, n = base, 2
-            while gid in ids:
-                gid, n = "%s%d" % (base, n), n + 1
-            ids.add(gid)
-            line = "      { id: %-17s name: %-20s emoji: '%s', type: 'plain', src: '%s' }, // added %s%s" % (
-                "'%s'," % gid, "'%s'," % p["name"].replace("'", "\\'"), p["emoji"], p["src"], stamp, nl)
-            _, end = section_block(s, p["section"])
-            s = s[:end] + line + s[end:]
-            s = shelf_add(s, gid, nl)          # 23 Dec 2026: the "New games" shelf at the top of the Arcade
-        hubs[h] = s
-    registry = re.search(r"const SECTIONS = \[(.*?)\n\];", hubs[HUBS[0]], re.S).group(1)
-    total = len(re.findall(r"\{ id: '", registry))
-    # the README counts each section too, and the weekly health check compares them (13 Oct)
-    per = {k: len(re.findall(r"\{ id: '%s" % k, registry)) for k in ("party-", "kids-")}
+    with_tiles(hubs, plan)
+    total, per = count_games(hubs[HUBS[0]])
 
     for p in plan:
         print("%-55s %s %-20s %s%s" % (p["rel"], p["emoji"], p["name"], p["section"], "  (already listed)" if p["already"] else ""))
@@ -302,25 +335,14 @@ def main():
 
     for h, s in hubs.items():
         open(h, "w", encoding="utf-8", newline="").write(s)
-    counted = []
-    for path, pat, fmt, n in ((README, r"\*\*\d+ games\*\*", "**%d games**", total),
-                              (README, r"Party Games \(\d+\)", "Party Games (%d)", per["party-"]),
-                              (README, r"Kids Games \(\d+\)", "Kids Games (%d)", per["kids-"]),
-                              (PROFILE, r"^\d+ party, carnival", "%d party, carnival", total)):
-        if os.path.isfile(path):
-            t = open(path, encoding="utf-8", newline="").read()
-            t2 = re.sub(pat, fmt % n, t, count=1, flags=re.M)
-            if t2 != t:
-                open(path, "w", encoding="utf-8", newline="").write(t2)
-                if path not in counted:
-                    counted.append(path)
+    counted = write_counts(total, per)
 
     git("add", "--", *[os.path.join(FOLDER, p["rel"]) for p in plan], *HUBS, *[c for c in counted if c == README])
     committed = subprocess.run(GIT + ["diff", "--cached", "--quiet"]).returncode != 0   # something staged
     if committed:
         names = ", ".join(p["name"] for p in plan)
         git("commit", "-q", "-m", "Arcade: add %s (%d games)\n\nadd_to_arcade.py - played, and passed the nightly check.\n\n"
-            "Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>" % (names, total))
+            "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" % (names, total))
     if PROFILE in counted:
         prof = os.path.dirname(PROFILE)
         subprocess.run(["git", "-C", prof, "commit", "-q", "-am", "Games Arcade is %d games now" % total], check=True)
