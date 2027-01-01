@@ -92,6 +92,11 @@ select{min-height:40px;border:2px solid var(--dark);border-radius:12px;backgroun
 #send .mk{justify-content:center;gap:14px 26px;align-items:center}
 #qr{position:static;width:min(300px,74vw,64vh);height:auto;image-rendering:pixelated;border-radius:8px}
 #send .txt{max-width:340px;display:flex;flex-direction:column;gap:10px}
+#tunes .btn{padding:0 11px}#tPlay{min-width:96px;font-variant-numeric:tabular-nums}#tRec::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#c22f2f;margin-right:7px}
+#tRec.on{background:#b3261e;color:#fff}#tRec.on::before{background:#fff;border-radius:2px}
+#tCards{display:grid;gap:10px;max-width:760px}#tCards .card{flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px 12px}#tCards .card>span{flex:1 1 120px;font-weight:700}#tCards small{display:block;font-weight:400;font-size:14px}
+.tools>#tunes{flex-wrap:nowrap;flex:0 0 auto}.tools>#tunes~*{order:2}@media(max-height:520px){.free .tools{flex-wrap:nowrap}.free #presets{flex:1 1 0;min-width:0;flex-wrap:nowrap;overflow-x:auto}#presets .btn{white-space:nowrap;flex:0 0 auto}}
+@media(max-width:600px){.free #say{height:44px;overflow:hidden}}/* room for two lines: a board that changes size would send a replayed marble another way */
 [hidden]{display:none!important}
 @media (max-width:700px){
  .building #sliders{display:none!important}
@@ -116,6 +121,7 @@ select{min-height:40px;border:2px solid var(--dark);border-radius:12px;backgroun
   <div class="seg" id="modes" role="group" aria-label="What to do">
    <button type="button" data-m="free">Free play</button><button type="button" data-m="little">Little kid</button><button type="button" data-m="big">Big kid</button><button type="button" data-m="make" aria-label="Make a puzzle">Make</button>
   </div>
+  <div class="mk" id="tunes" role="group" aria-label="Your tunes"><button type="button" class="btn" id="tRec">Record</button><button type="button" class="btn" id="tPlay">Play it</button><button type="button" class="btn" id="tList">My tunes</button></div>
   <div class="puz" style="display:flex;gap:6px;align-items:center" hidden>
    <button type="button" class="btn" id="prev" aria-label="Puzzle before">&larr;</button><span id="lev"></span><button type="button" class="btn" id="next" aria-label="Puzzle after">&rarr;</button>
    <button type="button" class="btn" id="over">Reset</button>
@@ -131,6 +137,7 @@ select{min-height:40px;border:2px solid var(--dark);border-radius:12px;backgroun
  <div id="board"><canvas id="bk" aria-hidden="true"></canvas><canvas id="tray" aria-hidden="true"></canvas><canvas id="cv" aria-hidden="true"></canvas>
   <div id="win" role="status"><b id="wt"></b><div id="stars"></div><div id="wn"></div><button type="button" class="btn" id="go">Next puzzle</button></div>
   <div id="shelf" class="panel" role="region" aria-label="My puzzles"><div class="top"><h2>My puzzles</h2><button type="button" class="btn" id="shNew">Make a new one</button><button type="button" class="btn" id="shBack" hidden>Bring it back</button><button type="button" class="btn" id="shClose">Close</button></div><p id="shSay" role="status" style="min-height:22px;margin:0 0 8px"></p><div id="cards"></div></div>
+  <div id="tuneBox" class="panel" role="region" aria-label="My tunes"><div class="top"><h2>My tunes</h2><button type="button" class="btn" id="tBack" hidden>Bring it back</button><button type="button" class="btn" id="tClose">Close</button></div><p id="tSay" role="status" style="min-height:22px;margin:0 0 8px"></p><div id="tCards"></div></div>
   <div id="send" class="panel" role="region" aria-label="Send a puzzle"><div class="top"><h2 id="sendName"></h2><button type="button" class="btn" id="seClose">Close</button></div><div class="mk"><canvas id="qr" role="img" aria-label="Square code to scan"></canvas><div class="txt"><span>Point a phone or tablet camera at the square, then tap the link.</span><button type="button" class="btn" id="seCopy">Copy the link</button><button type="button" class="btn" id="seShare" hidden>Share</button><span id="sendSay" role="status"></span></div></div></div>
  </div>
  <div class="tools">
@@ -159,7 +166,8 @@ select{min-height:40px;border:2px solid var(--dark);border-radius:12px;backgroun
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const LOW=48,HIGH=72,WH=15,NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const HUE=[0,18,36,46,58,120,155,180,205,228,268,320], col=(m,l=50,s=74)=>`hsl(${HUE[m%12]} ${s}% ${l-(m%12>2&&m%12<8?12:0)}%)`;
-const store={get(){try{return JSON.parse(localStorage.getItem("marble-keys"))||{}}catch(e){return{}}},set(){try{localStorage.setItem("marble-keys",JSON.stringify(S))}catch(e){}}};
+const TN={rec:null,play:null,was:null,T:0};   // the tune being recorded, the one playing back, the player's own settings meanwhile, and a count of movement steps
+const store={get(){try{return JSON.parse(localStorage.getItem("marble-keys"))||{}}catch(e){return{}}},set(){try{localStorage.setItem("marble-keys",JSON.stringify(TN.was?{...S,...TN.was}:S))}catch(e){}}};
 const S=Object.assign({mode:"free",sound:0,board:"pegs",bumps:"tap",vol:70,echo:25,speed:50,bounce:50,little:1,big:1,littleMax:1,bigMax:1,lines:[],kept:null,draft:"3.",puzzles:[],gone:null},store.get());
 
 /* ---------- keys: lane 0 = lowest white key, lane 0.5 = the black key after it ---------- */
@@ -181,13 +189,13 @@ function audio(){
 // each sound: [pitch multiple, loudness, seconds to fade, wave]
 const SOUNDS=[["Marimba",[[1,1,.9],[3.93,.22,.16],[9.2,.07,.06]],.62],["Music box",[[2,.8,1.7],[6.02,.2,.5],[11.1,.06,.2]],.42],["Glass bells",[[1,.6,2.8],[2.76,.4,1.8],[5.4,.16,.8]],.48],
  ["Steel drum",[[1,.8,1.1],[2,.55,.9],[2.99,.3,.45],[4.03,.12,.3]],.42],["Harp",[[1,.8,1.9,"triangle"],[2,.3,.9],[3,.12,.5]],.6]];
-function ring(midi,vel,soft){
+function ring(midi,vel,soft,wait=0){
  while(midi>84||(S.sound===1&&midi>78))midi-=12;               // never shrill (the music box already plays an octave up)
- const [,parts,level]=SOUNDS[S.sound],t=AC.currentTime,f=440*2**((midi-69)/12);
+ const [,parts,level]=SOUNDS[S.sound],t=AC.currentTime+wait,f=440*2**((midi-69)/12);
  while(ringing.length>=18){const o=ringing.shift();o.g.gain.cancelScheduledValues(t);o.g.gain.setTargetAtTime(0,t,.02);}
  const g=AC.createGain(),v={g};g.gain.value=level*vel*(soft?.2:1)/Math.sqrt(1+ringing.length/2.5);g.connect(mix);g.connect(wet);let long=0;
  for(const [m,a,d,w] of parts){if(f*m>12000)continue;const o=AC.createOscillator(),e=AC.createGain();o.type=w||"sine";o.frequency.value=f*m;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a*Math.min(1,(1200/(f*m))**2),t+.004);e.gain.exponentialRampToValueAtTime(.0004,t+.004+d);o.connect(e);e.connect(g);o.start(t);o.stop(t+d+.05);long=Math.max(long,d);}
- ringing.push(v);setTimeout(()=>{const i=ringing.indexOf(v);if(i>=0)ringing.splice(i,1);g.disconnect();},long*1000+150);}
+ ringing.push(v);setTimeout(()=>{const i=ringing.indexOf(v);if(i>=0)ringing.splice(i,1);g.disconnect();},(long+wait)*1000+150);}
 let lastTap=0,tapBuf=null;
 function tap(speed){                                   // wood on glass, very quiet
  if(!AC||AC.currentTime-lastTap<.028)return;lastTap=AC.currentTime;const t=lastTap;
@@ -291,12 +299,14 @@ $("go").onclick=()=>{if(S.mode!=="make")return nextPuzzle();$("win").classList.r
 const marbles=[],sparks=[];const calmMotion=matchMedia("(prefers-reduced-motion:reduce)");
 function release(midi,vel){
  audio();
+ if(!G){vel=Math.round(vel*100)/100;const luck=TN.rec?noted(midi,vel):Math.random()*1e9|0;ring(midi,vel);marble(midi,vel,luck);return;}
  if(G&&G.go&&midi===HIGH){ring(midi,vel);nextPuzzle();return;}
  ring(midi,vel);
  const l=laneOf[midi];
- if(G){if(!G.won&&!G.build)G.used++;marbles.push({midi,lane:l,x:X(l),y:-R*.2,r:R,vy:40,trail:[],spin:0});return;}
+ if(!G.won&&!G.build)G.used++;marbles.push({midi,lane:l,x:X(l),y:-R*.2,r:R,vy:40,trail:[],spin:0});}
+function marble(midi,vel,luck){const l=laneOf[midi],rnd=rng(luck);
  const r=R*(.72+.5*vel);if(marbles.filter(m=>!m.fade).length>=50){const o=marbles.find(m=>!m.fade);o.fade=1;}
- marbles.push({midi,x:X(l),y:-r*.2,r,vx:(Math.random()-.5)*R*2.4,vy:H*.25*vel,hits:0,spin:0,age:0});}
+ marbles.push({midi,x:X(l),y:-r*.2,r,rnd,luck,vx:(rnd()-.5)*R*2.4,vy:H*.25*vel,hits:0,spin:0,age:0});}
 function burst(x,y,midi){if(calmMotion.matches)return;for(let i=0;i<16;i++){const a=Math.random()*6.283,v=60+Math.random()*170;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-90,life:1,c:col(midi)});}}
 // the win: paper confetti in the marble colours rains down and pops up from every cup
 function confetti(){if(calmMotion.matches)return;const n=W<600?70:130,add=(x,y,vx,vy)=>{const c=Math.random()*12|0;sparks.push({x,y,vx,vy,life:1.6,k:.42,g:150,c:col(c),w:4+Math.random()*5,a:Math.random()*6,s:(Math.random()-.5)*12});};
@@ -317,7 +327,7 @@ function stepFree(dt){
   if(m.fade){m.fade-=dt*3;if(m.fade<=0){marbles.splice(i--,1);}continue;}
   m.vy+=g*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;m.spin+=m.vx*dt/m.r;
   if(m.x<m.r){m.x=m.r;m.vx=Math.abs(m.vx)*e;}if(m.x>W-m.r){m.x=W-m.r;m.vx=-Math.abs(m.vx)*e;}
-  const hit=(nx,ny,over,rest,o,wx=0,wy=0)=>{m.x+=nx*over;m.y+=ny*over;const vn=(m.vx-wx)*nx+(m.vy-wy)*ny;if(vn<0){m.vx-=(1+rest)*vn*nx;m.vy-=(1+rest)*vn*ny;if(vn<-H*.06){m.vx+=(Math.random()-.5)*R*1.5;bump(m,-vn,o);}}};
+  const hit=(nx,ny,over,rest,o,wx=0,wy=0)=>{m.x+=nx*over;m.y+=ny*over;const vn=(m.vx-wx)*nx+(m.vy-wy)*ny;if(vn<0){m.vx-=(1+rest)*vn*nx;m.vy-=(1+rest)*vn*ny;if(vn<-H*.06){m.vx+=(m.rnd()-.5)*R*1.5;bump(m,-vn,o);}}};
   for(const p of pegs){const dx=m.x-p.x,dy=m.y-p.y,q=m.r+p.r;if(dy>q||dy<-q||dx>q||dx<-q)continue;const d=Math.hypot(dx,dy);if(d<q&&d>0)hit(dx/d,dy/d,q-d,m.age>9?.3:Math.min(1.02,e*(p.drum?1.35:1)),p);}
   if(S.board==="draw")for(const l of lines){const B=l.box;if(m.x<B[0]||m.x>B[2]||m.y<B[1]||m.y>B[3])continue;const P=l.px,th=P.length>1?LT():PT();
    for(let k=0;k<Math.max(1,P.length-1);k++){const a=P[k],b=P[k+1]||a,vx=b[0]-a[0],vy=b[1]-a[1],L2=vx*vx+vy*vy,t=L2?clamp(((m.x-a[0])*vx+(m.y-a[1])*vy)/L2,0,1):0,dx=m.x-a[0]-vx*t,dy=m.y-a[1]-vy*t,q=m.r+th;if(dx>q||dx<-q||dy>q||dy<-q)continue;const d=Math.hypot(dx,dy);if(d<q&&d>0)hit(dx/d,dy/d,q-d,e,l);}}
@@ -425,9 +435,9 @@ function drawPuzzle(){
   cx.lineWidth=5;cx.lineJoin="round";cx.strokeStyle="#4a2f1a";cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w*.1,H-3);cx.lineTo(x+w*.9,H-3);cx.lineTo(x+w,y);cx.stroke();cx.strokeStyle=f?"#2f7d4f":"#ffc52e";cx.lineWidth=2.5;cx.stroke();}));late.forEach(f=>f());}
 let lastT=0,acc=0;
 function frame(t){
- requestAnimationFrame(frame);const dt=Math.min(.05,(t-lastT)/1000||0);lastT=t;
- const busy=marbles.length||sparks.length||bars.length||pegs.some(p=>p.hit>0)||lines.some(l=>l.hit>0)||(G&&(!calmMotion.matches||G.ramps.some(q=>q.a!==q.dir)));if(!busy&&!dirty)return;dirty=false;
- clock+=dt;acc+=dt;while(acc>=1/180){acc-=1/180;G?stepPuzzle(1/180):stepFree(1/180);}
+ requestAnimationFrame(frame);const dt=Math.min(TN.play||TN.rec&&TN.rec.t0?1:.05,(t-lastT)/1000||0);lastT=t;tunes();
+ const busy=TN.play||TN.rec&&TN.rec.t0||marbles.length||sparks.length||bars.length||pegs.some(p=>p.hit>0)||lines.some(l=>l.hit>0)||(G&&(!calmMotion.matches||G.ramps.some(q=>q.a!==q.dir)));if(!busy&&!dirty)return;dirty=false;
+ clock+=dt;acc+=dt;while(acc>=1/180){acc-=1/180;if(TN.play)due();if(!TN.play||TN.T>=0)G?stepPuzzle(1/180):stepFree(1/180);TN.T++;}
  if(held&&held.back!==undefined){held.back-=dt*7;if(held.back<=0)held=null;dirty=true;}
  for(const l of lines)if(l.hit>0){l.hit=Math.max(0,l.hit-dt*5);dirty=true;}
  for(const p of pegs)if(p.hit>0)p.hit=Math.max(0,p.hit-dt*5);
@@ -436,14 +446,14 @@ function frame(t){
 
 /* ---------- free draw ---------- */
 let pen="draw",past=[];const strokes={},copy=()=>lines.map(l=>({p:l.p}));
-function keep(){S.lines=lines.map(l=>l.p.map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)]));store.set();tools();dirty=true;}
-function tools(){$("undo").disabled=!past.length&&!S.kept;$("wipe").disabled=!lines.length;for(const b of $("pen").children)b.setAttribute("aria-pressed",b.dataset.p===pen);cv.style.touchAction=drawing()||building()?"none":"";cv.style.cursor=building()?"pointer":drawing()?(pen==="draw"?"crosshair":"pointer"):"";}
+function keep(){S.lines=lines.map(l=>l.p.map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)]));store.set();tools();dirty=true;drawn();}
+function tools(){$("undo").disabled=!!TN.play||!past.length&&!S.kept;$("wipe").disabled=!!TN.play||!lines.length;for(const b of $("pen").children)b.setAttribute("aria-pressed",b.dataset.p===pen);cv.style.touchAction=drawing()||building()?"none":"";cv.style.cursor=building()?"pointer":drawing()?(pen==="draw"?"crosshair":"pointer"):"";}
 const remember=()=>{past.push(copy());if(past.length>40)past.shift();S.kept=null;};
 const fresh=ps=>ps.map(p=>shape({p:p.p||p}));
 const at=e=>{const r=cv.getBoundingClientRect();return[clamp(e.clientX-r.left,0,W)/W,clamp(e.clientY-r.top,R*3,H-TH)/H];};   // the top strip stays free so new marbles are never born inside a line
 const points=()=>lines.reduce((n,l)=>n+l.p.length,0);
 function rub(e,o){const [x,y]=at(e),px=x*W,py=y*H,i=lines.findLastIndex(l=>{const P=l.px;return P.some((a,k)=>{const b=P[k+1]||a,vx=b[0]-a[0],vy=b[1]-a[1],L=vx*vx+vy*vy,t=L?clamp(((px-a[0])*vx+(py-a[1])*vy)/L,0,1):0;return Math.hypot(px-a[0]-vx*t,py-a[1]-vy*t)<16+LT();});});if(i<0)return;if(!o.did){remember();o.did=true;}lines.splice(i,1);keep();}
-cv.addEventListener("pointerdown",e=>{if(!drawing()||e.button>0)return;e.preventDefault();const o=strokes[e.pointerId]={};if(pen==="erase"){o.rub=1;rub(e,o);return;}
+cv.addEventListener("pointerdown",e=>{if(!drawing()||e.button>0)return;e.preventDefault();if(TN.play){say("Press Stop first, then draw.");return;}const o=strokes[e.pointerId]={};if(pen==="erase"){o.rub=1;rub(e,o);return;}
  if(points()>1500){say("The board is full. Erase a line to draw more.");delete strokes[e.pointerId];return;}
  remember();o.l=shape({p:[at(e)]});lines.push(o.l);dirty=true;tools();});
 addEventListener("pointermove",e=>{const o=strokes[e.pointerId];if(!o)return;if(o.rub){rub(e,o);return;}const q=at(e),l=o.l,z=l.p[l.p.length-1];if(Math.hypot((q[0]-z[0])*W,(q[1]-z[1])*H)<7||l.p.length>=400)return;l.p.push(q);shape(l);dirty=true;});
@@ -503,7 +513,7 @@ function makeUI(){
 function build(P){leave();if(P){P.edge=true;if(encode(P)!==encode(K.draft))K.past.push(encode(K.draft));K.draft=P;S.draft=encode(P);store.set();}K.view="build";K.shared=false;load();}
 function attempt(P,view,shared){K.P=P;K.view=view;K.shared=!!shared;close2();load();}
 function leave(){close2();if(location.hash)history.replaceState(null,"",location.pathname+location.search);}
-function close2(){$("shelf").classList.remove("on");$("send").classList.remove("on");}
+function close2(){$("shelf").classList.remove("on");$("send").classList.remove("on");$("tuneBox").classList.remove("on");}
 function change(f){K.half=null;const was=encode(K.draft);f(K.draft);tidy(K.draft);const now=encode(K.draft);if(now!==was){K.past.push(was);if(K.past.length>80)K.past.shift();S.draft=now;store.set();}load();}
 function save(){
  const P=K.view==="build"?K.draft:K.P,j=judge(P),c=encode(P);if(!j.ok){say(j.say);return;}
@@ -542,7 +552,7 @@ function idea(){const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));let last=nul
   tidy(P);if(!legal(P)||!judge(P).ok)continue;last=P;if(P.par>1&&P.cups.some(c=>drop(P,c,P.ramps.map(q=>q.dir)).path.length))return P;}return last||decode("3AF.9");}
 $("mkClear").onclick=()=>change(P=>{P.ramps=[];P.cups=[];P.stars=[];P.tun=[];K.note="Cleared. Undo brings it back.";});
 for(const b of $("tool").children)b.onclick=()=>{K.tool=b.dataset.t;K.half=null;K.note={star:"Tap a shelf to hang a star. A marble has to pass through it.",tun:"Tap where the marble goes in.",paint:"Pick a color, then tap a cup or a board. It will only catch that key\u2019s marbles."}[K.tool]||"";makeUI();};
-addEventListener("keydown",e=>{if(e.key==="Escape"&&$("send").classList.contains("on"))shelf();else if(e.key==="Escape"&&$("shelf").classList.contains("on"))$("shClose").click();});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("send").classList.contains("on"))shelf();else if(e.key==="Escape"&&$("shelf").classList.contains("on"))$("shClose").click();else if(e.key==="Escape"&&$("tuneBox").classList.contains("on"))$("tClose").click();});
 function drawShelves(){
  const h=CH();cx.save();cx.lineCap="round";cx.setLineDash([2,12]);cx.strokeStyle="rgba(74,47,26,.5)";cx.lineWidth=4;for(let r=0;r<4;r++){cx.beginPath();cx.moveTo(X(0),rowY(r)+4);cx.lineTo(X(14),rowY(r)+4);cx.stroke();}cx.setLineDash([]);
  cx.fillStyle="rgba(74,47,26,.14)";cx.fillRect(0,H-h-6,W,h+6);cx.strokeStyle="rgba(74,47,26,.35)";cx.lineWidth=1.5;for(let i=0;i<WH;i++){const w=U*.6,x=X(i)-w/2;cx.beginPath();cx.moveTo(x,H-h);cx.lineTo(x+w*.12,H-5);cx.lineTo(x+w*.88,H-5);cx.lineTo(x+w,H-h);cx.stroke();}cx.restore();}
@@ -614,7 +624,7 @@ function qr(text,only){
 
 /* ---------- playing the keys: a USB keyboard (midi-keys.js, loaded at the end of this file, presses these buttons), fingers, letters ---------- */
 const fingers={},letters={};
-const paneled=()=>$("shelf").classList.contains("on")||$("send").classList.contains("on");
+const paneled=()=>$("shelf").classList.contains("on")||$("send").classList.contains("on")||$("tuneBox").classList.contains("on");
 function press(id,midi,vel){if(paneled())return;lift(id);fingers[id]=midi;keyEls[midi].classList.add("down");release(midi,vel);}
 function lift(id){const m=fingers[id];if(m===undefined)return;delete fingers[id];if(!Object.values(fingers).includes(m))keyEls[m].classList.remove("down");}
 const keyOf=t=>{const k=t&&t.closest&&t.closest("#keys [data-midi]");return k?+k.dataset.midi:null;};
@@ -631,20 +641,71 @@ addEventListener("keydown",e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.ta
 addEventListener("keyup",e=>{if(letters[e.code]){delete letters[e.code];lift("L"+e.code);}});
 const allUp=()=>Object.keys(fingers).forEach(lift);addEventListener("blur",allUp);document.addEventListener("visibilitychange",()=>{if(document.hidden)allUp();});
 
+/* ---------- tunes: Record, Play it, My tunes (Free play only, 1 Jan 2027) ----------
+   A tune is the keys with their times, the settings and lines it was played with, and one number of luck per marble.
+   Movement runs in fixed steps of 1/180 s, and every event remembers its step, so on the same size board each marble takes the same path again.
+   Notes also keep their time in ms: they are handed to the sound card a moment early and land exactly on time. */
+const SETS=["sound","bumps","echo","speed","bounce"],TKEY="marble-tunes",ROOM=12,LONG=180000,MOST=1500,clone=o=>JSON.parse(JSON.stringify(o));let tuneMem=null,tuneGone=null;
+const goodTune=t=>t&&typeof t.id==="string"&&t.long>0&&t.long<=LONG+1000&&t.set&&["pegs","spin","drums","draw"].includes(t.set.board)&&SETS.every(k=>k==="bumps"?["tap","ring","off"].includes(t.set[k]):Number.isFinite(t.set[k]))&&SOUNDS[t.set.sound]&&Array.isArray(t.ev)&&t.ev.length&&t.ev.length<=MOST+1&&Array.isArray(t.lines)&&t.lines.every(Array.isArray)&&t.ev.every(e=>Array.isArray(e)&&Number.isFinite(e[0])&&Number.isFinite(e[1])&&(e[2]==="n"?laneOf[e[3]]!==undefined&&e[4]>0&&e[4]<=1:e[2]==="l"?Array.isArray(e[3]):SETS.includes(e[2])&&(e[2]!=="sound"||SOUNDS[e[3]])));
+function myTunes(){if(tuneMem)return tuneMem;try{const a=JSON.parse(localStorage.getItem(TKEY)||"[]");return Array.isArray(a)?a.filter(goodTune):[];}catch(e){return[];}}
+function putTunes(a){try{localStorage.setItem(TKEY,JSON.stringify(a));tuneMem=null;return true;}catch(e){tuneMem=a;return false;}}   // no room or no storage: kept until the page closes
+// every setting goes through here, whether a hand, the keyboard or a replay moves it
+function set(k,v){S[k]=v;if(k==="sound")[...$("presets").children].forEach((c,i)=>c.setAttribute("aria-pressed",i===v));else if(k==="bumps")$("bumpSel").value=v;else $(k).value=v;
+ if(k==="echo"&&AC)wet.gain.setTargetAtTime(v/100*.7,AC.currentTime,.03);const q=TN.rec;if(q&&q.t0&&SETS.includes(k)){const e=q.ev[q.ev.length-1],ms=Math.round(performance.now()-q.t0);if(e&&e[2]===k&&ms-e[1]<60)e[3]=v;else q.ev.push([TN.T,ms,k,v]);}}
+function clean(){marbles.length=0;sparks.length=0;for(const t of tubes)t.length=0;dirty=true;}
+const pack=()=>lines.map(l=>l.p.map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)]));
+function unpack(a){lines=a.map(p=>shape({p}));dirty=true;}
+function label(){const r=TN.rec,on=r||TN.play;$("tRec").classList.toggle("on",!!r);$("tRec").setAttribute("aria-pressed",!!r);const n=myTunes().length;$("tPlay").disabled=!on&&!n;$("tPlay").textContent=r&&r.t0?"Stop "+clockOf(performance.now()-r.t0):on?"Stop":"Play it";}
+const clockOf=ms=>Math.floor(ms/60000)+":"+String(Math.floor(ms/1000)%60).padStart(2,"0");
+function startRec(){audio();endTune();if(myTunes().length>=ROOM){tuneShelf("The shelf is full. Remove a tune to make room.");return;}
+ for(const k in strokes)delete strokes[k];clean();TN.rec={ev:[],t0:0};say("Recording starts with your first note.");label();}
+function noted(midi,vel){const q=TN.rec;if(!q.t0){q.t0=performance.now();TN.T=0;acc=0;lastT=q.t0;q.start={set:Object.fromEntries(["board",...SETS].map(k=>[k,S[k]])),lines:S.board==="draw"?pack():[],bars:bars.map(b=>b.a),w:Math.round(W),h:Math.round(H)};q.drawn=q.start.lines;say("Recording. Press Stop when you are done.");}
+ const luck=Math.random()*1e9|0;q.ev.push([TN.T,Math.round(performance.now()-q.t0),"n",midi,vel,luck]);return luck;}
+// a line drawn or rubbed out during a tune: a number means "that line from before", so a take stays small
+function drawn(){const q=TN.rec;if(!q||!q.t0||S.board!=="draw")return;const now=pack(),old=q.drawn.map(l=>JSON.stringify(l));q.ev.push([TN.T,Math.round(performance.now()-q.t0),"l",now.map(l=>{const i=old.indexOf(JSON.stringify(l));return i<0?l:i;})]);q.drawn=now;}
+function endRec(why){const q=TN.rec;if(!q)return;const long=Math.min(LONG,Math.max(300,Math.round(performance.now()-q.t0)));TN.rec=null;if(!q.t0){label();say("Nothing was played, so nothing was saved.");return;}
+ let id="";do id=Date.now().toString(36)+(Math.random()*1e6|0).toString(36);while(myTunes().some(t=>nameOf(t.id)===nameOf(id)));const kept=putTunes([{id,long,...q.start,ev:q.ev},...myTunes()]);label();
+ say((why||"")+(kept?`${nameOf(id)} is saved. `:`${nameOf(id)} stays only until this page closes. `)+"Press Play it to watch.");}
+function playTune(t){audio();endRec();endTune();close2();allUp();t=clone(t);TN.was={board:S.board,lines:S.lines,...Object.fromEntries(SETS.map(k=>[k,S[k]]))};TN.mine=lines;
+ clean();if(t.set.board!==S.board){S.board=$("boardSel").value=t.set.board;boardUI();}layout();for(const k of SETS)set(k,t.set[k]);if(S.board==="draw")unpack(t.lines);if(Array.isArray(t.bars))bars.forEach((b,i)=>{if(Number.isFinite(t.bars[i]))b.a=t.bars[i];});
+ const at=performance.now();TN.T=-108;acc=0;lastT=at;TN.play={t,i:0,j:0,t0:at+600,id:t.id};$("boardSel").disabled=true;tools();say(`${nameOf(t.id)} is playing.`+(Math.abs(t.w-W)>2||Math.abs(t.h-H)>2?" The board changed size, so marbles may roll another way.":""));label();}
+function endTune(done){const p=TN.play;if(!p)return;const w=TN.was;TN.play=null;for(const id of Object.keys(fingers))if(id[0]==="R")lift(id);if(!done)marbles.length=0;const b=w.board;for(const k of SETS)set(k,w[k]);lines=TN.mine;lines.forEach(shape);S.lines=w.lines;TN.was=TN.mine=null;
+ $("boardSel").disabled=false;if(b!==S.board){S.board=$("boardSel").value=b;boardUI();}tools();store.set();dirty=true;label();say(done?"That was your tune! Play it again, or record a new one.":drawing()?"Draw lines on the board, then play the keys.":"Stopped. Play a key and it drops a marble.");}
+// just before each movement step: whatever the tune did at that step
+function due(){const p=TN.play,E=p.t.ev;while(p.i<E.length&&E[p.i][0]<=TN.T){const [,,k,a,v,luck]=E[p.i++];if(k==="n"){marble(a,v,luck);const id="R"+a;lift(id);fingers[id]=a;keyEls[a].classList.add("down");clearTimeout(keyEls[a].up);keyEls[a].up=setTimeout(()=>lift(id),170);}
+  else if(k==="l"){const old=pack();unpack(a.map(l=>typeof l==="number"?old[l]:l).filter(Array.isArray));}else if(k!=="sound")set(k,a);}}
+// once a frame: notes due in the next 50 ms, the clock on the button, and the end
+let tuneSec=-1;function tunes(){const r=TN.rec,p=TN.play;
+ if(r&&r.t0){const ms=performance.now()-r.t0,s=Math.floor(ms/1000);if(s!==tuneSec){tuneSec=s;label();}if(ms>=LONG)endRec("Three minutes! ");else if(r.ev.length>=MOST)endRec("That is a long one! ");}
+ if(p){const now=performance.now()-p.t0,E=p.t.ev;while(p.j<E.length&&E[p.j][1]<=now+50){const e=E[p.j++];if(e[2]==="n")ring(e[3],e[4],false,Math.max(0,e[1]-now)/1000);else if(e[2]==="sound")set("sound",e[3]);}
+  if(now>p.t.long&&p.i>=E.length&&(!marbles.length||now>p.t.long+9000))endTune(true);}}
+function tuneShelf(t){endTune();endRec();allUp();close2();const a=myTunes();$("tSay").textContent=typeof t==="string"?t:"";$("tBack").hidden=!tuneGone;$("tCards").replaceChildren();
+ for(const q of a){const d=document.createElement("div"),n=document.createElement("span"),m=document.createElement("small"),name=nameOf(q.id),many=q.ev.filter(e=>e[2]==="n").length;d.className="card";n.textContent=name;m.textContent=`${clockOf(q.long)} long, ${many} ${many===1?"marble":"marbles"}`;n.append(m);d.append(n);
+  const b=(t,f)=>{const e=document.createElement("button");e.type="button";e.className="btn";e.textContent=t;e.setAttribute("aria-label",t+" "+name);e.onclick=f;d.append(e);};
+  b("Play",()=>{playTune(q);$("tPlay").focus();});b("Remove",()=>{tuneGone=[q,myTunes().findIndex(o=>o.id===q.id)];putTunes(myTunes().filter(o=>o.id!==q.id));label();tuneShelf("Removed. Bring it back puts it on the shelf again.");$("tBack").focus();});$("tCards").append(d);}
+ if(!a.length){const e=document.createElement("p");e.textContent="No tunes here yet. Press Record and play some keys.";$("tCards").append(e);}$("tuneBox").classList.add("on");}
+let tapOff=0;const again=()=>performance.now()-tapOff<400;   // the second half of a double-tap on Stop must not start something new
+$("tRec").onclick=()=>{if(again())return;if(TN.rec){tapOff=performance.now();endRec();}else startRec();};$("tPlay").onclick=()=>{if(again())return;if(TN.rec||TN.play)tapOff=performance.now();if(TN.rec)endRec();else if(TN.play)endTune();else{const a=myTunes();if(a.length)playTune(a[0]);}};
+$("tList").onclick=()=>{tuneShelf();($("tCards").querySelector("button")||$("tClose")).focus();};$("tClose").onclick=()=>{close2();$("tList").focus();};
+$("tBack").onclick=()=>{if(!tuneGone)return;const [q,i]=tuneGone,a=myTunes();if(a.length>=ROOM){$("tSay").textContent="The shelf is full. Remove another tune first.";return;}a.splice(i,0,q);tuneGone=null;putTunes(a);label();tuneShelf("It is back on the shelf.");($("tCards").querySelector("button")||$("tClose")).focus();};
+document.addEventListener("visibilitychange",()=>{if(document.hidden){endTune();endRec();}});addEventListener("pagehide",()=>{endTune();endRec();});
+
 /* ---------- buttons ---------- */
 let said="";function say(t){if(t!==said)$("say").textContent=said=t;}
 const hello=()=>say(drawing()?"Draw lines on the board, then play the keys. A tap makes a peg.":"Play a key and it drops a marble. Hard notes drop big ones.");
-function mode(m,open){if(!open&&location.hash)history.replaceState(null,"",location.pathname+location.search);grab=held=null;K.half=null;close2();S.mode=m;if(m==="make"&&!open){K.view="build";K.shared=false;}marbles.length=0;sparks.length=0;for(const b of $("modes").children)b.setAttribute("aria-pressed",b.dataset.m===m);
- document.querySelectorAll(".puz").forEach(e=>e.hidden=m==="free"||m==="make");document.querySelectorAll(".make-only").forEach(e=>e.hidden=m!=="make");document.querySelectorAll(".build-only").forEach(e=>e.hidden=!building());$("presets").hidden=building();$("app").classList.toggle("building",building());document.querySelectorAll(".free-only").forEach(e=>e.hidden=m!=="free");
+function mode(m,open){endTune();endRec();if(!open&&location.hash)history.replaceState(null,"",location.pathname+location.search);grab=held=null;K.half=null;close2();S.mode=m;if(m==="make"&&!open){K.view="build";K.shared=false;}marbles.length=0;sparks.length=0;for(const b of $("modes").children)b.setAttribute("aria-pressed",b.dataset.m===m);
+ $("tunes").hidden=m!=="free";$("app").classList.toggle("free",m==="free");document.querySelectorAll(".puz").forEach(e=>e.hidden=m==="free"||m==="make");document.querySelectorAll(".make-only").forEach(e=>e.hidden=m!=="make");document.querySelectorAll(".build-only").forEach(e=>e.hidden=!building());$("presets").hidden=building();$("app").classList.toggle("building",building());document.querySelectorAll(".free-only").forEach(e=>e.hidden=m!=="free");
  document.querySelectorAll(".draw-only").forEach(e=>e.hidden=!drawing());tools();
  if(m==="free"){G=null;$("win").classList.remove("on");keyEls[HIGH].classList.remove("go");hello();store.set();}else load();size();layout();dirty=true;}
 for(const b of $("modes").children)b.onclick=()=>mode(b.dataset.m);
-SOUNDS.forEach(([n],i)=>{const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=n;b.onclick=()=>{S.sound=i;for(const c of $("presets").children)c.setAttribute("aria-pressed",c===b);store.set();};b.setAttribute("aria-pressed",i===S.sound);$("presets").appendChild(b);});
-$("boardSel").value=S.board;$("bumpSel").value=S.bumps;$("boardSel").onchange=e=>{S.board=e.target.value;marbles.length=0;document.querySelectorAll(".draw-only").forEach(q=>q.hidden=!drawing());tools();size();layout();hello();dirty=true;store.set();};$("bumpSel").onchange=e=>{S.bumps=e.target.value;store.set();};
-for(const k of ["vol","echo","speed","bounce"]){$(k).value=S[k];$(k).oninput=e=>{S[k]=+e.target.value;if(AC){if(k==="vol")master.gain.setTargetAtTime(S.vol/100,AC.currentTime,.03);if(k==="echo")wet.gain.setTargetAtTime(S.echo/100*.7,AC.currentTime,.03);}store.set();};}
+SOUNDS.forEach(([n],i)=>{const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=n;b.onclick=()=>{set("sound",i);store.set();};b.setAttribute("aria-pressed",i===S.sound);$("presets").appendChild(b);});
+$("boardSel").value=S.board;$("bumpSel").value=S.bumps;const boardUI=()=>{marbles.length=0;document.querySelectorAll(".draw-only").forEach(q=>q.hidden=!drawing());tools();size();layout();dirty=true;};
+$("boardSel").onchange=e=>{const v=e.target.value;endTune();endRec();S.board=$("boardSel").value=v;boardUI();hello();store.set();};$("bumpSel").onchange=e=>{set("bumps",e.target.value);store.set();};
+for(const k of ["vol","echo","speed","bounce"]){$(k).value=S[k];$(k).oninput=e=>{set(k,+e.target.value);if(AC){if(k==="vol")master.gain.setTargetAtTime(S.vol/100,AC.currentTime,.03);}store.set();};}
 lines=(Array.isArray(S.lines)?S.lines:[]).filter(p=>Array.isArray(p)&&p.length).map(p=>({p}));
 K.draft=draftOf(S.draft);S.puzzles=(Array.isArray(S.puzzles)?S.puzzles:[]).filter(c=>typeof c==="string"&&decode(c));if(!Array.isArray(S.gone)||!decode(S.gone[0]))S.gone=null;
-new ResizeObserver(size).observe($("board"));if(!arrive())mode(["free","little","big","make"].includes(S.mode)?S.mode:"free");requestAnimationFrame(frame);
+new ResizeObserver(size).observe($("board"));if(!arrive())mode(["free","little","big","make"].includes(S.mode)?S.mode:"free");{const low=matchMedia("(max-height:520px)"),seat=()=>low.matches?$("presets").after($("tunes")):$("modes").after($("tunes"));seat();low.addEventListener("change",seat);}   // on a sideways phone the tune buttons sit beside the sounds, where there is room
+label();requestAnimationFrame(frame);
 /* a double-tap must not also press the button that takes the first one's place (30 Dec 2026) */
 (()=>{let t0=0,el=null,x0=0,y0=0;document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||b.closest("#keys")||(!e.detail&&!e.clientX&&!e.clientY))return;const now=performance.now(),gone=el&&!(el.isConnected&&el.getClientRects().length);if(now-t0<400&&b!==el&&gone&&Math.hypot(e.clientX-x0,e.clientY-y0)<56){e.stopPropagation();e.preventDefault();return;}t0=now;el=b;x0=e.clientX;y0=e.clientY;},true);})();
 </script>
