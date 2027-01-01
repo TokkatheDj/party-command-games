@@ -1,0 +1,627 @@
+<!-- CONCEPT: PACK WALK is a tether-and-rope dog-walking action game - you hold every dog's leash in one hand while the park scrolls on, the dogs fetch the bones (only they can), squirrels yank a dog into a full sprint that drags you toward ponds and bike lanes, a leash that stays crossed for a second locks into a KNOT that shortens both leashes (four knots and you trip), and any cyclist that rides through a leash clotheslines you, so every stray you leash multiplies your score and your chaos, on 3 hearts. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pack Walk</title>
+<style>
+:root {
+  --bg: #0e1b13;
+  --panel: rgba(12, 26, 18, 0.9);
+  --panel-edge: rgba(140, 220, 160, 0.25);
+  --ink: #eef7ea;
+  --muted: #a8c4ab;
+  --a: #ffd166;
+  --b: #ff7aa2;
+  --c: #5ee6a8;
+  --danger: #ff6b6b;
+  --btn: #ffd166;
+  --btn-ink: #2a1a00;
+  --gap: clamp(6px, 1.8vw, 12px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  touch-action: manipulation;
+  user-select: none; -webkit-user-select: none;
+  overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap);
+  padding: 6px 8px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 18, 12, 0.78), rgba(8, 18, 12, 0));
+}
+#hud .col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#hud .row { display: flex; gap: clamp(8px, 2.6vw, 16px); align-items: baseline; }
+.stat { display: flex; flex-direction: column; line-height: 1.05; }
+.lbl { font-size: clamp(9px, 2.3vw, 11px); letter-spacing: 0.12em; color: var(--muted); font-weight: 700; }
+.val { font-size: clamp(16px, 4.6vw, 24px); font-weight: 900; }
+#sub { font-size: clamp(11px, 3vw, 14px); font-weight: 700; display: flex; gap: 10px; flex-wrap: wrap; }
+#kn.warn { color: var(--danger); }
+#cb { color: var(--a); }
+#hp { font-size: clamp(15px, 4.2vw, 20px); letter-spacing: 1px; color: var(--danger); }
+.ib {
+  pointer-events: auto; cursor: pointer;
+  width: 44px; height: 44px; border-radius: 12px;
+  border: 1px solid var(--panel-edge); background: rgba(12, 26, 18, 0.7); color: var(--ink);
+  font-size: 18px; display: inline-flex; align-items: center; justify-content: center;
+}
+#btns { display: flex; gap: 6px; }
+#tugBtn {
+  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  width: clamp(76px, 21vw, 96px); height: clamp(76px, 21vw, 96px); border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.55); cursor: pointer; color: var(--btn-ink);
+  background: conic-gradient(var(--btn) calc(var(--cd, 1) * 360deg), rgba(80, 90, 85, 0.85) 0);
+  font-weight: 900; font-size: clamp(16px, 4.6vw, 20px); font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); touch-action: none;
+}
+#tugBtn small { font-size: clamp(9px, 2.4vw, 11px); font-weight: 700; margin-top: 3px; }
+#tugBtn.ready { animation: tugPulse 1.2s ease-in-out infinite; }
+@keyframes tugPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.35), 0 6px 18px rgba(0, 0, 0, 0.45); } }
+#hint {
+  position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(92vw, 460px); padding: 8px 12px; padding-right: clamp(84px, 24vw, 108px);
+  border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-edge);
+  font-size: clamp(11px, 3vw, 13px); color: var(--muted); pointer-events: none; transition: opacity 0.6s;
+}
+.ov {
+  position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+  background: rgba(6, 14, 9, 0.72); padding: 16px; z-index: 5;
+}
+.ov.show { display: flex; }
+.card {
+  width: min(94vw, 440px); max-height: 92vh; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 20px;
+  padding: clamp(16px, 4.5vw, 26px); text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+h1 {
+  margin: 0 0 4px; font-size: clamp(34px, 11vw, 52px); font-weight: 900; letter-spacing: 0.02em;
+  background: linear-gradient(90deg, var(--a), var(--b)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+h2 { margin: 0 0 6px; font-size: clamp(26px, 8vw, 36px); font-weight: 900; color: var(--danger); }
+.tag { margin: 0 0 12px; color: var(--muted); font-size: clamp(13px, 3.6vw, 15px); line-height: 1.4; }
+.rules { text-align: left; margin: 0 0 14px; padding: 0; list-style: none; font-size: clamp(12px, 3.4vw, 14px); line-height: 1.45; }
+.rules li { padding: 4px 0 4px 26px; position: relative; }
+.rules li span { position: absolute; left: 0; top: 3px; }
+.keys { font-size: clamp(11px, 3vw, 13px); color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
+.big {
+  min-height: 54px; min-width: 200px; padding: 12px 26px; border-radius: 16px; border: none; cursor: pointer;
+  background: linear-gradient(90deg, var(--a), #ffb347); color: var(--btn-ink);
+  font-size: clamp(17px, 5vw, 21px); font-weight: 900; font-family: inherit;
+  box-shadow: 0 6px 0 #b8862a;
+}
+.big:active { transform: translateY(3px); box-shadow: 0 3px 0 #b8862a; }
+.ghost {
+  margin-top: 10px; min-height: 46px; min-width: 160px; padding: 10px 20px; border-radius: 14px; cursor: pointer;
+  background: transparent; color: var(--ink); border: 1px solid var(--panel-edge); font-size: 15px; font-weight: 700; font-family: inherit;
+}
+.best { margin: 12px 0 0; color: var(--a); font-weight: 700; font-size: 14px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 16px; }
+.grid div { background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 8px 4px; }
+.grid b { display: block; font-size: clamp(20px, 6vw, 26px); }
+.grid small { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; font-weight: 700; }
+#newBest { color: var(--c); font-weight: 900; margin: 0 0 6px; display: none; }
+
+.ov { overflow-y: auto; }
+.card button.big { position: sticky; bottom: 10px; z-index: 2; box-shadow: 0 8px 26px 8px rgba(0,0,0,.6); }
+#hint { max-width: calc(100vw - 130px); }
+#hint.off { opacity: 0; }
+@media (orientation:landscape) and (max-height:500px) { .card { max-height: none; overflow: visible; margin: auto; } .ov { align-items: flex-start; } h1 { font-size: 34px; } #hint { width: min(56vw, 460px); } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="col">
+    <div class="row">
+      <div class="stat"><span class="lbl">SCORE</span><span class="val" id="sc">0</span></div>
+      <div class="stat"><span class="lbl">WALKED</span><span class="val" id="mt">0 m</span></div>
+      <div class="stat"><span class="lbl">HEARTS</span><span id="hp">♥♥♥</span></div>
+    </div>
+    <div id="sub"><span id="pk">🐕 ×1</span><span id="kn">Knots ○○○○</span><span id="cb"></span></div>
+  </div>
+  <div id="btns">
+    <button class="ib" id="muteBtn" aria-label="Mute">🔊</button>
+    <button class="ib" id="pauseBtn" aria-label="Pause">⏸</button>
+  </div>
+</div>
+
+<div id="hint">Drag anywhere to walk. Your dogs grab the bones 🦴. Keep their leashes from crossing, and watch for bikes 🔔!</div>
+<button id="tugBtn" aria-label="Tug leashes"><span>TUG</span><small>untangle</small></button>
+
+<div class="ov show" id="startOv">
+  <div class="card">
+    <h1>Pack Walk</h1>
+    <p class="tag">Every leash is in your hand. The dogs fetch the bones, the squirrels fetch the dogs, and the park keeps moving.</p>
+    <ul class="rules">
+      <li><span>🦴</span>Only your <b>dogs</b> can grab bones. Bigger pack = bigger points, and quick grabs build a combo.</li>
+      <li><span>🐕</span>Walk up to a stray with a <b>?</b> to leash it. Your pack grows, and so does the chaos.</li>
+      <li><span>🪢</span>Leashes that stay <b>crossed</b> for a second tie into a <b>KNOT</b>. Step across to uncross them in time. Knots shorten leashes, and 4 knots trips you.</li>
+      <li><span>🚲</span>A bell rings before a bike crosses. A bike that hits you, a dog, or a <b>leash</b> costs a heart.</li>
+      <li><span>🐿️</span>Squirrels make dogs bolt and drag you. Don't get pulled into a pond, or left behind!</li>
+    </ul>
+    <p class="keys"><b>Touch:</b> drag anywhere to walk, tap <b>TUG</b> to pull every dog to heel and clear all knots.<br><b>Keys:</b> WASD / Arrows walk · Space TUG · P pause · M mute</p>
+    <button class="big" id="startBtn">Start Walking</button>
+    <p class="best" id="bestLine"></p>
+  </div>
+</div>
+
+<div class="ov" id="overOv">
+  <div class="card">
+    <h2 id="overTitle">Walk Over!</h2>
+    <p id="newBest">★ New personal best! ★</p>
+    <div class="grid">
+      <div><b id="oScore">0</b><small>SCORE</small></div>
+      <div><b id="oDist">0 m</b><small>WALKED</small></div>
+      <div><b id="oTreats">0</b><small>BONES</small></div>
+      <div><b id="oPack">1</b><small>BIGGEST PACK</small></div>
+    </div>
+    <button class="big" id="againBtn">Play Again</button>
+    <p class="best" id="oBest"></p>
+  </div>
+</div>
+
+<div class="ov" id="pauseOv">
+  <div class="card">
+    <h1>Paused</h1>
+    <p class="tag">The dogs are sniffing a lamppost.</p>
+    <button class="big" id="resumeBtn">Resume</button><br>
+    <button class="ghost" id="restartBtn">Restart Walk</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   PACK WALK  (1 Jan 2027: the page had been left without any game code)
+   Everything lives in screen pixels; the park slides down past you.
+   u is the size of one "step" so phones and big screens play the same.
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const cv = $('game'), g = cv.getContext('2d');
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+let seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+function R(){ seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const between = (a, b) => a + R() * (b - a);
+
+let W = 400, H = 700, u = 1;
+function fit(){
+  const d = Math.min(2, window.devicePixelRatio || 1), oW = W, oH = H;
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+  g.setTransform(d, 0, 0, d, 0, 0);
+  u = clamp(Math.min(W, H * 0.72) / 400, 0.72, 1.5);
+  if (S) {                                            /* turned sideways: keep everyone in the same part of the park */
+    const sx = W / oW, sy = H / oH;
+    [S.p].concat(S.dogs, S.bones, S.ponds, S.solids, S.strays, S.bikes, S.squirrels).forEach(o => { o.x *= sx; o.y *= sy; if (o.tx != null) { o.tx *= sx; o.ty *= sy; } });
+  }
+}
+
+/* ---------- sound: soft and low ---------- */
+let AC = null, out = null, noise = null, muted = false;
+try { muted = localStorage.getItem('cowork-packwalk-mute') === '1'; } catch (e) {}
+function audio(){
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  AC = new C(); out = AC.createGain(); out.gain.value = muted ? 0 : 0.5;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; out.connect(lp); lp.connect(AC.destination);
+  noise = AC.createBuffer(1, AC.sampleRate * 0.4, AC.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function tone(f, f2, len, vol, type, wait){
+  if (!AC) return;
+  const t = AC.currentTime + (wait || 0), o = AC.createOscillator(), a = AC.createGain();
+  o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len);
+  a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(vol, t + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t + len + 0.03);
+}
+function hush(freq, len, vol){
+  if (!AC) return;
+  const t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), a = AC.createGain();
+  s.buffer = noise; f.type = 'lowpass'; f.frequency.value = freq;
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f); f.connect(a); a.connect(out); s.start(t); s.stop(t + len);
+}
+const SND = {
+  bone: c => tone(330 * Math.pow(1.122, c), 440 * Math.pow(1.122, c), 0.16, 0.4),
+  bell: () => { [0, 0.22].forEach(w => { tone(784, 780, 0.2, 0.34, 'sine', w); tone(1046, 1040, 0.16, 0.12, 'sine', w); }); },
+  bark: () => { tone(300, 170, 0.1, 0.45, 'sawtooth'); tone(330, 180, 0.11, 0.4, 'sawtooth', 0.14); },
+  join: () => [392, 494, 587].forEach((f, i) => tone(f, f, 0.18, 0.35, 'triangle', i * 0.08)),
+  knot: () => { tone(220, 120, 0.22, 0.5); hush(500, 0.15, 0.3); },
+  tug: () => { tone(330, 660, 0.2, 0.4, 'sine'); hush(700, 0.2, 0.3); },
+  ouch: () => { tone(260, 90, 0.4, 0.5); hush(420, 0.3, 0.5); },
+  splash: () => { hush(800, 0.4, 0.7); tone(200, 90, 0.3, 0.3, 'sine'); },
+  over: () => [392, 330, 262].forEach((f, i) => tone(f, f * 0.98, 0.35, 0.4, 'triangle', i * 0.2)),
+  best: () => [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.3, 0.38, 'triangle', i * 0.12))
+};
+
+/* ---------- the walk ---------- */
+const COATS = [
+  { c: '#c98a4b', d: '#8a5526', leash: '#ffd166' }, { c: '#f1e7d6', d: '#b79d7a', leash: '#ff7aa2' },
+  { c: '#5b4a42', d: '#33261f', leash: '#5ee6a8' }, { c: '#e0b35a', d: '#a7772a', leash: '#7cc4ff' },
+  { c: '#9aa4ad', d: '#626c75', leash: '#ffa45c' }, { c: '#d9744a', d: '#8f3f20', leash: '#c9a2ff' }
+];
+const LEASH = 104, MAXPACK = 6, TUGWAIT = 9, PX_M = 26;
+let S = null, mode = 'start', best = 0, hintT = 0;
+try { best = parseInt(localStorage.getItem('cowork-packwalk-best') || '0', 10) || 0; } catch (e) {}
+
+function makeDog(x, y, coat){ return { x, y, vx: 0, vy: 0, a: -Math.PI / 2, coat, L: LEASH, heel: 0, bolt: null, wob: R() * 9, run: R() * 9 }; }
+function newWalk(){
+  S = { p: { x: W / 2, y: H * 0.66, tx: W / 2, ty: H * 0.66, a: 0, step: 0 }, dogs: [], bones: [], ponds: [], solids: [], strays: [], bikes: [], squirrels: [], bits: [], notes: [],
+    t: 0, way: 0, score: 0, hp: 3, knots: [], cross: {}, combo: 0, comboT: 0, treats: 0, packMax: 1, tug: TUGWAIT, safe: 0, calm: 0, why: '', shown: {},
+    nBone: 60, nStray: 30 * PX_M, nPond: 70 * PX_M, nSolid: 220, tBike: 14, tSquirrel: 11, shake: 0 };
+  S.dogs.push(makeDog(W / 2, H * 0.66 - 60 * u, 0));
+  for (let i = 0; i < 3; i++) S.bones.push({ x: between(0.3, 0.7) * W, y: H * (0.12 + i * 0.13), r: R() * 3 });
+  for (let y = H * 0.05; y < H; y += 150 * u) addSolid(y, true);
+  hintT = 9; $('hint').classList.remove('off');
+  hud();
+}
+const metres = () => Math.floor(S.way / u / PX_M);
+const pace = () => (44 + Math.min(62, metres() * 0.11)) * u;
+function addSolid(y, edge){
+  const side = R() < 0.5, x = edge || R() < 0.62 ? (side ? between(0.02, 0.1) : between(0.9, 0.98)) * W : between(0.22, 0.78) * W;
+  if (S.ponds.some(o => dist(o.x, o.y, x, y) < o.r + 46 * u)) return;
+  S.solids.push({ x, y, r: 19 * u, kind: x > W * 0.2 && x < W * 0.8 && R() < 0.6 ? 'bench' : 'tree', tint: R() });
+}
+function note(text, x, y, col){ S.notes.push({ text, x: clamp(x, 60, W - 60), y, t: 0, col: col || '#eef7ea' }); if (S.notes.length > 6) S.notes.shift(); }
+function puff(x, y, col, n){ for (let i = 0; i < n; i++) { const a = R() * TAU, v = between(20, 90) * u; S.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: between(0.3, 0.7), col }); } }
+
+/* each leash has its own place across the hand, so two of them really can cross */
+function grip(i){ const n = S.dogs.length; return { x: S.p.x + (i - (n - 1) / 2) * 8 * u, y: S.p.y - 12 * u }; }
+function meet(a, b, c, d){                            /* where segments ab and cd cross, or null */
+  const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y, k = rx * sy - ry * sx;
+  if (Math.abs(k) < 1e-6) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / k, v = ((c.x - a.x) * ry - (c.y - a.y) * rx) / k;
+  return t > 0 && t < 1 && v > 0 && v < 1 ? { x: a.x + rx * t, y: a.y + ry * t } : null;
+}
+function toSegment(px, py, a, b){
+  const dx = b.x - a.x, dy = b.y - a.y, t = clamp(((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return dist(px, py, a.x + dx * t, a.y + dy * t);
+}
+function addDog(st){
+  const d = makeDog(st.x, st.y, st.coat);
+  if (st.x < S.p.x) S.dogs.unshift(d); else S.dogs.push(d);
+  S.cross = {}; S.packMax = Math.max(S.packMax, S.dogs.length);
+  SND.join(); note('New friend!', st.x, st.y - 24 * u, '#5ee6a8'); puff(st.x, st.y, '#5ee6a8', 10);
+}
+function tug(){
+  if (mode !== 'play' || S.tug < TUGWAIT) return;
+  const had = S.knots.length;
+  S.tug = 0; S.knots = []; S.cross = {};
+  S.dogs.forEach(d => { d.heel = 0.9; d.bolt = null; d.L = LEASH; });
+  SND.tug(); note(had ? (had === 1 ? 'Knot undone!' : had + ' knots undone!') : 'Heel!', S.p.x, S.p.y - 50 * u, '#ffd166');
+  hud();
+}
+function ouch(why, text){
+  if (S.safe > 0) return false;
+  S.hp--; S.why = why; S.safe = 2.2; S.combo = 0; S.comboT = 0; S.shake = 0.3;
+  note(text, S.p.x, S.p.y - 46 * u, '#ff8f8f');
+  hud();
+  if (S.hp <= 0) finish();
+  return true;
+}
+function backOnPath(){                                /* stand the walker somewhere dry, with the dogs at heel */
+  let x = W / 2, y = H * 0.62;
+  for (let k = 0; k < 24 && S.ponds.concat(S.solids).some(o => dist(o.x, o.y, x, y) < o.r + 60 * u); k++) { x = between(0.2, 0.8) * W; y = between(0.5, 0.74) * H; }
+  S.p.x = S.p.tx = x; S.p.y = S.p.ty = y;
+  S.dogs.forEach((d, i) => { const a = (i - (S.dogs.length - 1) / 2) * 0.42; d.x = x + Math.sin(a) * 52 * u; d.y = y - Math.cos(a) * 52 * u; d.bolt = null; d.heel = 0.5; });
+  S.cross = {};
+}
+
+function step(dt){
+  const p = S.p, v = pace() * dt, n = S.dogs.length;
+  S.t += dt; S.way += v; S.safe = Math.max(0, S.safe - dt); S.shake = Math.max(0, S.shake - dt);
+  S.tug = Math.min(TUGWAIT, S.tug + dt);
+  if (S.comboT > 0 && (S.comboT -= dt) <= 0) S.combo = 0;
+  [S.bones, S.ponds, S.solids, S.strays, S.bikes, S.squirrels].forEach(l => l.forEach(o => { o.y += v; }));
+  S.bones = S.bones.filter(o => o.y < H + 30 && !o.gone); S.ponds = S.ponds.filter(o => o.y < H + o.r + 10);
+  S.solids = S.solids.filter(o => o.y < H + 50); S.strays = S.strays.filter(o => o.y < H + 40 && !o.gone);
+
+  /* what the park brings */
+  if (S.way > S.nBone) { S.nBone = S.way + between(70, 125) * u; for (let k = 0; k < 6; k++) { const x = between(0.14, 0.86) * W; if (!S.solids.concat(S.ponds).some(o => dist(o.x, o.y, x, -20) < o.r + 22 * u)) { S.bones.push({ x, y: -20, r: R() * 3 }); break; } } }
+  if (S.way > S.nSolid) { S.nSolid = S.way + between(110, 190) * u; addSolid(-50, metres() < 20); }
+  if (S.way > S.nStray * u) { S.nStray += between(95, 140) * PX_M; if (n + S.strays.length < MAXPACK) { const used = S.dogs.map(d => d.coat), free = COATS.map((_, i) => i).filter(i => !used.includes(i)); S.strays.push({ x: between(0.25, 0.75) * W, y: -30, coat: free[Math.floor(R() * free.length)] }); } }
+  if (S.way > S.nPond * u) {
+    S.nPond += between(38, 70) * PX_M;
+    const r = between(38, 58) * u, x = R() < 0.5 ? between(0.1, 0.36) * W : between(0.64, 0.9) * W;
+    S.solids = S.solids.filter(o => !(o.y < 20 && dist(o.x, o.y, x, -r - 10) < r + 40 * u)); S.bones = S.bones.filter(o => dist(o.x, o.y, x, -r - 10) > r + 20 * u);
+    S.ponds.push({ x, y: -r - 10, r });
+  }
+  if (metres() >= 40 && (S.tBike -= dt) <= 0) { S.tBike = between(11, 16) - Math.min(5, metres() / 160); ringBike(between(0.16, 0.42) * H, R() < 0.5 ? 1 : -1); }
+  if (metres() >= 22 && (S.tSquirrel -= dt) <= 0) { S.tSquirrel = between(10, 15) - Math.min(4, metres() / 200); callSquirrel(R() < 0.5 ? 1 : -1, between(0.24, 0.5) * H); }
+
+  /* the walker */
+  const key = { x: (keys.r ? 1 : 0) - (keys.l ? 1 : 0), y: (keys.d ? 1 : 0) - (keys.u ? 1 : 0) }, sp = 250 * u;
+  if (key.x || key.y) { const k = sp * dt / Math.hypot(key.x, key.y); p.tx = p.x + key.x * k; p.ty = p.y + key.y * k; }
+  p.tx = clamp(p.tx, 16 * u, W - 16 * u); p.ty = clamp(p.ty, 84, H - 40 * u);
+  const dx = p.tx - p.x, dy = p.ty - p.y, dl = Math.hypot(dx, dy), mv = Math.min(dl, sp * dt);
+  if (dl > 0.5) { p.x += dx / dl * mv; p.y += dy / dl * mv; }
+  p.a = lerp(p.a, clamp(dx / (60 * u), -0.6, 0.6), Math.min(1, dt * 8)); p.step += dt * (6 + mv / dt / (40 * u));
+
+  /* the dogs */
+  S.dogs.forEach((d, i) => {
+    const a = (i - (n - 1) / 2) * (n > 4 ? 0.36 : 0.46), L = d.L * u;
+    let gx = p.x + Math.sin(a) * L * 0.72, gy = p.y - Math.cos(a) * L * 0.72, fast = 150 * u;
+    d.wob += dt; gx += Math.sin(d.wob * 1.3 + i * 2) * 12 * u; gy += Math.cos(d.wob * 1.7 + i) * 8 * u;
+    if (d.heel > 0) { d.heel -= dt; gx = p.x + Math.sin(a) * 46 * u; gy = p.y - Math.cos(a) * 46 * u; fast = 420 * u; }
+    else if (d.bolt) {
+      const q = d.bolt; d.boltT -= dt; gx = q.x; gy = q.y; fast = 275 * u;
+      if (d.boltT <= 0 || q.gone) d.bolt = null;
+    } else {
+      let b = null, bd = 125 * u;
+      S.bones.forEach(o => { const q = dist(o.x, o.y, d.x, d.y); if (q < bd && dist(o.x, o.y, p.x, p.y) < L + 26 * u) { bd = q; b = o; } });
+      if (b) { gx = b.x; gy = b.y; fast = 215 * u; }
+    }
+    const ex = gx - d.x, ey = gy - d.y, el = Math.hypot(ex, ey) || 1, want = Math.min(fast, el * 6);
+    const k = Math.min(1, dt * 9); d.vx = lerp(d.vx, ex / el * want, k); d.vy = lerp(d.vy, ey / el * want, k);
+    d.x += d.vx * dt; d.y += d.vy * dt; d.run += dt * (5 + Math.hypot(d.vx, d.vy) / (14 * u));
+    S.dogs.forEach(o => { if (o !== d) { const q = dist(o.x, o.y, d.x, d.y); if (q < 24 * u && q > 0.01) { const m = (24 * u - q) * 0.25; d.x += (d.x - o.x) / q * m; d.y += (d.y - o.y) / q * m; } } });
+    const q = dist(d.x, d.y, p.x, p.y);               /* the leash goes tight: a bolting dog pulls you along */
+    if (q > L) { const over = q - L, pull = d.bolt ? 0.6 : 0.03, ux = (d.x - p.x) / q, uy = (d.y - p.y) / q; p.x += ux * over * pull; p.y += uy * over * pull; if (d.bolt) { p.tx += ux * over * pull; p.ty += uy * over * pull; } d.x -= ux * over * (1 - pull); d.y -= uy * over * (1 - pull); }
+    d.x = clamp(d.x, 10 * u, W - 10 * u); d.y = clamp(d.y, 60, H - 10 * u);
+    const sx = d.vx, sy = d.vy - pace() * 0.9; let da = Math.atan2(sy, sx) - d.a; da = Math.atan2(Math.sin(da), Math.cos(da)); d.a += da * Math.min(1, dt * 9);
+    S.bones.forEach(o => { if (!o.gone && dist(o.x, o.y, d.x, d.y) < 20 * u) grab(o); });
+  });
+
+  /* leashes: crossed for a second means a knot, one knot at a time */
+  S.calm = Math.max(0, S.calm - dt);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = S.dogs[i], b = S.dogs[j], k = i + '-' + j, c = S.cross[k] || (S.cross[k] = { t: 0, rest: 0, at: null });
+    c.rest = Math.max(0, c.rest - dt);
+    c.at = a.heel > 0 || b.heel > 0 ? null : meet(grip(i), a, grip(j), b);
+    c.t = c.at && !c.rest && !S.calm ? c.t + dt : Math.max(0, c.t - dt * 2);
+    if (c.t >= 1.1) { c.t = 0; c.rest = 4; S.calm = 1.8; Object.values(S.cross).forEach(o => { o.t = 0; }); tie(a, b, c.at); if (mode !== 'play') return; }
+  }
+
+  S.strays.forEach(o => { if (!o.gone && S.dogs.length < MAXPACK && dist(o.x, o.y, p.x, p.y) < 44 * u) { o.gone = true; addDog(o); hud(); } });
+
+  /* trees and benches are solid, and the park keeps moving */
+  S.solids.forEach(o => {
+    if (o.kind === 'bench') {                          /* a bench is wide and flat: you have to walk round it */
+      const hw = o.r * 1.5 + 10 * u, hh = 9 * u + 11 * u, ex = p.x - o.x, ey = p.y - o.y;
+      if (Math.abs(ex) < hw && Math.abs(ey) < hh) { if (hw - Math.abs(ex) < 6 * u) p.x = o.x + Math.sign(ex || 1) * hw; else p.y = o.y + (ey < 0 ? -hh : hh); }
+      return;
+    }
+    const q = dist(o.x, o.y, p.x, p.y), m = o.r + 12 * u; if (q < m) { const ux = q > 0.1 ? (p.x - o.x) / q : 0, uy = q > 0.1 ? (p.y - o.y) / q : 1; p.x = o.x + ux * m; p.y = o.y + uy * m; } });
+  if (p.y > H - 14 * u) { if (S.safe > 0 || ouch('Left behind!', 'Left behind!')) { SND.ouch(); backOnPath(); } if (mode !== 'play') return; }
+  p.x = clamp(p.x, 12 * u, W - 12 * u); p.y = Math.max(70, p.y);
+
+  for (const o of S.ponds) if (S.safe <= 0 && dist(o.x, o.y, p.x, p.y) < o.r - 4 * u) { SND.splash(); puff(p.x, p.y, '#9fdcff', 18); ouch('Splash! Straight into the pond.', 'Splash!'); if (mode !== 'play') return; backOnPath(); break; }
+
+  /* bikes: first the bell, then the bike */
+  for (const b of S.bikes) {
+    if (b.wait > 0) { b.wait -= dt; continue; }
+    b.x += b.dir * Math.max(340 * u, W * 0.5) * dt;
+    if (b.hit || S.safe > 0) continue;
+    let why = '';
+    if (dist(b.x, b.y, p.x, p.y) < 24 * u) why = 'A bike ran into you.';
+    else if (S.dogs.some(d => dist(b.x, b.y, d.x, d.y) < 22 * u)) why = 'A bike bumped a dog.';
+    else if (S.dogs.some((d, i) => toSegment(b.x, b.y, grip(i), d) < 11 * u)) why = 'A bike rode into a leash.';
+    if (why) { b.hit = true; SND.ouch(); puff(b.x, b.y, '#ffb3b3', 12); ouch(why, why.includes('leash') ? 'Leash!' : 'Crash!'); if (mode !== 'play') return; }
+  }
+  S.bikes = S.bikes.filter(b => b.wait > 0 || (b.x > -80 * u && b.x < W + 80 * u));
+
+  for (const q of S.squirrels) {
+    if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) chase(q); continue; }
+    q.x += q.dir * 205 * u * dt; q.y += Math.sin(S.t * 5 + q.ph) * 40 * u * dt; q.run += dt * 16;
+    if (q.x < -30 || q.x > W + 30) q.gone = true;
+  }
+  S.squirrels = S.squirrels.filter(q => !q.gone && q.y < H + 30);
+
+  S.bits.forEach(b => { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt + v; }); S.bits = S.bits.filter(b => b.t < b.life);
+  S.notes.forEach(o => { o.t += dt; o.y -= 26 * dt; }); S.notes = S.notes.filter(o => o.t < 1.5);
+  if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.add('off');
+  hud();
+}
+function grab(o){
+  o.gone = true; S.treats++; S.combo = Math.min(5, S.combo + 1); S.comboT = 2.6;
+  const pts = 10 * S.dogs.length * S.combo; S.score += pts;
+  SND.bone(S.combo); note('+' + pts, o.x, o.y - 10 * u, '#ffd166'); puff(o.x, o.y, '#fff3d0', 6);
+}
+function tie(a, b, at){
+  S.knots.push({ a, b }); a.L = Math.max(56, a.L * 0.84); b.L = Math.max(56, b.L * 0.84);
+  SND.knot(); note('Knot!', at ? at.x : S.p.x, at ? at.y : S.p.y, '#ff8f8f');
+  if (S.knots.length >= 4) { S.knots = []; S.dogs.forEach(d => { d.L = LEASH; d.heel = 0.6; }); S.safe = 0; SND.ouch(); ouch('Four knots tripped you up.', 'Tripped!'); }
+}
+function ringBike(y, dir){ SND.bell(); S.bikes.push({ x: dir > 0 ? -50 * u : W + 50 * u, y, dir, wait: 1.8, ph: R() * 6, hit: false }); }
+function callSquirrel(dir, y){ S.squirrels.push({ x: dir > 0 ? 14 * u : W - 14 * u, y, dir, wait: 0.7, ph: R() * 6, run: 0 }); }
+function chase(q){
+  const free = S.dogs.filter(d => d.heel <= 0).sort((a, b) => dist(a.x, a.y, q.x, q.y) - dist(b.x, b.y, q.x, q.y))[0];
+  if (free) { free.bolt = q; free.boltT = 2; SND.bark(); note('Squirrel!', free.x, free.y - 20 * u, '#ffd166'); }
+}
+
+/* ---------- numbers on the screen ---------- */
+function put(id, text){ if (S.shown[id] !== text) { S.shown[id] = text; $(id).textContent = text; } }
+function total(){ return S.score + metres(); }
+function hud(){
+  put('sc', String(total())); put('mt', metres() + ' m'); put('hp', '♥'.repeat(Math.max(0, S.hp)) + '♡'.repeat(3 - Math.max(0, S.hp)));
+  put('pk', '🐕 ×' + S.dogs.length); put('kn', 'Knots ' + '●'.repeat(S.knots.length) + '○'.repeat(4 - S.knots.length)); put('cb', S.combo > 1 ? 'Combo ×' + S.combo : '');
+  $('kn').classList.toggle('warn', S.knots.length >= 2);
+  const k = (S.tug / TUGWAIT).toFixed(2); if (S.shown.cd !== k) { S.shown.cd = k; $('tugBtn').style.setProperty('--cd', k); $('tugBtn').classList.toggle('ready', S.tug >= TUGWAIT); }
+}
+
+/* ---------- drawing ---------- */
+const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function park(){
+  g.fillStyle = '#2f6b3c'; g.fillRect(0, 0, W, H);
+  const band = 90 * u, off = S.way % (band * 2);
+  g.fillStyle = '#34744290'; for (let y = -band * 2 + off; y < H; y += band * 2) g.fillRect(0, y, W, band);
+  g.fillStyle = '#cdb48a'; g.beginPath();             /* the winding path */
+  const edge = (y, s) => W / 2 + s * W * 0.3 + Math.sin((y - S.way) / (170 * u)) * W * 0.045;
+  for (let y = -10; y <= H + 20; y += 20) g.lineTo(edge(y, -1), y);
+  for (let y = H + 20; y >= -10; y -= 20) g.lineTo(edge(y, 1), y);
+  g.fill(); g.strokeStyle = '#b3976a'; g.lineWidth = 3 * u; g.stroke();
+  const row = 46 * u, first = Math.floor(-S.way / row) - 1;
+  for (let k = first; k * row + S.way < H + row; k++) {   /* flowers and pebbles that belong to their own bit of ground */
+    const y = k * row + S.way, x = hash(k) * W, onPath = Math.abs(x - W / 2) < W * 0.32;
+    g.fillStyle = onPath ? '#b79c70' : ['#ffe08a', '#ffb3cd', '#e9f3ff'][Math.floor(hash(k + 9) * 3)];
+    g.beginPath(); g.arc(x, y, (onPath ? 2.4 : 3) * u, 0, TAU); g.fill();
+  }
+}
+function drawPond(o){
+  g.fillStyle = '#d8c594'; g.beginPath(); g.ellipse(o.x, o.y, o.r + 6 * u, o.r * 0.92 + 6 * u, 0, 0, TAU); g.fill();
+  g.fillStyle = '#3f93c4'; g.beginPath(); g.ellipse(o.x, o.y, o.r, o.r * 0.92, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2 * u;
+  for (let k = 0; k < 2; k++) { const q = (S.t * 0.35 + k * 0.5) % 1; g.globalAlpha = 1 - q; g.beginPath(); g.ellipse(o.x - o.r * 0.1, o.y, o.r * q * 0.85, o.r * q * 0.7, 0, 0, TAU); g.stroke(); }
+  g.globalAlpha = 1;
+  g.fillStyle = '#58b368'; g.beginPath(); g.arc(o.x + o.r * 0.45, o.y - o.r * 0.3, 9 * u, 0.4, TAU - 0.2); g.lineTo(o.x + o.r * 0.45, o.y - o.r * 0.3); g.fill();
+}
+function drawSolid(o){
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(o.x + 4 * u, o.y + 8 * u, o.r * 1.15, o.r * 0.9, 0, 0, TAU); g.fill();
+  if (o.kind === 'tree') {
+    g.fillStyle = o.tint < 0.5 ? '#1f5130' : '#27613a'; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + o.tint * 6; g.beginPath(); g.arc(o.x + Math.cos(a) * o.r * 0.6, o.y + Math.sin(a) * o.r * 0.6, o.r * 0.68, 0, TAU); g.fill(); }
+    g.fillStyle = '#3c8350'; g.beginPath(); g.arc(o.x - 4 * u, o.y - 5 * u, o.r * 0.62, 0, TAU); g.fill();
+  } else {
+    g.fillStyle = '#7a4d28'; g.fillRect(o.x - o.r * 1.5, o.y - 9 * u, o.r * 3, 18 * u); g.fillStyle = '#a56c3b'; for (let k = 0; k < 3; k++) g.fillRect(o.x - o.r * 1.5, o.y - 8 * u + k * 6 * u, o.r * 3, 4 * u);
+  }
+}
+function drawBone(o){
+  g.save(); g.translate(o.x, o.y); g.rotate(o.r); g.fillStyle = '#fffaf0'; g.strokeStyle = '#a98f66'; g.lineWidth = 1.5 * u;
+  const e = 7 * u, q = 4.2 * u; g.beginPath(); [[-e, -q * 0.7], [-e, q * 0.7], [e, -q * 0.7], [e, q * 0.7]].forEach(([x, y]) => { g.moveTo(x + q, y); g.arc(x, y, q, 0, TAU); }); g.stroke(); g.fill();
+  g.fillRect(-e, -3 * u, e * 2, 6 * u); g.restore();
+}
+function drawDog(d, sit){
+  const c = COATS[d.coat], wag = Math.sin((d.run || S.t * 7)) * 0.5;
+  g.save(); g.translate(d.x, d.y); g.rotate(d.a == null ? Math.PI / 2 : d.a); g.scale(u * 1.12, u * 1.12);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(-1, 3, 15, 9, 0, 0, TAU); g.fill();
+  g.strokeStyle = c.d; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-12, 0); g.quadraticCurveTo(-18, wag * 6, -21, wag * 13); g.stroke();
+  if (!sit) { const s = Math.sin(d.run) * 4; g.fillStyle = c.d; [[8, 7, s], [8, -7, -s], [-8, 7, -s], [-8, -7, s]].forEach(([x, y, k]) => { g.beginPath(); g.ellipse(x + k, y, 4, 2.6, 0, 0, TAU); g.fill(); }); }
+  g.fillStyle = c.c; g.beginPath(); g.ellipse(0, 0, 14, 8, 0, 0, TAU); g.fill();
+  g.fillStyle = c.leash; g.fillRect(8, -5.5, 3, 11);
+  g.fillStyle = c.c; g.beginPath(); g.arc(15, 0, 7.5, 0, TAU); g.fill(); g.beginPath(); g.ellipse(21, 0, 5, 3.8, 0, 0, TAU); g.fill();
+  g.fillStyle = c.d; g.beginPath(); g.ellipse(12, 7, 5, 3, 0.5, 0, TAU); g.ellipse(12, -7, 5, 3, -0.5, 0, TAU); g.fill();
+  g.fillStyle = '#1c1512'; g.beginPath(); g.arc(25, 0, 2, 0, TAU); g.arc(17, 3, 1.3, 0, TAU); g.arc(17, -3, 1.3, 0, TAU); g.fill();
+  g.restore();
+}
+function drawWalker(){
+  const p = S.p, s = Math.sin(p.step) * 4;
+  g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.scale(u * 1.1, u * 1.1);
+  if (S.safe > 0) g.globalAlpha = 0.72;
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(2, 5, 17, 11, 0, 0, TAU); g.fill();
+  g.fillStyle = '#26324d'; g.beginPath(); g.ellipse(-6, s, 5, 8, 0, 0, TAU); g.ellipse(6, -s, 5, 8, 0, 0, TAU); g.fill();
+  g.fillStyle = '#ff7aa2'; g.beginPath(); g.ellipse(0, 0, 15, 9, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#e2a980'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -3); g.lineTo(-3, -12); g.moveTo(10, -3); g.lineTo(3, -12); g.stroke();
+  g.fillStyle = '#ffd166'; g.beginPath(); g.arc(0, 0, 8.5, 0, TAU); g.fill(); g.fillStyle = '#e0ab38'; g.beginPath(); g.ellipse(0, -7, 7, 4, 0, 0, TAU); g.fill();
+  g.restore();
+}
+function drawLeashes(){
+  S.dogs.forEach((d, i) => {
+    const a = grip(i), L = d.L * u, q = dist(a.x, a.y, d.x, d.y), sag = clamp(L - q, 0, 40 * u) * 0.35;
+    const mx = (a.x + d.x) / 2, my = (a.y + d.y) / 2 + sag;
+    g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 5 * u; g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(mx, my + 2, d.x, d.y); g.stroke();
+    g.strokeStyle = COATS[d.coat].leash; g.lineWidth = 3 * u; g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(mx, my, d.x, d.y); g.stroke();
+  });
+  Object.values(S.cross).forEach(c => {                /* a ring fills up while two leashes stay crossed */
+    if (!c.at || c.t <= 0.05) return;
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 6 * u; g.beginPath(); g.arc(c.at.x, c.at.y, 13 * u, 0, TAU); g.stroke();
+    g.strokeStyle = '#ff6b6b'; g.lineWidth = 4 * u; g.beginPath(); g.arc(c.at.x, c.at.y, 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, c.t / 1.1)); g.stroke();
+  });
+  S.knots.forEach((k, n) => {
+    const i = S.dogs.indexOf(k.a), j = S.dogs.indexOf(k.b); if (i < 0 || j < 0) return;
+    const a = grip(i), b = grip(j), f = 0.34 + (n % 4) * 0.1, x = (lerp(a.x, k.a.x, f) + lerp(b.x, k.b.x, f)) / 2, y = (lerp(a.y, k.a.y, f) + lerp(b.y, k.b.y, f)) / 2;
+    g.fillStyle = '#7a3b3b'; g.beginPath(); g.arc(x, y, 7.5 * u, 0, TAU); g.fill(); g.strokeStyle = '#ffd9d9'; g.lineWidth = 2 * u;
+    g.beginPath(); g.arc(x - 2 * u, y, 3.4 * u, 0, TAU); g.moveTo(x + 5.4 * u, y); g.arc(x + 2 * u, y, 3.4 * u, 0, TAU); g.stroke();
+  });
+}
+function drawLane(b){
+  const hh = 24 * u; g.fillStyle = 'rgba(70,74,84,.55)'; g.fillRect(0, b.y - hh, W, hh * 2);
+  g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 2 * u; g.setLineDash([12 * u, 12 * u]); g.beginPath(); g.moveTo(0, b.y - hh); g.lineTo(W, b.y - hh); g.moveTo(0, b.y + hh); g.lineTo(W, b.y + hh); g.stroke(); g.setLineDash([]);
+  if (b.wait > 0) {
+    const x = b.dir > 0 ? 30 * u : W - 30 * u; g.fillStyle = '#ffd166'; g.beginPath(); g.arc(x, b.y, 17 * u, 0, TAU); g.fill();
+    g.fillStyle = '#2a1a00'; g.beginPath(); g.moveTo(x + b.dir * 10 * u, b.y); g.lineTo(x - b.dir * 6 * u, b.y - 9 * u); g.lineTo(x - b.dir * 6 * u, b.y + 9 * u); g.fill();
+  }
+}
+function drawBike(b){
+  if (b.wait > 0) return;
+  g.save(); g.translate(b.x, b.y); g.scale(b.dir * u * 1.15, u * 1.15);
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 13, 24, 5, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#20242e'; g.lineWidth = 3; g.beginPath(); g.arc(-14, 6, 8, 0, TAU); g.moveTo(22, 6); g.arc(14, 6, 8, 0, TAU); g.stroke();
+  g.strokeStyle = '#e25555'; g.beginPath(); g.moveTo(-14, 6); g.lineTo(-3, -4); g.lineTo(11, -5); g.lineTo(14, 6); g.moveTo(-3, -4); g.lineTo(2, 7); g.lineTo(11, -5); g.stroke();
+  g.strokeStyle = '#4f8dff'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-4, -8); g.lineTo(4, -20); g.stroke(); g.strokeStyle = '#e2a980'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(4, -17); g.lineTo(12, -8); g.stroke();
+  g.fillStyle = '#5ee6a8'; g.beginPath(); g.arc(7, -26, 6, 0, TAU); g.fill(); g.restore();
+}
+function drawSquirrel(q){
+  g.save(); g.translate(q.x, q.y + (q.wait > 0 ? 0 : -Math.abs(Math.sin(q.run)) * 5 * u)); g.scale(q.dir * u * 1.2, u * 1.2);
+  g.fillStyle = '#8a4b22'; g.beginPath(); g.ellipse(-10, -5, 5, 10, -0.5, 0, TAU); g.fill();
+  g.fillStyle = '#b0652f'; g.beginPath(); g.ellipse(0, 0, 9, 5.5, 0, 0, TAU); g.fill(); g.beginPath(); g.arc(9, -4, 4.6, 0, TAU); g.fill();
+  g.fillStyle = '#1c1512'; g.beginPath(); g.arc(11, -5, 1.2, 0, TAU); g.fill(); g.restore();
+  if (q.wait > 0) { g.fillStyle = '#ffd166'; g.font = '900 ' + Math.round(24 * u) + 'px Segoe UI, sans-serif'; g.textAlign = 'center'; g.fillText('!', q.x + q.dir * 4 * u, q.y - 20 * u); }
+}
+function draw(){
+  g.save();
+  if (S.shake > 0) g.translate(Math.sin(S.t * 60) * 3 * u * S.shake / 0.3, 0);
+  park(); S.ponds.forEach(drawPond); S.bikes.forEach(drawLane); S.bones.forEach(o => { if (!o.gone) drawBone(o); });
+  S.strays.forEach(o => { drawDog({ x: o.x, y: o.y, a: Math.PI / 2, coat: o.coat }, true); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(o.x, o.y - 30 * u, 11 * u, 0, TAU); g.fill(); g.fillStyle = '#1d3a28'; g.font = '900 ' + Math.round(16 * u) + 'px Segoe UI, sans-serif'; g.textAlign = 'center'; g.fillText('?', o.x, o.y - 24.5 * u); });
+  drawLeashes(); S.dogs.forEach(d => drawDog(d)); drawWalker(); S.solids.forEach(drawSolid); S.squirrels.forEach(drawSquirrel); S.bikes.forEach(drawBike);
+  S.bits.forEach(b => { g.globalAlpha = clamp(1 - b.t / b.life, 0, 1); g.fillStyle = b.col; g.beginPath(); g.arc(b.x, b.y, 3 * u, 0, TAU); g.fill(); }); g.globalAlpha = 1;
+  g.textAlign = 'center'; g.lineJoin = 'round';
+  S.notes.forEach(o => { g.globalAlpha = clamp((1.5 - o.t) * 2, 0, 1); g.font = '900 ' + Math.round(18 * u) + 'px Segoe UI, sans-serif'; g.strokeStyle = 'rgba(8,18,12,.85)'; g.lineWidth = 4; g.strokeText(o.text, o.x, o.y); g.fillStyle = o.col; g.fillText(o.text, o.x, o.y); }); g.globalAlpha = 1;
+  g.restore();
+}
+
+/* ---------- one loop for the whole visit ---------- */
+let last = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = clamp((now - last) / 1000, 0, 0.034); last = now;
+  if (mode === 'play' && dt > 0) { step(dt); draw(); }
+}
+
+/* ---------- screens ---------- */
+let lockT = -999; const settle = () => { lockT = performance.now(); }, soon = () => performance.now() - lockT < 450;
+function screen(id){ ['startOv', 'overOv', 'pauseOv'].forEach(k => $(k).classList.toggle('show', k === id)); $('tugBtn').style.visibility = $('btns').style.visibility = id ? 'hidden' : 'visible'; settle(); }
+function begin(){ audio(); newWalk(); keys.l = keys.r = keys.u = keys.d = false; drag = null; mode = 'play'; screen(null); draw(); }
+function finish(){
+  mode = 'over'; SND.over();
+  const sc = total(), record = sc > best;
+  if (record) { best = sc; try { localStorage.setItem('cowork-packwalk-best', String(best)); } catch (e) {} setTimeout(SND.best, 700); }
+  $('overTitle').textContent = 'Walk Over!'; $('newBest').style.display = record ? 'block' : 'none';
+  $('oScore').textContent = sc; $('oDist').textContent = metres() + ' m'; $('oTreats').textContent = S.treats; $('oPack').textContent = S.packMax;
+  $('oBest').textContent = S.why + (record ? '' : ' Your best is ' + best + '.');
+  draw(); screen('overOv');
+}
+function pause(){ if (mode !== 'play') return; mode = 'pause'; unask(); screen('pauseOv'); }
+function resume(){ if (mode !== 'pause') return; mode = 'play'; drag = null; screen(null); }
+const on = (id, fn) => $(id).addEventListener('click', e => { if (!soon()) fn(e); });
+on('startBtn', begin); on('againBtn', begin); on('resumeBtn', resume); on('pauseBtn', pause);
+let askT = 0, askTimer = 0;
+function unask(){ askT = 0; clearTimeout(askTimer); $('restartBtn').textContent = 'Restart Walk'; }
+on('restartBtn', () => { const n = performance.now(); if (!askT) { askT = n; $('restartBtn').textContent = 'Tap again to restart'; askTimer = setTimeout(unask, 3500); return; } if (n - askT < 700) return; unask(); begin(); });
+function drawMute(){ $('muteBtn').textContent = muted ? '🔇' : '🔊'; $('muteBtn').setAttribute('aria-label', muted ? 'Sound on' : 'Mute'); }
+function flipMute(){ muted = !muted; audio(); if (out) out.gain.value = muted ? 0 : 0.5; drawMute(); try { localStorage.setItem('cowork-packwalk-mute', muted ? '1' : '0'); } catch (e) {} }
+$('muteBtn').addEventListener('click', flipMute);
+$('tugBtn').addEventListener('pointerdown', e => { e.preventDefault(); tug(); });
+$('tugBtn').addEventListener('click', e => { if (!e.detail) tug(); });
+
+/* ---------- hands ---------- */
+const keys = { l: false, r: false, u: false, d: false }; let drag = null;
+cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+cv.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id || mode !== 'play') return; S.p.tx = clamp(S.p.tx + (e.clientX - drag.x) * 1.25, 0, W); S.p.ty = clamp(S.p.ty + (e.clientY - drag.y) * 1.25, 0, H); drag.x = e.clientX; drag.y = e.clientY; });
+['pointerup', 'pointercancel'].forEach(k => cv.addEventListener(k, e => { if (drag && e.pointerId === drag.id) drag = null; }));
+const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+window.addEventListener('keydown', e => {
+  if (e.code === 'KeyM' && !e.repeat) { flipMute(); return; }
+  if (e.code === 'KeyP' && !e.repeat) { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return; }
+  if (mode !== 'play') return;
+  if (KEY[e.code]) { keys[KEY[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tug(); }
+});
+window.addEventListener('keyup', e => { if (KEY[e.code]) keys[KEY[e.code]] = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('blur', pause);
+window.addEventListener('resize', () => { fit(); if (S) draw(); });
+
+fit(); drawMute(); newWalk(); draw(); screen('startOv'); lockT = -999;
+if (best) $('bestLine').textContent = 'Your best: ' + best;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
