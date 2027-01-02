@@ -487,7 +487,7 @@ function stray(){
 
 function step(dt){
   const p = S.p, v = pace() * dt, n = S.dogs.length, far = left() > H * 0.8, m = metres();
-  S.t += dt; S.way += v; S.edge += v; S.safe = Math.max(0, S.safe - dt); S.shake = Math.max(0, S.shake - dt); S.slow = Math.max(0, S.slow - dt);
+  S.t += dt; S.way += v; if (S.edge > -1e8) S.edge += v; S.safe = Math.max(0, S.safe - dt); S.shake = Math.max(0, S.shake - dt); S.slow = Math.max(0, S.slow - dt);
   S.tug = Math.min(TUGWAIT, S.tug + dt);
   if (S.comboT > 0 && (S.comboT -= dt) <= 0) S.combo = 0;
   ['bones', 'ponds', 'solids', 'strays', 'bikes', 'squirrels', 'spots', 'crits'].forEach(k => S[k].forEach(o => { o.y += v; }));
@@ -495,7 +495,7 @@ function step(dt){
   S.solids = S.solids.filter(o => o.y < H + 50); S.strays = S.strays.filter(o => o.y < H + 40 && !o.gone); S.crits = S.crits.filter(o => o.y < H + 40 && !o.gone);
 
   /* Free Walk wanders from place to place */
-  if (!adv && S.edge > H) { const q = PLACES[Math.floor(m / 220) % PLACES.length]; if (q !== S.here) { S.was = S.here; S.here = q; S.edge = 0; note(q.name + '!', W / 2, 130, '#ffd166'); } }
+  if (!adv && (S.edge > H || S.edge < -1e8)) { const q = PLACES[Math.floor(m / 120) % PLACES.length]; if (q !== S.here) { S.was = S.here; S.here = q; S.edge = 0; note(q.name + '!', W / 2, 130, '#ffd166'); } }
 
   /* what the walk brings */
   if (S.way > S.nBone) { S.nBone = S.way + between(70, 125) * u; const x = place(22 * u, 0.14, 0.86, -20); if (x !== null) S.bones.push({ x, y: -20, r: R() * 3 }); }
@@ -508,7 +508,7 @@ function step(dt){
     if (clear(x, -r - 10, r + 10 * u)) S.ponds.push({ x, y: -r - 10, r });
   }
   if (far && S.way > S.nSpot * u) { S.nSpot += (adv ? between(15, 22) : between(28, 46)) * PX_M; const l = adv ? P.spots : S.here.spots.concat(m > 300 ? ['mud'] : []); addSpot(l[S.turn++ % l.length], -62 * u); }
-  const rolls = adv ? P.rolls : ['bike'].concat(m > 120 ? S.here.rolls : []), crits = adv ? P.crit : S.here.crit;
+  const rolls = adv ? P.rolls : ['bike'].concat(m > 100 ? S.here.rolls : []), crits = adv ? P.crit : S.here.crit;
   if (far && rolls.length && (adv ? m >= 14 : m >= 40) && (S.tBike -= dt) <= 0) { S.tBike = adv ? between(9, 13) : between(11, 16) - Math.min(5, m / 160); roll(any(rolls), between(0.16, 0.42) * H, R() < 0.5 ? 1 : -1); }
   if (far && m >= 22 && (S.tSquirrel -= dt) <= 0) { S.tSquirrel = adv ? between(17, 24) : between(10, 15) - Math.min(4, m / 200); callSquirrel(R() < 0.5 ? 1 : -1, between(0.24, 0.5) * H); }
   if (far && crits.length && (S.tCrit -= dt) <= 0) { S.tCrit = adv ? between(13, 18) : between(18, 28); const dir = R() < 0.5 ? 1 : -1; S.crits.push({ kind: any(crits), x: dir > 0 ? -20 * u : W + 20 * u, y: between(0.12, 0.3) * H, dir, t: 0, gone: false, bumped: false }); }
@@ -612,7 +612,7 @@ function step(dt){
       if (d) { b.hit = true; b.dir = -b.dir; S.score += 30; SND.bop(); note('Bop! ', d.x, d.y - 24 * u, '#5ee6a8'); continue; }
       if (dist(b.x, b.y, p.x, p.y) < 28 * u) why = 'The beach ball bonked you.';
     } else if (dist(b.x, b.y, p.x, p.y) < 24 * u) why = { bike: 'A bike ran into you.', skate: 'A skateboard ran into you.', snowball: 'A giant snowball got you.' }[b.kind];
-    else if (adv) { const d = S.dogs.find(o => dist(b.x, b.y, o.x, o.y) < 20 * u); if (d && !d.wet) { d.wet = 0.7; d.heel = 0.5; d.bolt = null; SND.bop(); note('Boop!', d.x, d.y - 24 * u, '#ffd166'); } }   /* in the places only the walker can lose a heart */
+    else if (adv) { const d = S.dogs.find(o => gift(o) !== 'tiny' && dist(b.x, b.y, o.x, o.y) < 20 * u); if (d && !d.wet) { d.wet = 0.7; d.heel = 0.5; d.bolt = null; SND.bop(); note('Boop!', d.x, d.y - 24 * u, '#ffd166'); } }   /* in the places only the walker can lose a heart */
     else if (S.dogs.some(d => gift(d) !== 'tiny' && dist(b.x, b.y, d.x, d.y) < 22 * u)) why = { bike: 'A bike', skate: 'A skateboard', snowball: 'A snowball' }[b.kind] + ' bumped a dog.';
     else if (!adv && b.kind !== 'snowball' && S.dogs.some((d, i) => toSegment(b.x, b.y, grip(i), d) < 11 * u)) why = (b.kind === 'bike' ? 'A bike' : 'A skateboard') + ' rode into a leash.';
     if (why) { b.hit = true; SND.ouch(); puff(b.x, b.y, b.kind === 'snowball' ? '#ffffff' : '#ffb3b3', 12); ouch(why, why.includes('leash') ? 'Leash!' : 'Bonk!'); if (mode !== 'play') return; }
@@ -654,7 +654,7 @@ function total(){ return S.score + metres(); }
 function hud(){
   const hearts = '♥'.repeat(Math.max(0, S.hp)) + '♡'.repeat(S.hpMax - Math.max(0, S.hp));
   if (adv) {
-    put('hp2', hearts); put('gDog', '🐕 ' + S.dogs.length + '/' + WANT_DOGS); put('gBone', '🦴 ' + S.treats + '/' + WANT_BONES);
+    put('hp2', hearts); put('gDog', '🐕 ' + S.dogs.length + (S.dogs.length >= WANT_DOGS ? ' ⭐' : '/' + WANT_DOGS)); put('gBone', '🦴 ' + S.treats + (S.treats >= WANT_BONES ? ' ⭐' : '/' + WANT_BONES));
     $('gDog').classList.toggle('got', S.dogs.length >= WANT_DOGS); $('gBone').classList.toggle('got', S.treats >= WANT_BONES);
     const q = clamp(S.way / (P.len * PX_M * u), 0, 1).toFixed(3); if (S.shown.q !== q) { S.shown.q = q; $('bar').style.width = $('me').style.left = q * 100 + '%'; }
   } else {
