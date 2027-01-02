@@ -56,8 +56,15 @@ button.big { min-height: 54px; padding: 0 30px; font-size: 18px; border: none; c
 #top { background: linear-gradient(180deg, rgba(5,6,10,.75), rgba(5,6,10,0)); }
 .card > div:has(> .big) { position: sticky; bottom: 10px; z-index: 2; }
 .card button.big { box-shadow: 0 8px 26px 8px rgba(0,0,0,.6); }
-@media (max-width: 359px) { #btns { gap: 4px; } #btns button { padding-left: 6px; padding-right: 6px; min-width: 0; font-size: 12px; } #btns #bf { flex: 1 0 84px; font-size: 16px; } .spacer { display: none; } }
+@media (max-width: 379px) { #btns { gap: 4px; } #btns button { padding-left: 6px; padding-right: 6px; min-width: 0; font-size: 12px; } #btns #bf { flex: 1 0 84px; font-size: 16px; } .spacer { display: none; } }
 #pips { white-space: normal; text-align: center; }
+.card > div:has(> .big) { background: #10142a; padding: 6px 0 2px; }
+.lvs { display: flex; gap: 6px; max-width: 360px; margin: 0 auto; }
+.lvs button { flex: 1; min-width: 0; padding: 4px; line-height: 1.25; }
+.lvs small { display: block; font-weight: 600; font-size: 12px; color: var(--mut); }
+.lvs button[aria-pressed="true"] { border-color: var(--a); background: rgba(255,179,71,.2); }
+.lvs button[aria-pressed="true"] small { color: var(--ink); }
+.card .say { margin: 5px 0 0; font-size: 13px; }
 #bf:disabled, #br:disabled { opacity: .5; }
 @media (orientation:landscape) and (max-height:500px) { #ov { align-items: flex-start; overflow-y: auto; } .card { max-height: none; overflow: visible; margin: auto; } #bot { flex-direction: row; align-items: flex-end; } #wind { flex: 1; } #btns { flex: none; } .spacer { display: none; } .wc { font-size: 11px; padding: 3px 4px; } }
 </style>
@@ -133,10 +140,10 @@ function hush(freq, len, vol){
 }
 const SND = {
   fire: () => { hush(620, 0.16, 0.8); tone(170, 70, 0.16, 0.6); },
-  empty: () => tone(180, 150, 0.06, 0.3, 'square'),
+  empty: () => tone(180, 150, 0.06, 0.42),
   hit: () => { tone(330, 300, 0.25, 0.5); tone(495, 480, 0.2, 0.25, 'sine'); hush(500, 0.1, 0.4); },
   core: () => [392, 587, 784].forEach((f, i) => tone(f, f, 0.24, 0.42, 'triangle', i * 0.07)),
-  block: () => { tone(150, 110, 0.14, 0.5, 'square'); },
+  block: () => { tone(165, 105, 0.16, 0.6); hush(420, 0.07, 0.3); },
   miss: () => hush(380, 0.18, 0.35),
   load: () => { tone(240, 220, 0.06, 0.35); tone(300, 280, 0.07, 0.4, 'triangle', 0.16); },
   clear: () => [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.32, 0.38, 'triangle', i * 0.11)),
@@ -144,24 +151,36 @@ const SND = {
 };
 
 /* ---------- state ---------- */
-let S = null, mode = 'start', best = 0;
-try { best = parseInt(localStorage.getItem('cowork-mesalongshot-best') || '0', 10) || 0; } catch (e) {}
+/* 2 Jan 2027: three levels. Medium is the game as it always was, and keeps the old best score.
+   gust = top wind on a stage, far = longest range, pel = pellets for a stage, go = how fast they move, up = how long pop-ups stay */
+const LV = {
+  easy: { name: 'Easy', say: 'Closer bots, light wind. A green mark shows where to aim.', gust: n => Math.min(2.5, 0.6 + n * 0.25), far: n => Math.min(620, 380 + n * 40), pel: (need, n) => need * 4 + 6, go: 0.6, up: 1.5, guide: true },
+  medium: { name: 'Medium', say: 'Real wind, moving bots. You pick the right mark.', gust: n => Math.min(7, 1.5 + n * 0.8), far: n => Math.min(900, 420 + n * 90), pel: (need, n) => need * 3 + (n <= 2 ? 5 : 3), go: 1, up: 1 },
+  hard: { name: 'Hard', say: 'Far bots, strong wind, few pellets. No numbers from the spotter.', gust: n => Math.min(11, 3 + n * 1.1), far: n => Math.min(900, 600 + n * 75), pel: (need, n) => need * 2 + 2, go: 1.45, up: 0.75, vague: true }
+};
+let S = null, mode = 'start', best = 0, level = 'medium';
+const bestKey = k => 'cowork-mesalongshot-best' + (k === 'medium' ? '' : '-' + k);
+const bestOf = k => { try { return parseInt(localStorage.getItem(bestKey(k)) || '0', 10) || 0; } catch (e) { return 0; } };
+function setLevel(k){ level = LV[k] ? k : 'medium'; best = bestOf(level); try { localStorage.setItem('cowork-mesalongshot-level', level); } catch (e) {} }
+try { level = localStorage.getItem('cowork-mesalongshot-level') || 'medium'; } catch (e) {}
+if (!LV[level]) level = 'medium';
+best = bestOf(level);
 function newRun(){
   S = { stage: 0, score: 0, streak: 0, shots: 0, hits: 0, cores: 0, long: 0, aim: { x: 0, y: 2 }, zoom: 1, t: 0, bots: [], shot: [], wind: [], marks: [], bits: [], call: '', callT: 0, mag: MAG, left: 0, load: 0, kick: 0, bestWas: best, shown: {} };
 }
 const isBoss = s => s % 5 === 0;
 function startStage(n){
   S.stage = n; S.bots = []; S.shot = []; S.marks = []; S.bits = []; S.t = 0; S.load = 0; S.mag = MAG; S.call = ''; S.callT = 0;
-  const gust = n === 1 ? 0 : Math.min(7, 1.5 + n * 0.8);
+  const L = LV[level], gust = n === 1 ? 0 : L.gust(n);
   S.wind = ZONES.map(() => { const w = gust ? between(0.4, 1) * gust * (R() < 0.5 ? -1 : 1) : 0; return { w, to: w, max: gust, next: between(7, 12) }; });
   const list = isBoss(n) ? ['walker'] : n === 1 ? ['stand', 'stand', 'stand', 'stand'] : n === 2 ? ['stand', 'stand', 'stand', 'stand', 'stand'] : n === 3 ? ['stand', 'sled', 'sled', 'sled', 'stand'] : n === 4 ? ['sled', 'balloon', 'balloon', 'popup', 'popup']
     : Array.from({ length: Math.min(8, 4 + Math.floor(n / 3)) }, (_, i) => ['sled', 'balloon', 'popup', 'sled', 'stand'][(i + n) % 5]);
-  const far = Math.min(900, 420 + n * 90);
+  const far = L.far(n);
   S.slots = list.map((_, i) => i);                                 /* everyone gets their own place, so nobody starts in front of anybody */
   for (let i = S.slots.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [S.slots[i], S.slots[j]] = [S.slots[j], S.slots[i]]; }
   list.forEach((kind, i) => S.bots.push(makeBot(kind, i, list.length, far)));
   const need = isBoss(n) ? 3 * (1 + Math.floor(n / 10)) : list.length;
-  S.left = need * 3 + (n <= 2 ? 5 : 3);                           /* pellets for the whole stage */
+  S.left = L.pel(need, n);                          /* pellets for the whole stage */
   hud(true); fit();
 }
 function makeBot(kind, i, n, far){
@@ -172,6 +191,7 @@ function makeBot(kind, i, n, far){
   if (kind === 'balloon') { b.h = between(5, 9); b.v = between(0.8, 1.3); }
   if (kind === 'popup') { b.upFor = between(4.2, 5.4); b.downFor = between(1.6, 2.4); }
   if (kind === 'walker') { b.x = -12; b.h = 7; b.size = 6; b.v = 1.1 + S.stage * 0.03; b.cores = [-1, 0, 1].map(k => ({ k, hp: 1 + Math.floor(S.stage / 10), open: false })); }
+  const L = LV[level]; if (b.v) b.v *= L.go; if (b.upFor) b.upFor *= L.up;
   return b;
 }
 const spot = b => ({ x: b.x, y: mil(EYE - b.h, b.r) });             /* where a bot's middle is, in mils */
@@ -227,11 +247,12 @@ function blocked(where){ S.streak = 0; SND.block(); S.marks.push({ x: where.x, y
 function missed(p){
   S.streak = 0; SND.miss();
   if (!p.near) { tell('MISS: nothing was up at that range', '#ffb0b0'); return; }
-  const n = p.near, say = [];                                       /* where the pellet went, so you know which way to correct */
-  if (Math.abs(n.dy) >= 0.3) say.push((n.dy > 0 ? 'LOW ' : 'HIGH ') + Math.abs(n.dy).toFixed(1));
-  if (Math.abs(n.dx) >= 0.3) say.push((n.dx > 0 ? 'RIGHT ' : 'LEFT ') + Math.abs(n.dx).toFixed(1));
+  const n = p.near, say = [], far = LV[level].vague ? () => '' : d => ' ' + Math.abs(d).toFixed(1);
+                                       /* where the pellet went, so you know which way to correct */
+  if (Math.abs(n.dy) >= 0.3) say.push((n.dy > 0 ? 'LOW' : 'HIGH') + far(n.dy));
+  if (Math.abs(n.dx) >= 0.3) say.push((n.dx > 0 ? 'RIGHT' : 'LEFT') + far(n.dx));
   S.lastMiss = { dx: n.dx, dy: n.dy }; S.marks.push({ x: n.x, y: n.y, t: 0, text: '', col: '#ff9a9a', miss: true });
-  tell('MISS at ' + n.r + ' m: ' + (say.join(', ') || 'by a hair') + ' mils', '#ffb0b0');
+  tell('MISS at ' + n.r + ' m: ' + (say.join(', ') || 'by a hair') + (say.length && !LV[level].vague ? ' mils' : ''), '#ffb0b0');
 }
 function tell(text, col){ S.call = text; S.callCol = col; S.callT = 4; }
 
@@ -339,6 +360,13 @@ function reticle(){
     if (S.zoom === 2 || r % 200 === 0 || k > 9) { g.strokeStyle = 'rgba(5,6,10,.8)'; g.lineWidth = 3; g.strokeText(r / 100, CX + q + 4, y + 4); g.fillStyle = '#ffe9a8'; g.fillText(r / 100, CX + q + 4, y + 4); }
   }
   g.fillStyle = '#ff5f7e'; g.beginPath(); g.arc(CX, CY, 2.2, 0, TAU); g.fill();
+  const b = LV[level].guide && guided();                            /* Easy: the mark to put on the nearest bot lights up green */
+  if (b) { const y = CY + dropAt(b.r) * k; g.strokeStyle = '#06251a'; g.lineWidth = 8; g.beginPath(); g.moveTo(CX - 17, y); g.lineTo(CX + 17, y); g.stroke(); g.strokeStyle = '#5dffa8'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(CX - 15, y); g.lineTo(CX + 15, y); g.stroke(); }
+}
+function guided(){                                                  /* whichever bot its own mark is closest to */
+  let hit = null, near = 1e9;
+  for (const b of S.bots) { if (b.dead || (b.kind === 'popup' && !b.up)) continue; const s = b.kind === 'walker' ? nearestCore(b, { ax: S.aim.x, ay: S.aim.y + dropAt(b.r) }) : spot(b), d = Math.hypot(s.x - S.aim.x, s.y - S.aim.y - dropAt(b.r)); if (d < near) { near = d; hit = b; } }
+  return hit;
 }
 function draw(){
   scene(); flags(2); flags(1); flags(0);
@@ -351,15 +379,15 @@ function draw(){
   S.marks.forEach(m => { const x = sx(m.x), y = sy(m.y); if (m.miss) { g.globalAlpha = clamp((3.5 - m.t) / 1.5, 0, 1); g.strokeStyle = m.col; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x - 6, y - 6); g.lineTo(x + 6, y + 6); g.moveTo(x + 6, y - 6); g.lineTo(x - 6, y + 6); g.stroke(); } else { g.globalAlpha = clamp((1.3 - m.t) * 2, 0, 1); label(m.text, x, y - 20 - m.t * 22, m.col, 18); } g.globalAlpha = 1; });
   reticle();
   if (S.callT > 0) { const size = W < 420 ? 14 : 17, y = Math.max(($('top').offsetHeight || 60) + 22, 60); g.globalAlpha = clamp(S.callT, 0, 1); label(S.call, CX, y, S.callCol, size); g.globalAlpha = 1; }
-  else if (S.stage === 1 && !S.shots) label('Put the mark that matches the range on the bot', CX, Math.max(($('top').offsetHeight || 60) + 22, 60), '#ffe9a8', W < 420 ? 13 : 16);
+  else if (S.stage === 1 && !S.shots) label(LV[level].guide ? 'Put the green mark on the bot' : 'Put the mark that matches the range on the bot', CX, Math.max(($('top').offsetHeight || 60) + 22, 60), '#ffe9a8', W < 420 ? 13 : 16);
 }
 let last = 0;
 function frame(now){ requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 0.034); last = now; if (mode === 'play' && dt > 0) { step(dt); if (mode === 'play') draw(); } }
 
 /* ---------- screens ---------- */
 let lockT = -999; const settle = () => { lockT = performance.now(); }, soon = () => performance.now() - lockT < 450;
-function card(html, buttons){
-  $('card').innerHTML = html + buttons.map((b, i) => '<div><button class="' + (i ? 'quiet' : 'big') + '" id="' + b[0] + '">' + b[1] + '</button></div>').join('');
+function card(html, buttons, above){
+  $('card').innerHTML = html + buttons.map((b, i) => '<div>' + (i ? '' : above || '') + '<button class="' + (i ? 'quiet' : 'big') + '" id="' + b[0] + '">' + b[1] + '</button></div>').join('');
   buttons.forEach(b => $(b[0]).addEventListener('click', () => { if (!soon()) b[2](); }));
   $('ov').classList.remove('hidden'); $('bot').style.visibility = 'hidden'; $('card').scrollTop = 0; settle();
 }
@@ -373,22 +401,26 @@ function title(){
     '<li><b>Your spotter calls every miss.</b> "LOW 2.0" means aim 2 mils higher next time.</li>' +
     '<li>Glowing cores pay double. Hits in a row build to x5. Pellets are limited.</li></ul>' +
     '<div class="ctl"><b>Touch:</b> drag anywhere to aim, then FIRE.<br><b>Mouse:</b> move, click to fire, right-click to reload.<br><b>Keys:</b> arrows or WASD aim (Shift for fine), Space fires, R reload, Z zoom, P pause, M mute.</div>' +
-    (best ? '<p class="hi">Your best: ' + best + '</p>' : ''), [['go', 'Start', begin]]);
+    '', [['go', 'Start', begin]],
+    '<div class="lvs" role="group" aria-label="Level">' + Object.keys(LV).map(k => '<button data-lv="' + k + '">' + LV[k].name + '<small>' + (bestOf(k) ? 'Best ' + bestOf(k) : 'New') + '</small></button>').join('') + '</div><p class="say" id="say"></p>');
+  const show = () => { document.querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lv === level))); $('say').textContent = LV[level].say; put('bs', String(best)); };
+  document.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => { setLevel(b.dataset.lv); show(); }));
+  show();
 }
 function begin(){ audio(); newRun(); startStage(1); play(); }
 function stageDone(){
   const spare = S.left, bonus = spare * 20; S.score += bonus; keepBest(); mode = 'between'; SND.clear(); hud(); draw();
-  const n = S.stage + 1, news = { 2: 'The wind wakes up. Watch the flags in all three zones.', 3: 'Sled-bots slide along the ground. Aim ahead of them.', 4: 'Balloon-bots rise and pop-up bots hide. Time your shot.', 5: 'The Tri-Core Walker is coming. Its shutters open one core at a time.' }[n] || (isBoss(n) ? 'The Tri-Core Walker is back, and tougher.' : 'They are farther out, and the wind is stronger.');
+  const n = S.stage + 1, news = { 2: 'The wind wakes up. Watch the flags in all three zones.', 3: 'Sled-bots slide along the ground. Aim ahead of them.', 4: 'Balloon-bots rise and pop-up bots hide. Time your shot.', 5: 'The Tri-Core Walker is coming. Its shutters open one core at a time.' }[n] || (isBoss(n) ? 'The Tri-Core Walker is back.' : 'The next bunch of bots is rolling in.');
   card('<h2>Stage ' + S.stage + ' clear!</h2><div class="stats"><span>Pellets left</span><b>' + spare + '</b><span>Bonus</span><b>+' + bonus + '</b><span>Score</span><b>' + S.score + '</b></div><p>' + news + '</p>', [['go', 'Stage ' + n, () => { startStage(n); play(); }]]);
 }
-function keepBest(){ if (S.score <= best) return false; best = S.score; try { localStorage.setItem('cowork-mesalongshot-best', String(best)); } catch (e) {} return true; }
+function keepBest(){ if (S.score <= best) return false; best = S.score; try { localStorage.setItem(bestKey(level), String(best)); } catch (e) {} return true; }
 function finish(){
   const record = keepBest() || (S.score > 0 && S.score === best && S.score > S.bestWas);
   mode = 'over'; SND.over(); draw();
-  card('<h2>Out of pellets</h2><div class="stats"><span>Score</span><b>' + S.score + '</b><span>Stage reached</span><b>' + S.stage + '</b><span>Hits</span><b>' + S.hits + ' of ' + S.shots + '</b><span>Cores</span><b>' + S.cores + '</b><span>Longest hit</span><b>' + (S.long ? S.long + ' m' : 'none') + '</b></div>' +
-    (record ? '<p class="hi">A new best!</p>' : '<p>Your best: ' + best + '</p>'), [['go', 'Play again', begin]]);
+  card('<h2>Out of pellets</h2><div class="stats"><span>Level</span><b>' + LV[level].name + '</b><span>Score</span><b>' + S.score + '</b><span>Stage reached</span><b>' + S.stage + '</b><span>Hits</span><b>' + S.hits + ' of ' + S.shots + '</b><span>Cores</span><b>' + S.cores + '</b><span>Longest hit</span><b>' + (S.long ? S.long + ' m' : 'none') + '</b></div>' +
+    (record ? '<p class="hi">A new best!</p>' : '<p>Your best on ' + LV[level].name + ': ' + best + '</p>'), [['go', 'Play again', begin], ['lvl', 'Change level', title]]);
 }
-function pause(){ if (mode !== 'play') return; mode = 'pause'; card('<h2>Paused</h2><p>Stage ' + S.stage + ', score ' + S.score + '. The wind is holding its breath.</p>', [['go', 'Keep going', play]]); }
+function pause(){ if (mode !== 'play') return; mode = 'pause'; card('<h2>Paused</h2><p>' + LV[level].name + ', stage ' + S.stage + ', score ' + S.score + '. The wind is holding its breath.</p>', [['go', 'Keep going', play], ['lvl', 'End this run and change level', () => { keepBest(); title(); }]]); }
 function flipMute(){ muted = !muted; audio(); if (out) out.gain.value = muted ? 0 : 0.5; drawMute(); try { localStorage.setItem('cowork-mesalongshot-mute', muted ? '1' : '0'); } catch (e) {} }
 function drawMute(){ $('bm').textContent = muted ? 'MUTED' : 'SND'; $('bm').setAttribute('aria-label', muted ? 'Sound on' : 'Mute'); }
 

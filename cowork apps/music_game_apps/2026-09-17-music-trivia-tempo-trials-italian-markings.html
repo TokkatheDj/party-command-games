@@ -351,6 +351,15 @@ button { font-family: inherit; }
 
 #choices .choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
 #rail.blank .zone { visibility: hidden; }
+#rail.ear .tick { visibility: hidden; }
+.ocard .om { font-size: 11px; line-height: 1.1; color: #b9c6e2; }
+#startRow { position: sticky; bottom: -20px; margin: 0 -18px -20px; padding: 10px 18px 16px; background: #141c2b; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+#modes { display: flex; gap: 7px; }
+#modes button { flex: 1; min-width: 0; min-height: 50px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font: 700 15px 'Segoe UI', system-ui, sans-serif; line-height: 1.25; cursor: pointer; touch-action: manipulation; }
+#modes small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+#modes button[aria-pressed="true"] { border-color: var(--amber); background: rgba(255,200,87,.2); }
+#modes button[aria-pressed="true"] small { color: var(--ink); }
+#modeSay { font-size: 12.5px !important; }
 body.playing .tagline, body.playing .aud { display: none; }
 body.playing h1 { font-size: 24px; }
 #nextBtn { scroll-margin-bottom: 16px; }
@@ -370,7 +379,7 @@ body.playing h1 { font-size: 24px; }
   </header>
 
   <div id="hud">
-    <div class="stat"><div class="k">Level</div><div class="v" id="hLevel">1</div></div>
+    <div class="stat"><div class="k">Trial</div><div class="v" id="hLevel">1</div></div>
     <div class="stat"><div class="k">Round</div><div class="v" id="hRound">1/5</div></div>
     <div class="stat"><div class="k">Score</div><div class="v teal" id="hScore">0</div></div>
     <div class="stat"><div class="k">Streak</div><div class="v amber" id="hStreak">0</div></div>
@@ -442,8 +451,12 @@ body.playing h1 { font-size: 24px; }
       <li><b>Set it</b> &mdash; drag the rail until the melody sits inside the named marking's range.</li>
       <li><b>Order it</b> &mdash; sort shuffled marking cards from slowest to fastest.</li>
     </ul>
-    <p class="small">4 levels &middot; 5 rounds each &middot; headphones or speakers recommended</p>
-    <button class="btn primary" id="beginBtn">Begin the trials</button>
+    <p class="small">4 trials &middot; 5 rounds each &middot; headphones or speakers recommended</p>
+    <div id="startRow">
+      <div id="modes" role="group" aria-label="Level"><button data-mode="easy"></button><button data-mode="medium"></button><button data-mode="hard"></button></div>
+      <p class="small" id="modeSay"></p>
+      <button class="btn primary" id="beginBtn">Begin the trials</button>
+    </div>
   </div>
 </div>
 
@@ -455,6 +468,7 @@ body.playing h1 { font-size: 24px; }
     <div id="summary"></div>
     <p class="small" id="lBlurb"></p>
     <button class="btn primary" id="lBtn">Continue</button>
+    <button class="btn ghost hide" id="changeBtn">Change level</button>
   </div>
 </div>
 
@@ -494,7 +508,10 @@ const THEMES = [
   { root:50, cells:[[62],[64],[66],[67],[66,64],[62],[64],[62]] }
 ];
 
-const LEVELS = [
+/* 2 Jan 2027: three levels, each with its own four trials and its own best score. Medium is the game as it was.
+   near/part = beats off that still earn part points, blank = no marks on the rail, ear = no number either,
+   words = English meanings on the order cards (true) or nowhere (false), beats = how long an excerpt plays */
+const MEDIUM = [
   { pool:[0,2,4],             nChoices:3, mid:true,  adj:false,
     blurb:'Three markings, far apart. Get the feel of slow, walking and fast.' },
   { pool:[0,1,2,4,6],         nChoices:4, mid:true,  adj:false,
@@ -502,8 +519,32 @@ const LEVELS = [
   { pool:[0,1,2,3,4,5,6],     nChoices:4, mid:true,  adj:false,
     blurb:'All seven markings. Moderato and Vivace hide between the big ones.' },
   { pool:[0,1,2,3,4,5,6],     nChoices:4, mid:false, adj:true,
-    blurb:'Maestro level: neighbouring markings, anywhere in their range.' }
+    blank:true, blurb:'Maestro trial: neighboring markings, anywhere in their range.' }
 ];
+const EASY = [
+  { pool:[0,2,4],     nChoices:2, mid:true, blurb:'Two to choose from: slow, walking or fast.' },
+  { pool:[0,2,4],     nChoices:3, mid:true, blurb:'The same three markings, and now all three to choose from.' },
+  { pool:[0,2,4,6],   nChoices:3, mid:true, blurb:'Presto joins in, and it is very fast.' },
+  { pool:[0,2,3,4,6], nChoices:3, mid:true, blurb:'One more: Moderato sits right in the middle.' }
+];
+const HARD = [
+  { pool:[0,1,2,3,4,5,6], nChoices:4, mid:true,  adj:true, blank:true, blurb:'All seven markings, next-door neighbors, no marks on the rail.' },
+  { pool:[0,1,2,3,4,5,6], nChoices:4, mid:false, adj:true, blank:true, ear:true, blurb:'Now the numbers go too. Set the tempo by ear.' },
+  { pool:[0,1,2,3,4,5,6], nChoices:5, mid:false, adj:true, blank:true, ear:true, blurb:'Five neighbors to choose from.' },
+  { pool:[0,1,2,3,4,5,6], nChoices:6, mid:false, adj:true, blank:true, ear:true, blurb:'Conductor trial: six to choose from, anywhere in their range.' }
+];
+const MODES = {
+  easy:   { name:'Easy',   trials:EASY,   cards:[3,3,3,4], near:18, part:60, words:true,  beats:16, say:'Fewer markings, far apart, with what they mean.' },
+  medium: { name:'Medium', trials:MEDIUM, cards:[3,4,5,5], near:10, part:40, beats:16, say:'Builds up to all seven markings.' },
+  hard:   { name:'Hard',   trials:HARD,   cards:[5,5,5,5], near:5,  part:40, words:false, beats:8,  say:'Close neighbors, short tunes, no number to help you.' }
+};
+let mode = 'medium', LEVELS = MEDIUM;
+const bestKey = k => 'cowork-tempotrials-best' + (k === 'medium' ? '' : '-' + k);
+const bestOf = k => { try { return parseInt(localStorage.getItem(bestKey(k)) || '0', 10) || 0; } catch (e) { return 0; } };
+function setMode(k){
+  mode = MODES[k] ? k : 'medium'; LEVELS = MODES[mode].trials; state.best = bestOf(mode);
+  try { localStorage.setItem('cowork-tempotrials-level', mode); } catch (e) {}
+}
 const ROUND_PLAN = ['name','set','name','order','set'];
 
 /* =====================================================================
@@ -665,7 +706,7 @@ const state = {
   showBpm: false, cards: [], sel: -1,
   levelPts: 0, levelMax: 0, log: []
 };
-try { state.best = parseInt(localStorage.getItem('cowork-tempotrials-best') || '0', 10) || 0; } catch (e) {}
+{ let k = 'medium'; try { k = localStorage.getItem('cowork-tempotrials-level') || k; } catch (e) {} setMode(k); }
 
 const elChoices = $('choices'), elSet = $('setPanel'), elOrder = $('orderPanel'),
       elReveal = $('reveal'), elPrompt = $('prompt');
@@ -888,7 +929,7 @@ function startRound(){
     state.choices.forEach(i => {
       const b = document.createElement('button');
       b.className = 'choice'; b.dataset.i = i;
-      b.innerHTML = '<span class="it">' + MARKS[i].it + '</span><span class="en">' + MARKS[i].en + '</span>';
+      b.innerHTML = '<span class="it">' + MARKS[i].it + '</span>' + (MODES[mode].words === false ? '' : '<span class="en">' + MARKS[i].en + '</span>');
       b.addEventListener('click', () => { if (!tooSoon()) answerName(i, b); });
       elChoices.appendChild(b);
     });
@@ -899,14 +940,14 @@ function startRound(){
     state.answer = t;
     let b;                                         /* start well away from the answer */
     do { b = 50 + rnd(145); } while (b > MARKS[t].cLo - 22 && b < MARKS[t].cHi + 22);
-    state.showBpm = true;
+    state.showBpm = !L.ear;
     buildRail();
-    rail.classList.toggle('blank', state.level === 3);     /* Maestro level: no zone marks to lean on */
+    rail.classList.toggle('blank', !!L.blank); rail.classList.toggle('ear', !!L.ear);     /* no marks to lean on */
     setBpm(b);
-    say('<span>Drag the rail until the tune is <b>' + MARKS[t].it + '</b> (' + MARKS[t].en + '), then lock it in.</span>');
+    say('<span>Drag the rail until the tune is <b>' + MARKS[t].it + '</b>' + (MODES[mode].words === false ? '' : ' (' + MARKS[t].en + ')') + ', then lock it in.</span>');
     show(elSet);
   } else {
-    const n = [3, 4, 5, 5][state.level], ids = shuffle(L.pool).slice(0, Math.min(n, L.pool.length));
+    const n = MODES[mode].cards[state.level], ids = shuffle(L.pool).slice(0, Math.min(n, L.pool.length));
     const sorted = ids.slice().sort((a, b) => a - b).join();
     let cards = shuffle(ids);
     while (cards.join() === sorted) cards = shuffle(ids);
@@ -921,7 +962,7 @@ function startRound(){
   playRound();
 }
 function playRound(){
-  if (state.phase === 'name') startLoop({ theme: state.theme, key: state.key, bpm: state.bpm, maxBeats: 16 });
+  if (state.phase === 'name') startLoop({ theme: state.theme, key: state.key, bpm: state.bpm, maxBeats: MODES[mode].beats });
   else if (state.phase === 'set') startLoop({ theme: state.theme, key: state.key, dynamic: true });
   else if (state.phase === 'order' && state.sel >= 0) startLoop({ theme: state.theme, key: state.key, bpm: state.cards[state.sel].bpm, maxBeats: 8 });
   else if (state.phase === 'reveal') startLoop({ theme: state.theme, key: state.key, bpm: state.hear, maxBeats: 16 });
@@ -935,7 +976,7 @@ function drawCards(done){
   state.cards.forEach((c, n) => {
     const b = document.createElement('button');
     b.className = 'ocard' + (state.sel === n && !done ? ' sel' : '') + (done ? (right[n] === c ? ' ok' : ' no') : '');
-    b.innerHTML = '<span class="opos">' + ordinal(n) + '</span><span class="oi">' + MARKS[c.i].it + '</span><span class="os">&#9835;</span>';
+    b.innerHTML = '<span class="opos">' + ordinal(n) + '</span><span class="oi">' + MARKS[c.i].it + '</span>' + (MODES[mode].words ? '<span class="om">' + MARKS[c.i].en + '</span>' : '') + '<span class="os">&#9835;</span>';
     b.setAttribute('aria-label', ordinal(n) + ', ' + MARKS[c.i].it);
     b.disabled = !!done;
     b.addEventListener('click', () => tapCard(n));
@@ -973,7 +1014,7 @@ function reveal(title, good, body, canon, got){
   $('rVerdict').className = 'verdict ' + (good ? 'good' : 'bad');
   $('rBody').innerHTML = body + ' <span class="pts">' + (got ? '+' + got + ' points' : 'No points this time') + '</span>';
   $('rCanon').innerHTML = canon;
-  $('nextBtn').textContent = state.round < 4 ? 'Next round' : 'Finish the level';
+  $('nextBtn').textContent = state.round < 4 ? 'Next round' : 'Finish the trial';
   elReveal.classList.remove('hide');
   hud();
   settle();
@@ -1001,12 +1042,12 @@ function answerName(i, btn){
 function lockIn(){
   if (state.phase !== 'set') return;
   const m = MARKS[state.answer], b = state.bpm, ok = fits(m, b), off = b < m.cLo ? m.cLo - b : b - m.cHi;
-  const near = !ok && off <= 10;
+  const near = !ok && off <= MODES[mode].near;
   stopLoop(); fanfare(ok);
-  buildRail(state.answer); rail.classList.remove('blank');
+  buildRail(state.answer); rail.classList.remove('blank', 'ear');
   state.hear = ok ? b : Math.round((m.lo + m.hi) / 2);
   $('markLabel').textContent = m.it;
-  const got = award(ok ? 100 : near ? 40 : 0);
+  const got = award(ok ? 100 : near ? MODES[mode].part : 0);
   say('<span>' + (ok ? 'Right in the zone.' : 'Press Replay to hear a real ' + m.it + '.') + '</span>');
   reveal(ok ? 'That is ' + m.it + '!' : near ? 'So close!' : 'Not quite ' + m.it, ok, facts(m),
     'You set ' + b + (ok ? '.' : ', which is ' + off + (off === 1 ? ' beat' : ' beats') + ' too ' + (b < m.cLo ? 'slow.' : 'fast.')), got);
@@ -1039,19 +1080,20 @@ function endLevel(){
   const pct = state.levelPts / Math.max(1, state.levelMax), stars = pct >= 0.9 ? 3 : pct >= 0.6 ? 2 : pct >= 0.3 ? 1 : 0;
   const last = state.level === 3;
   state.log[state.level] = stars;
-  $('lTitle').textContent = last ? 'Trials complete!' : 'Level ' + (state.level + 1) + ' done';
+  $('lTitle').textContent = last ? MODES[mode].name + ' trials complete!' : 'Trial ' + (state.level + 1) + ' done';
   $('lStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('lStars').setAttribute('aria-label', stars + (stars === 1 ? ' star' : ' stars') + ' out of 3');
-  let h = 'This level: <span>' + state.levelPts + '</span> of ' + state.levelMax + '<br>Score so far: <span>' + state.score + '</span>';
+  let h = 'This trial: <span>' + state.levelPts + '</span> of ' + state.levelMax + '<br>Score so far: <span>' + state.score + '</span>';
   if (last) {
     const all = state.log.reduce((a, b) => a + b, 0), record = state.score > state.best;
-    if (record) { state.best = state.score; try { localStorage.setItem('cowork-tempotrials-best', String(state.best)); } catch (e) {} }
+    if (record) { state.best = state.score; try { localStorage.setItem(bestKey(mode), String(state.best)); } catch (e) {} }
     h = 'Final score: <span>' + state.score + '</span><br>Stars: <span>' + all + '</span> of 12<br>' +
-        (record ? '<span>A new best!</span>' : 'Your best: <span>' + state.best + '</span>');
+        (record ? '<span>A new best!</span>' : 'Your best on ' + MODES[mode].name + ': <span>' + state.best + '</span>');
   }
+  $('changeBtn').classList.toggle('hide', !last);
   $('summary').innerHTML = h;
-  $('lBlurb').textContent = last ? 'From Largo to Presto, you have heard them all.' : 'Next: ' + LEVELS[state.level + 1].blurb;
-  $('lBtn').textContent = last ? 'Play again' : 'Start level ' + (state.level + 2);
+  $('lBlurb').textContent = last ? mode === 'easy' ? 'Ready for Medium? It has all seven markings.' : 'From Largo to Presto, you have heard them all.' : 'Next: ' + LEVELS[state.level + 1].blurb;
+  $('lBtn').textContent = last ? 'Play again' : 'Start trial ' + (state.level + 2);
   $('levelOv').classList.remove('hide');
   fanfare(stars >= 2);
   settle();
@@ -1073,6 +1115,19 @@ function newGame(){
    CONTROLS
    ===================================================================== */
 on('beginBtn', () => { ensureAudio(); newGame(); });
+on('changeBtn', goStart);
+function goStart(){                                    /* the start card, where the level is picked */
+  clearTimeout(orderTimer); stopLoop(); state.phase = 'idle'; show(null);
+  $('levelOv').classList.add('hide'); $('startOv').classList.remove('hide'); drawModes(); settle();
+}
+function drawModes(){
+  document.querySelectorAll('[data-mode]').forEach(b => {
+    const k = b.dataset.mode; b.setAttribute('aria-pressed', String(k === mode));
+    b.innerHTML = MODES[k].name + '<small>' + (bestOf(k) ? 'Best ' + bestOf(k) : 'New') + '</small>';
+  });
+  $('modeSay').textContent = MODES[mode].say;
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); drawModes(); }));
 on('lBtn', () => { $('levelOv').classList.add('hide'); if (state.level === 3) newGame(); else startLevel(state.level + 1); });
 on('nextBtn', nextRound);
 on('lockBtn', lockIn);
@@ -1090,7 +1145,7 @@ on('restartBtn', () => {
   const now = performance.now();
   if (!askT) { askT = now; $('restartBtn').textContent = 'Tap again to restart'; askTimer = setTimeout(unask, 3500); return; }
   if (now - askT < 700) return;
-  unask(); newGame();
+  unask(); goStart();
 });
 document.addEventListener('click', e => { if (askT && !e.target.closest('#restartBtn')) unask(); }, true);
 
@@ -1131,7 +1186,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopL
 fitCanvas();
 buildRail();
 hud();
-if (state.best) $('markLabel').textContent = 'Your best: ' + state.best;
+drawModes();
 drawMet();
 </script>
 <script>/* 1 Jan 2027: the second tap of a double-tap must not press a button on the next screen */

@@ -1,4 +1,4 @@
-<!-- CONCEPT: TARGET PRIORITISATION (ONE MOVING WATER BALLOON / PICK THE MOMENT) - Sploosh: a mob of clay robots marches on your wall, playing catch with a water balloon as it comes. Rule: Shoot the water balloon the robots are tossing to soak every robot near it, before the mob knocks down your wall. Every catch makes the balloon swell, so its splash reaches farther, while the robot with its arms up shows who catches next; pop it early for a few or wait for the crowd. Brolly robots need two soakings, Dashers run, from round 4 there are two balloons that can set each other off, and Big Tin comes every 5th round. Unlike photon-orchard (pods ripen where they hang and a late one costs you) the target here travels from robot to robot, so WHERE it is matters as much as when; unlike lanternfall (you place the blast anywhere you like) you can only choose the moment; unlike bless-you (each target fires where it faces) nothing is aimed by the target and one balloon does all the work. | Controls: mouse/touch = tap or click the balloon (hitting a robot only makes it stumble); keyboard = Arrows or WASD move the sight, Space shoot; P/Esc pause, M sound, Enter start, R restart after game over [style: Clay / sound: Chiptune] -->
+<!-- CONCEPT: TARGET PRIORITISATION (ONE MOVING WATER BALLOON / PICK THE MOMENT) - Sploosh: a mob of clay robots marches on your wall, playing catch with a water balloon as it comes. Rule: Shoot the water balloon the robots are tossing to soak every robot near it, before the mob knocks down your wall. Every catch makes the balloon swell, so its splash reaches farther, while the robot with its arms up shows who catches next; pop it early for a few or wait for the crowd. Brolly robots need two soakings, Dashers run, from round 4 there are two balloons that can set each other off, and a boss comes every 5th round (Big Tin, then the Tin Twins). Nesting, Bubble, Drummer, Juggler and Magnet robots join one at a time, a Lucky robot carries a prize, and prizes float down on parachutes (tap one or catch it in a splash). Unlike photon-orchard (pods ripen where they hang and a late one costs you) the target here travels from robot to robot, so WHERE it is matters as much as when; unlike lanternfall (you place the blast anywhere you like) you can only choose the moment; unlike bless-you (each target fires where it faces) nothing is aimed by the target and one balloon does all the work. | Controls: mouse/touch = tap or click the balloon (hitting a robot only makes it stumble); keyboard = Arrows or WASD move the sight, Space shoot; P/Esc pause, M sound, Enter start, R restart after game over [style: Clay / sound: Chiptune] -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -39,6 +39,10 @@ button.big{font-size:1.25em;padding:12px 38px;min-height:54px}
 details{text-align:left;margin-top:12px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:800;color:#5237c0}
 details ul{margin:4px 0 0;padding-left:20px;line-height:1.45}
+#whoList{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.who{display:flex;gap:8px;align-items:center;line-height:1.25}
+.who canvas{width:52px;height:60px;flex:none}
+.who b{display:block}
 .rowbtn{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 .lv{padding:8px 14px}
 table{margin:8px auto;border-collapse:collapse}
@@ -112,9 +116,14 @@ td+td{text-align:right;font-weight:800}
           <li>Hitting a robot instead only makes it stumble for a moment.</li>
           <li>Brolly robots need two soakings. Dashers run.</li>
           <li>From round 4 there are two balloons, and one splash can set off the other for double points.</li>
-          <li>Big Tin comes every 5th round. Bigger balloons hurt it more. It knocks out 3 planks.</li>
+          <li>Prizes float down on parachutes. Tap one, or catch it in a splash, and it works right away.</li>
+          <li>Every 5th round brings a boss: Big Tin, then the Tin Twins. Bigger balloons hurt them more. Big Tin knocks out 3 planks, a Twin 2.</li>
           <li>Your wall has 8 planks. A round with no robot at the wall mends 2.</li>
         </ul>
+      </details>
+      <details id="who">
+        <summary>Robots and prizes</summary>
+        <div id="whoList"></div>
       </details>
     </div>
   </section>
@@ -196,11 +205,16 @@ const sfx = {
   boss() { [131, 156, 131, 196].forEach((f, i) => tone(f, i * 0.14, 0.18, 0.18, true)); },
   over() { [523, 392, 330, 196].forEach((f, i) => tone(f, i * 0.16, 0.24, 0.15)); },
   best() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.7 + i * 0.09, 0.16, 0.13)); },
+  gift() { [392, 523, 659].forEach((f, i) => tone(f, i * 0.07, 0.16, 0.12, true)); },
+  ice() { [784, 659, 523, 392].forEach((f, i) => tone(f, i * 0.07, 0.18, 0.1, true)); },
+  rain() { hiss(0, 0.6, 0.3, 1400); hiss(0.3, 0.55, 0.25, 1100); [330, 392, 494].forEach((f, i) => tone(f, 0.1 + i * 0.1, 0.16, 0.1, true)); },
+  pop() { tone(260, 0, 0.09, 0.36, true, 520); },
+  boing() { tone(165, 0, 0.22, 0.36, true, 330); },
   tap() { tone(523, 0, 0.05, 0.07, true); }
 };
 
 /* ---------- view ---------- */
-const cv = $('cv'), cx = cv.getContext('2d');
+const cv = $('cv'); let cx = cv.getContext('2d');
 let W = 390, H = 600, S = 46, laneX = 0, laneW = 370, wallY = 540, gunX = 195, gunY = 580;
 function layout() {
   const r = $('stage').getBoundingClientRect(), oX = laneX, oW = laneW, oY = wallY;
@@ -213,7 +227,7 @@ function layout() {
   wallY = H - S * 1.45; gunX = W / 2; gunY = H - S * 0.35;
   if (G) {
     const mv = o => { o.x = laneX + (o.x - oX) / oW * laneW; o.y = o.y / oY * wallY; };
-    G.bots.forEach(mv); G.balls.forEach(b => { mv(b); b.sx = laneX + (b.sx - oX) / oW * laneW; b.sy = b.sy / oY * wallY; });
+    G.bots.forEach(mv); G.gifts.forEach(mv); G.balls.forEach(b => { mv(b); b.sx = laneX + (b.sx - oX) / oW * laneW; b.sy = b.sy / oY * wallY; });
     G.fx.length = 0; G.fallen.length = 0;
     aim.x = clamp(aim.x, 0, W); aim.y = clamp(aim.y, 0, H);
   }
@@ -225,6 +239,32 @@ const aim = { x: 195, y: 200, kb: false };
 const keys = new Set();
 const COLS = ['#e58a6b', '#5fae8b', '#6f9be0', '#dba53f', '#c879b4'];
 const MAX_TOSS = 7, PLANKS = 8;
+/* 2 Jan 2027: special robots and prizes. A new one turns up about every round, with its picture. */
+const ROBOTS = {
+  brolly: { name: 'Brolly robot', say: 'needs two soakings', col: '#5fae8b' },
+  dash: { name: 'Dasher', say: 'runs fast', col: '#e7b93c' },
+  lucky: { name: 'Lucky robot', say: 'tap it or soak it to win a prize', col: '#f0c02e' },
+  nest: { name: 'Nesting robot', say: 'two little ones pop out', col: '#6dbb62' },
+  bub: { name: 'Bubble robot', say: 'tap it to pop its bubble first', col: '#6f9be0' },
+  drum: { name: 'Drummer', say: 'makes robots near it march faster', col: '#d9694f' },
+  jug: { name: 'Juggler', say: 'its catch counts as two', col: '#a873dc' },
+  mag: { name: 'Magnet robot', say: 'pulls the crowd together', col: '#8290ad' },
+  twin: { name: 'Tin Twins', say: 'two bosses, soak them both', col: '#8d84a8' },
+  boss: { name: 'Big Tin', say: 'big balloons hurt it more', col: '#8d84a8' },
+  mini: { col: '#6dbb62' }
+};
+const PRIZES = {
+  ice: { name: 'Ice pop', say: 'robots freeze' },
+  big: { name: 'Big splash', say: 'your next 3 splashes reach farther' },
+  fix: { name: 'Plank kit', say: 'mends 2 planks' },
+  rain: { name: 'Rain cloud', say: 'soaks every robot once' },
+  shield: { name: 'Bubble shield', say: '3 robots bounce off your wall' },
+  dbl: { name: 'Double points', say: 'for 10 seconds' }
+};
+const NEWS = { 3: 'brolly', 4: 'nest', 5: 'boss', 6: 'bub', 7: 'drum', 8: 'jug', 9: 'mag', 10: 'twin' };
+const SPECIAL = ['nest', 'bub', 'drum', 'jug', 'mag'], FROM = { nest: 4, bub: 6, drum: 7, jug: 8, mag: 9 };
+const isBoss = o => o.type === 'boss' || o.type === 'twin';
+const SIZE = { boss: 1.9, twin: 1.45, dash: 0.86, mini: 0.66 };
 const roundCfg = r => ({
   n: Math.min(46, 11 + 4 * r),
   cross: Math.max(12.5, 29 - 1.25 * r) / LEVELS[G.level].sp,
@@ -233,7 +273,7 @@ const roundCfg = r => ({
   boss: r % 5 === 0
 });
 function newGame() {
-  G = { level, score: 0, round: 0, wall: PLANKS, streak: 0, soaked: 0, big: 0, shots: 0,
+  G = { level, score: 0, round: 0, wall: PLANKS, streak: 0, gifts: [], bag: [], giftT: [], luckyT: -1, ice: 0, bigN: 0, shield: 0, dbl: 0, cloud: 0, show: null, soaked: 0, big: 0, shots: 0,
     bots: [], balls: [], fx: [], fallen: [], floats: [], left: 0, nextGroup: 0, ballWait: 1, breakT: 0,
     clean: true, cool: 0, queued: null, banner: '', sub: '', bannerT: 0, recoil: 0, t: 0, id: 0, newBest: false, cfg: null };
   best = bestOf(level);
@@ -242,46 +282,60 @@ function newGame() {
 function startRound() {
   G.round++; G.cfg = roundCfg(G.round); G.left = G.cfg.n; G.nextGroup = 0.2; G.clean = true; G.ballWait = 1.2; G.breakT = 0;
   G.balls.length = 0;
-  let sub = G.round === 1 ? 'Shoot the balloon!' : G.round === 2 ? 'Each catch makes it bigger' : G.round === 3 ? 'Brolly robots need two soakings' : G.round === 4 ? 'Two balloons now' : G.round === 9 ? 'Three balloons now' : '';
-  if (G.cfg.boss) { sub = 'Big Tin is coming'; addBot('boss', laneX + laneW / 2, -S * 1.5); sfx.boss(); }
-  G.banner = 'Round ' + G.round; G.sub = sub; G.bannerT = 2.2;
+  const twins = G.round % 10 === 0, news = NEWS[G.round], two = twins ? 'twin' : 'boss';
+  let sub = G.round === 1 ? 'Shoot the balloon!' : G.round === 2 ? 'Each catch makes it bigger' : '';
+  if (G.cfg.boss) {
+    if (twins) { addBot('twin', laneX + laneW * 0.28, -S * 1.5); addBot('twin', laneX + laneW * 0.72, -S * 1.5); } else addBot('boss', laneX + laneW / 2, -S * 1.5);
+    sub = ROBOTS[two].name + ': ' + ROBOTS[two].say; sfx.boss();
+  } else if (news) sub = ROBOTS[news].name + ': ' + ROBOTS[news].say;
+  if (G.round === 4 || G.round === 9) G.floats.push({ x: W / 2, y: H * 0.72, t: -1, big: true, s: G.round === 4 ? 'Two balloons now' : 'Three balloons now' });
+  G.show = news || (G.cfg.boss ? two : null); G.fresh = SPECIAL.includes(news) ? news : null;
+  G.banner = 'Round ' + G.round; G.sub = sub; G.bannerT = G.show ? 3.2 : 2.4;
+  const gifts = G.round < 2 ? 0 : G.level === 0 ? 2 : G.level === 1 && G.round % 2 === 0 ? 2 : 1;
+  G.giftT = Array.from({ length: gifts }, (_, i) => rand(3, 7) + i * 8); G.luckyT = G.round >= 3 && (G.round === 3 || Math.random() < 0.6) ? rand(7, 13) : -1;
   hud();
 }
 function addBot(type, x, y) {
-  const boss = type === 'boss';
-  G.bots.push({ id: ++G.id, type, x: clamp(x, laneX + S * 0.5, laneX + laneW - S * 0.5), y,
-    v: boss ? 0.5 : type === 'dash' ? 1.7 : rand(0.93, 1.07), hp: boss ? 9 + G.round : type === 'brolly' ? 2 : 1,
-    max: boss ? 9 + G.round : 1, stun: 0, ph: rand(0, 6), col: COLS[Math.floor(Math.random() * COLS.length)], sway: rand(0, 6), dead: false });
+  const boss = type === 'boss' || type === 'twin', tough = type === 'boss' ? 9 + G.round : Math.ceil((9 + G.round) * 0.6), pace = { dash: 1.7, drum: 0.9, nest: 0.92, mag: 0.85, mini: 1.25 }[type];
+  const o = { id: ++G.id, type, x: clamp(x, laneX + S * 0.5, laneX + laneW - S * 0.5), y,
+    v: boss ? 0.5 : pace || rand(0.93, 1.07), hp: boss ? tough : type === 'brolly' ? 2 : 1,
+    max: boss ? tough : 1, bubble: type === 'bub', stun: 0, ph: rand(0, 6), col: COLS[Math.floor(Math.random() * COLS.length)], sway: rand(0, 6), dead: false };
+  if (ROBOTS[type]) o.col = ROBOTS[type].col;
+  G.bots.push(o); return o;
 }
 function spawnGroup() {
   const r = G.round, size = Math.min(G.left, Math.round(rand(3, 4.6) + Math.min(3, r * 0.3)));
   const cxg = rand(laneX + S * 1.8, laneX + laneW - S * 1.8);
   for (let i = 0; i < size; i++) {
     let type = 'walk';
-    if (r >= 3 && Math.random() < Math.min(0.28, 0.06 + r * 0.02)) type = 'brolly';
+    const sp = SPECIAL.filter(k => r >= FROM[k] && (k === 'nest' || k === 'bub' || !G.bots.some(o => o.type === k)));
+    if (G.fresh && i === 0) { type = G.fresh; G.fresh = null; }
+    else if (sp.length && Math.random() < Math.min(0.26, 0.05 + r * 0.018) * [0.5, 0.75, 1.1][G.level]) type = sp[Math.floor(Math.random() * sp.length)];
+    else if (r >= 3 && Math.random() < Math.min(0.28, 0.06 + r * 0.02)) type = 'brolly';
     else if (r >= 2 && Math.random() < Math.min(0.2, 0.04 + r * 0.02)) type = 'dash';
     addBot(type, cxg + rand(-1.7, 1.7) * S, -S * rand(0.6, 2.6));
   }
   G.left -= size;
 }
-const splashR = b => S * (1.05 + 0.27 * b.toss);
+const splashR = b => S * (1.05 + 0.27 * b.toss) * (G.bigN > 0 ? 1.35 : 1);
 const ballR = b => S * (0.24 + 0.045 * b.toss);
-const inSplash = (o, x, y, R) => Math.hypot(o.x - x, o.y - y) <= R + (o.type === 'boss' ? S * 0.75 : S * 0.22);
+const inSplash = (o, x, y, R) => Math.hypot(o.x - x, o.y - y) <= R + (o.type === 'boss' ? S * 0.75 : o.type === 'twin' ? S * 0.55 : S * 0.22);
+const soaks = (o, x, y, R) => !o.bubble && inSplash(o, x, y, R);      // a bubble keeps the first splash off
 const visible = o => !o.dead && o.y > S * 0.4;
 
 function chooseNext(b, from) {
-  const c = G.bots.filter(o => o !== from && visible(o) && Math.hypot(o.x - b.x, o.y - b.y) < S * 5.2 && !G.balls.some(q => q !== b && (q.holder === o || q.next === o)));
+  const c = G.bots.filter(o => o !== from && o.type !== 'lucky' && visible(o) && Math.hypot(o.x - b.x, o.y - b.y) < S * 5.2 && !G.balls.some(q => q !== b && (q.holder === o || q.next === o)));
   if (!c.length) return from && !from.dead ? from : null;
   const w = c.map(o => o === b.prev ? 0.25 : 1);
   let k = Math.random() * w.reduce((a, v) => a + v, 0);
   for (let i = 0; i < c.length; i++) { k -= w[i]; if (k <= 0) return c[i]; }
   return c[c.length - 1];
 }
-const handOf = o => ({ x: o.x, y: o.y - S * (o.type === 'boss' ? 1.35 : 0.72) });
+const handOf = o => ({ x: o.x, y: o.y - S * (o.type === 'boss' ? 1.35 : o.type === 'twin' ? 1.05 : o.type === 'mini' ? 0.5 : 0.72) });
 function throwBall(b, to) { b.sx = b.x; b.sy = b.y; b.prev = b.holder; b.holder = null; b.next = to; b.t = 0; b.fly = 0.55 + 0.05 * Math.min(6, Math.hypot(to.x - b.x, to.y - b.y) / S); }
 function updateBalls(dt) {
   G.ballWait -= dt;
-  const seen = G.bots.filter(visible);
+  const seen = G.bots.filter(o => visible(o) && o.type !== 'lucky');
   if (G.ballWait <= 0 && G.balls.length < Math.min(G.cfg.balls, seen.length)) {
     const free = seen.filter(o => !G.balls.some(q => q.holder === o || q.next === o));
     if (free.length) {
@@ -304,7 +358,7 @@ function updateBalls(dt) {
       const h = handOf(b.next), u = Math.min(1, b.t), lift = S * (b.next === b.prev ? 1.7 : 1.1);
       b.x = b.sx + (h.x - b.sx) * u; b.y = b.sy + (h.y - b.sy) * u - Math.sin(Math.PI * u) * lift;
       if (u >= 1) {
-        b.holder = b.next; b.toss = Math.min(MAX_TOSS, b.toss + 1); b.hold = 0.45; b.wob = 1;
+        b.holder = b.next; b.toss = Math.min(MAX_TOSS, b.toss + (b.holder.type === 'jug' ? 2 : 1)); b.hold = 0.45; b.wob = 1;
         b.next = chooseNext(b, b.holder); sfx.toss(b.toss);
       }
     }
@@ -313,7 +367,7 @@ function updateBalls(dt) {
 }
 function nearest(b) {
   let m = null, d = 1e9;
-  for (const o of G.bots) if (visible(o)) { const q = Math.hypot(o.x - b.x, o.y - b.y); if (q < d) { d = q; m = o; } }
+  for (const o of G.bots) if (visible(o) && o.type !== 'lucky') { const q = Math.hypot(o.x - b.x, o.y - b.y); if (q < d) { d = q; m = o; } }
   return m;
 }
 function drop(b) { const i = G.balls.indexOf(b); if (i >= 0) G.balls.splice(i, 1); }
@@ -321,17 +375,20 @@ function drop(b) { const i = G.balls.indexOf(b); if (i >= 0) G.balls.splice(i, 1
 function burst(b, chain) {
   if (!G.balls.includes(b)) return;
   drop(b);
-  const R = splashR(b), x = b.x, y = b.y;
+  const wide = G.bigN > 0, R = splashR(b), x = b.x, y = b.y;
   let n = 0;
+  for (const g of G.gifts.slice()) if (Math.hypot(g.x - x, g.y - y) <= R + S * 0.3) openGift(g);
   for (const o of G.bots.slice()) {
     if (o.dead || !inSplash(o, x, y, R)) continue;
+    if (o.bubble) { o.bubble = false; o.stun = 0.9; sfx.pop(); continue; }      // the splash only pops the bubble
     n++;
-    o.hp -= o.type === 'boss' ? 1 + Math.floor(b.toss / 2) : 1;
+    o.hp -= isBoss(o) ? 1 + Math.floor(b.toss / 2) : 1;
     if (o.hp <= 0) kill(o, x); else { o.stun = 0.9; if (o.type === 'brolly') G.fallen.push({ x: o.x, y: o.y - S * 0.7, vx: rand(-1, 1) * S * 2, vy: -S * 3, t: 0, brolly: true }); }
   }
   for (const q of G.balls) if (q.fuse < 0 && q.y > 0 && Math.hypot(q.x - x, q.y - y) <= R + ballR(q)) q.fuse = 0.22;
   if (n >= 3) G.streak++; else if (!chain) G.streak = 0;
-  const pts = 10 * n * n * mult() * (chain ? 2 : 1);
+  const pts = 10 * n * n * mult() * (chain ? 2 : 1) * (G.dbl > 0 ? 2 : 1);
+  if (!chain && wide) G.bigN--;
   addScore(pts);
   G.big = Math.max(G.big, n); G.ballWait = Math.max(G.ballWait, 0.9);
   G.fx.push({ x, y, R, t: 0 });
@@ -343,8 +400,55 @@ function burst(b, chain) {
 function kill(o, fromX) {
   o.dead = true; G.soaked++;
   const i = G.bots.indexOf(o); if (i >= 0) G.bots.splice(i, 1);
-  if (o.type === 'boss') { addScore(250 * mult()); G.floats.push({ x: o.x, y: Math.max(S * 2, o.y - S * 1.4), t: 0, big: true, s: 'Big Tin is soaked!' }); }
+  if (isBoss(o)) { const last = !G.bots.some(isBoss); addScore((o.type === 'boss' ? 250 : 150) * mult()); G.floats.push({ x: o.x, y: Math.max(S * 2, o.y - S * 1.4), t: 0, big: true, s: o.type === 'boss' ? 'Big Tin is soaked!' : last ? 'Both Tin Twins soaked!' : 'One Tin Twin soaked!' }); if (last) dropGift(o.x, o.y); }
+  if (o.type === 'nest') for (const k of [-1, 1]) { const m = addBot('mini', o.x + k * S * 0.5, o.y); m.stun = 0.7; }
+  if (o.type === 'lucky') { addScore(50 * mult()); dropGift(o.x, o.y); }
   G.fallen.push({ x: o.x, y: o.y, vx: (o.x >= fromX ? 1 : -1) * rand(1, 3) * S, vy: -rand(2, 4) * S, t: 0, o });
+}
+/* ---------- prizes ---------- */
+function dropGift(x, y) {
+  if (G.gifts.length > 2) return;
+  if (!G.bag.length) G.bag = Object.keys(PRIZES).sort(() => Math.random() - 0.5);
+  let i = G.bag.findIndex(k => !(k === 'fix' && G.wall >= PLANKS) && !(k === 'rain' && G.round < 3) && !(k === 'big' && G.bigN > 0) && !(k === 'shield' && G.shield > 0));
+  const kind = i < 0 ? 'dbl' : G.bag.splice(i, 1)[0];
+  if (!G.hinted) { G.hinted = true; G.floats.push({ x: W / 2, y: H * 0.68, t: -1, big: true, s: 'Tap the prize!' }); }
+  G.gifts.push({ kind, x: clamp(x, laneX + S * 0.8, laneX + laneW - S * 0.8), y, t: 0 });
+}
+function openGift(g) {
+  const i = G.gifts.indexOf(g); if (i < 0) return;
+  G.gifts.splice(i, 1); G.prizes = (G.prizes || 0) + 1;
+  const P = PRIZES[g.kind]; G.card = { kind: g.kind, t: 2 }; G.fx.push({ star: true, gold: true, x: g.x, y: g.y, t: 0 });
+  if (g.kind === 'ice') G.ice = 4;
+  if (g.kind === 'big') G.bigN = 3;
+  if (g.kind === 'fix') G.wall = Math.min(PLANKS, G.wall + 2);
+  if (g.kind === 'shield') G.shield = 3;
+  if (g.kind === 'dbl') G.dbl = 10;
+  if (g.kind === 'rain') {
+    G.cloud = 1.2; let n = 0;
+    for (const o of G.bots.slice()) {
+      if (o.dead || !visible(o)) continue;
+      if (o.bubble) { o.bubble = false; continue; }
+      n++; o.hp -= isBoss(o) ? 3 : 1; if (o.hp <= 0) kill(o, o.x - 1); else o.stun = 0.9;
+    }
+    if (n) { addScore(10 * n * mult()); G.floats.push({ x: W / 2, y: H * 0.6, t: 0, big: true, s: plural(n, 'robot') + ' rained on! +' + 10 * n * mult() }); }
+    sfx.rain();
+  } else if (g.kind === 'ice') sfx.ice(); else sfx.gift();
+  hud();
+}
+function updatePrizes(dt) {
+  G.ice = Math.max(0, G.ice - dt); G.dbl = Math.max(0, G.dbl - dt); G.cloud = Math.max(0, G.cloud - dt);
+  if (G.card && (G.card.t -= dt) <= 0) G.card = null;
+  if (!G.breakT) {
+    G.giftT = G.giftT.filter(t => { if (t - dt > 0) return true; dropGift(rand(laneX + S, laneX + laneW - S), -S * 0.6); return false; }).map(t => t - dt);
+    if (G.luckyT > 0 && (G.luckyT -= dt) <= 0 && (G.left || G.bots.length)) {
+      const k = Math.random() < 0.5 ? 1 : -1, o = addBot('lucky', W / 2, wallY * rand(0.25, 0.5)); o.dir = k; o.x = k > 0 ? laneX - S : laneX + laneW + S;
+      G.floats.push({ x: W / 2, y: o.y - S * 1.3, t: 0, big: true, s: 'Lucky robot! Tap it for a prize' });
+    }
+  }
+  for (const g of G.gifts.slice()) {
+    g.t += dt; g.y += wallY / 11 * dt * (g.y < S ? 2 : 1); g.x = clamp(g.x + Math.sin(g.t * 1.6) * S * 0.35 * dt, laneX + S * 0.5, laneX + laneW - S * 0.5);
+    if (g.y > wallY - S * 0.3) G.gifts.splice(G.gifts.indexOf(g), 1);
+  }
 }
 const mult = () => Math.min(5, 1 + Math.floor(G.streak / 2));
 function addScore(p) {
@@ -364,9 +468,14 @@ function shoot(x, y) {
   }
   if (hit) { G.fx.push({ line: true, x: hit.x, y: hit.y, t: 0 }); burst(hit, false); return; }
   G.fx.push({ line: true, x, y, t: 0 });
+  let gift = null; d = 1e9;
+  for (const g of G.gifts) { const q = Math.hypot(g.x - x, g.y - S * 0.2 - y); if (q < Math.max(S * 0.85, 30) && q < d) { d = q; gift = g; } }
+  if (gift) { openGift(gift); return; }
   let bot = null; d = 1e9;
-  for (const o of G.bots) { const q = Math.hypot(o.x - x, o.y - y); if (q < S * (o.type === 'boss' ? 1.1 : 0.6) && q < d) { d = q; bot = o; } }
-  if (bot) { bot.stun = Math.max(bot.stun, 0.55); G.fx.push({ star: true, x, y, t: 0 }); sfx.clang(); }
+  for (const o of G.bots) { const q = Math.hypot(o.x - x, o.y - y); if (q < S * (o.type === 'boss' ? 1.1 : o.type === 'twin' ? 0.9 : o.bubble || o.type === 'lucky' ? 0.85 : 0.6) && q < d) { d = q; bot = o; } }
+  if (bot && bot.type === 'lucky') { kill(bot, x); G.fx.push({ star: true, gold: true, x: bot.x, y: bot.y, t: 0 }); sfx.gift(); hud(); }
+  else if (bot && bot.bubble) { bot.bubble = false; bot.stun = 0.35; G.fx.push({ star: true, x: bot.x, y: bot.y, t: 0 }); addScore(10); G.floats.push({ x: bot.x, y: bot.y - S * 0.7, t: 0, s: 'Pop!' }); sfx.pop(); hud(); }
+  else if (bot) { bot.stun = Math.max(bot.stun, 0.55); G.fx.push({ star: true, x, y, t: 0 }); sfx.clang(); }
   else { G.fx.push({ star: true, x, y, t: 0 }); sfx.miss(); }
 }
 
@@ -383,31 +492,39 @@ function update(dt) {
     const busy = G.bots.filter(visible).length;
     if (G.nextGroup <= 0 || (busy === 0 && !G.bots.length && G.nextGroup < G.cfg.gap - 1)) { spawnGroup(); G.nextGroup = G.cfg.gap; }
   }
-  const v0 = wallY / G.cfg.cross;
-  for (const o of G.bots) {
-    o.stun -= dt;
+  updatePrizes(dt);
+  const v0 = wallY / G.cfg.cross, frozen = G.ice > 0, drums = G.bots.filter(o => o.type === 'drum' && visible(o) && o.stun <= 0), mag = G.bots.find(o => o.type === 'mag' && visible(o) && o.stun <= 0);
+  for (const o of G.bots.slice()) {
+    if (frozen && visible(o)) continue;
+    o.stun -= dt; o.quick = false;
     if (o.stun <= 0) {
-      o.y += v0 * o.v * dt * (o.y < S * 0.6 ? 2.2 : 1);
+      if (o.type === 'lucky') { o.x += o.dir * laneW / 7 * dt; o.ph += dt * 12; if (o.dir > 0 ? o.x > laneX + laneW + S : o.x < laneX - S) G.bots.splice(G.bots.indexOf(o), 1); continue; }
+      o.quick = !isBoss(o) && drums.some(d => d !== o && Math.hypot(d.x - o.x, d.y - o.y) < S * 2.7);
+      if (mag && o !== mag && !isBoss(o)) { const dx = mag.x - o.x, dy = mag.y - o.y, d = Math.hypot(dx, dy); if (d < S * 3.4 && d > S * 0.9) o.x += dx / d * S * 0.6 * dt; }
+      o.y += v0 * o.v * (o.quick ? [1.2, 1.3, 1.4][G.level] : 1) * dt * (o.y < S * 0.6 ? 2.2 : 1);
       o.ph += dt * 7 * o.v; o.sway += dt * 0.7; o.x += Math.sin(o.sway) * S * 0.16 * dt;
     }
   }
   const B = G.bots;
   for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
-    const a = B[i], b = B[j], need = S * (a.type === 'boss' || b.type === 'boss' ? 1.35 : 0.82);
+    const a = B[i], b = B[j]; if (a.type === 'lucky' || b.type === 'lucky') continue;
+    const need = S * (a.type === 'boss' || b.type === 'boss' ? 1.35 : isBoss(a) || isBoss(b) ? 1.15 : a.type === 'mini' && b.type === 'mini' ? 0.6 : 0.82);
     let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01;
     if (d < need) { const p = (need - d) * Math.min(1, dt * 6) / d * 0.5; a.x -= dx * p; b.x += dx * p + (dx === 0 ? 0.3 : 0); a.y -= dy * p * 0.4; b.y += dy * p * 0.4; }
   }
-  for (const o of B) { const m = S * (o.type === 'boss' ? 1.1 : 0.45); o.x = clamp(o.x, laneX + m, laneX + laneW - m); }
+  for (const o of B) { if (o.type === 'lucky') continue; const m = S * (o.type === 'boss' ? 1.1 : o.type === 'twin' ? 0.85 : 0.45); o.x = clamp(o.x, laneX + m, laneX + laneW - m); }
   updateBalls(dt);
-  for (const o of B.slice()) if (o.y > wallY - S * (o.type === 'boss' ? 0.9 : 0.45)) {
+  for (const o of B.slice()) if (o.y > wallY - S * (o.type === 'boss' ? 0.9 : o.type === 'twin' ? 0.7 : 0.45)) {
+    if (G.shield > 0) { G.shield--; o.y = Math.max(S, o.y - wallY * 0.35); o.stun = 1; G.fx.push({ star: true, x: o.x, y: wallY - S * 0.4, t: 0 }); G.floats.push({ x: o.x, y: wallY - S * 1.2, t: 0, s: 'Boing!' }); sfx.boing(); continue; }
     o.dead = true; B.splice(B.indexOf(o), 1); G.clean = false;
-    G.wall = Math.max(0, G.wall - (o.type === 'boss' ? 3 : 1));
+    G.wall = Math.max(0, G.wall - (o.type === 'boss' ? 3 : o.type === 'twin' ? 2 : 1));
     G.fx.push({ wood: true, x: o.x, y: wallY, t: 0 }); sfx.wall(); hud();
     if (G.wall <= 0) { gameOver(); return; }
   }
-  if (!G.left && !B.length) {
+  if (!G.left && B.every(o => o.type === 'lucky')) {
+    B.length = 0;
     if (!G.breakT) {
-      G.breakT = 1.5; G.balls.length = 0;
+      G.breakT = 1.5; G.balls.length = 0; G.gifts.slice().forEach(openGift);          // nobody loses a prize that is still in the air
       let s = 'Round ' + G.round + ' done';
       if (G.clean) { const was = G.wall; G.wall = Math.min(PLANKS, G.wall + 2); addScore(50 * G.round); s = 'Wall untouched! +' + 50 * G.round; if (G.wall > was) G.floats.push({ x: W / 2, y: wallY - S, t: 0, s: plural(G.wall - was, 'plank') + ' mended' }); }
       G.banner = s; G.sub = ''; G.bannerT = 1.5; sfx.round(); hud();
@@ -445,8 +562,8 @@ function brolly(x, y, s) {
   cx.fillStyle = '#ffd9cc'; cx.beginPath(); cx.arc(x, y, s * 0.18, Math.PI, 0); cx.closePath(); cx.fill();
 }
 function drawBot(o, up, wet, lit) {
-  const s = o.type === 'boss' ? S * 1.9 : o.type === 'dash' ? S * 0.86 : S;
-  const x = o.x, y = o.y, walk = o.stun > 0 ? 0 : Math.sin(o.ph), col = o.type === 'boss' ? '#8d84a8' : o.type === 'dash' ? '#e7b93c' : o.col, dk = shade(col, -0.3);
+  const s = S * (SIZE[o.type] || 1);
+  const x = o.x, y = o.y, walk = o.stun > 0 ? 0 : Math.sin(o.ph), col = o.col, dk = shade(col, -0.3);
   cx.fillStyle = '#d3cae8'; cx.beginPath(); cx.ellipse(x, y + s * 0.44, s * 0.36, s * 0.1, 0, 0, 7); cx.fill();
   limb(x - s * 0.13, y + s * 0.2, x - s * 0.15, y + s * 0.38 - Math.max(0, walk) * s * 0.1, s * 0.13, dk);
   limb(x + s * 0.13, y + s * 0.2, x + s * 0.15, y + s * 0.38 - Math.max(0, -walk) * s * 0.1, s * 0.13, dk);
@@ -454,16 +571,87 @@ function drawBot(o, up, wet, lit) {
   else { limb(x - s * 0.28, y, x - s * 0.36, y + s * 0.18 + walk * s * 0.06, s * 0.12, dk); limb(x + s * 0.28, y, x + s * 0.36, y + s * 0.18 - walk * s * 0.06, s * 0.12, dk); }
   if (lit) { cx.fillStyle = '#2c7fc0'; rr(x - s * 0.35, y - s * 0.41, s * 0.7, s * 0.74, s * 0.23); cx.fill(); }
   clayBox(x - s * 0.29, y - s * 0.35, s * 0.58, s * 0.62, s * 0.18, col);
+  if (!wet) gear(o, x, y, s, walk, dk);
   cx.fillStyle = '#2a2340'; rr(x - s * 0.21, y - s * 0.2, s * 0.42, s * 0.22, s * 0.09); cx.fill();
   if (wet || o.stun > 0) {
     cx.strokeStyle = '#ffffff'; cx.lineWidth = s * 0.035; cx.beginPath();
     for (const k of [-0.1, 0.1]) { cx.moveTo(x + (k - 0.045) * s, y - 0.135 * s); cx.lineTo(x + (k + 0.045) * s, y - 0.045 * s); cx.moveTo(x + (k + 0.045) * s, y - 0.135 * s); cx.lineTo(x + (k - 0.045) * s, y - 0.045 * s); }
     cx.stroke();
   } else { cx.fillStyle = '#ffffff'; cx.beginPath(); cx.arc(x - s * 0.09, y - s * 0.09, s * 0.055, 0, 7); cx.arc(x + s * 0.09, y - s * 0.09, s * 0.055, 0, 7); cx.fill(); }
-  if (o.type === 'boss') {
+  if (isBoss(o)) {
     cx.fillStyle = '#2a2340'; rr(x - s * 0.3, y + s * 0.5, s * 0.6, s * 0.09, s * 0.04); cx.fill();
     cx.fillStyle = '#6fd0f0'; rr(x - s * 0.28, y + s * 0.515, s * 0.56 * clamp(o.hp / o.max, 0.02, 1), s * 0.06, s * 0.03); cx.fill();
   } else if (o.type === 'brolly' && o.hp > 1 && !wet) brolly(x, y - s * 0.42, s);
+  if (wet) return;
+  if (o.quick) { cx.strokeStyle = '#b8472f'; cx.lineWidth = s * 0.07; cx.lineCap = 'round'; cx.beginPath(); for (const k of [-0.14, 0.14]) { cx.moveTo(x + (k - 0.09) * s, y - s * 0.6); cx.lineTo(x + k * s, y - s * 0.5); cx.lineTo(x + (k + 0.09) * s, y - s * 0.6); } cx.stroke(); }
+  if (o.bubble) {
+    cx.fillStyle = 'rgba(190,232,255,.45)'; cx.beginPath(); cx.arc(x, y, s * 0.68, 0, 7); cx.fill();
+    cx.strokeStyle = '#3f8fc4'; cx.lineWidth = s * 0.05; cx.stroke();
+    cx.strokeStyle = '#ffffff'; cx.lineWidth = s * 0.07; cx.lineCap = 'round'; cx.beginPath(); cx.arc(x, y, s * 0.54, 3.5, 4.4); cx.stroke();
+  }
+  if (G && G.ice > 0 && !o.still) {
+    cx.fillStyle = 'rgba(214,241,253,.6)'; rr(x - s * 0.42, y - s * 0.5, s * 0.84, s * 0.96, s * 0.12); cx.fill();
+    cx.strokeStyle = '#7cc3e6'; cx.lineWidth = s * 0.05; cx.stroke(); cx.strokeStyle = '#ffffff'; cx.beginPath(); cx.moveTo(x - s * 0.3, y - s * 0.16); cx.lineTo(x - s * 0.12, y - s * 0.38); cx.stroke();
+  }
+}
+/* what each special robot carries, so you can tell them apart without the color */
+function gear(o, x, y, s, walk, dk) {
+  if (o.type === 'drum') {
+    cx.fillStyle = '#fff3d9'; cx.beginPath(); cx.ellipse(x, y + s * 0.12, s * 0.23, s * 0.08, 0, 0, 7); cx.fill();
+    clayBox(x - s * 0.23, y + s * 0.12, s * 0.46, s * 0.2, s * 0.05, '#3d6fb5'); cx.fillStyle = '#fff3d9'; cx.beginPath(); cx.ellipse(x, y + s * 0.12, s * 0.23, s * 0.07, 0, 0, 7); cx.fill();
+    limb(x - s * 0.34, y - s * 0.02 + walk * s * 0.08, x - s * 0.08, y + s * 0.1, s * 0.05, '#7a4b28'); limb(x + s * 0.34, y - s * 0.02 - walk * s * 0.08, x + s * 0.08, y + s * 0.1, s * 0.05, '#7a4b28');
+  } else if (o.type === 'nest') {
+    cx.fillStyle = dk; cx.fillRect(x - s * 0.3, y + s * 0.07, s * 0.6, s * 0.05);
+    cx.fillStyle = '#ffffff'; for (const k of [-0.13, 0.13]) { cx.beginPath(); cx.arc(x + k * s, y + s * 0.19, s * 0.05, 0, 7); cx.fill(); }
+    clayBox(x - s * 0.09, y - s * 0.46, s * 0.18, s * 0.13, s * 0.05, o.col);
+  } else if (o.type === 'mag') {
+    cx.lineCap = 'butt'; cx.strokeStyle = '#c93f3f'; cx.lineWidth = s * 0.13; cx.beginPath(); cx.arc(x, y - s * 0.62, s * 0.17, 0, Math.PI); cx.stroke();
+    cx.strokeStyle = '#ffffff'; cx.beginPath(); cx.moveTo(x - s * 0.17, y - s * 0.62); cx.lineTo(x - s * 0.17, y - s * 0.74); cx.moveTo(x + s * 0.17, y - s * 0.62); cx.lineTo(x + s * 0.17, y - s * 0.74); cx.stroke();
+  } else if (o.type === 'jug') {
+    cx.fillStyle = '#ffd44d'; cx.beginPath(); cx.moveTo(x - s * 0.18, y - s * 0.33); cx.lineTo(x, y - s * 0.68); cx.lineTo(x + s * 0.18, y - s * 0.33); cx.fill();
+    cx.fillStyle = '#d9694f'; cx.beginPath(); cx.arc(x, y - s * 0.68, s * 0.07, 0, 7); cx.fill();
+    ['#e2664a', '#4fb4e6'].forEach((c, i) => { const a = o.ph * 0.7 + i * Math.PI; cx.fillStyle = c; cx.beginPath(); cx.arc(x + Math.cos(a) * s * 0.44, y - s * 0.12 - Math.abs(Math.sin(a)) * s * 0.34, s * 0.08, 0, 7); cx.fill(); });
+  } else if (o.type === 'lucky') {
+    cx.fillStyle = '#fff6cf'; star(x, y - s * 0.52, s * 0.2); cx.strokeStyle = '#a87406'; cx.lineWidth = s * 0.035; cx.stroke();
+    parcel(x, y + s * 0.2, s * 0.3);
+  }
+}
+function star(x, y, r) { cx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.46 : r; cx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } cx.closePath(); cx.fill(); }
+function parcel(x, y, w) { clayBox(x - w / 2, y - w / 2, w, w * 0.9, w * 0.14, '#e0569a'); cx.fillStyle = '#fff3a8'; cx.fillRect(x - w * 0.08, y - w / 2, w * 0.16, w * 0.9); }
+/* a prize picture, r = half its size */
+function prizeIcon(kind, x, y, r) {
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  if (kind === 'ice') { limb(x, y + r * 0.3, x, y + r * 0.95, r * 0.2, '#b98352'); clayBox(x - r * 0.45, y - r * 0.9, r * 0.9, r * 1.3, r * 0.42, '#6cc5ea'); }
+  else if (kind === 'big') { cx.strokeStyle = '#2c7fc0'; cx.lineWidth = r * 0.14; cx.beginPath(); cx.arc(x, y, r * 0.9, 0, 7); cx.stroke(); cx.fillStyle = '#4fb4e6'; cx.beginPath(); cx.arc(x, y, r * 0.5, 0, 7); cx.fill(); cx.fillStyle = '#d6f1fd'; cx.beginPath(); cx.arc(x - r * 0.17, y - r * 0.18, r * 0.13, 0, 7); cx.fill(); }
+  else if (kind === 'fix') { clayBox(x - r * 0.85, y + r * 0.1, r * 1.7, r * 0.55, r * 0.14, '#c9945f'); limb(x - r * 0.1, y + r * 0.05, x + r * 0.35, y - r * 0.6, r * 0.18, '#7a4b28'); limb(x + r * 0.05, y - r * 0.82, x + r * 0.68, y - r * 0.4, r * 0.34, '#5b5470'); }
+  else if (kind === 'rain') { cx.fillStyle = '#8a9cc4'; for (const [a, b, c] of [[-0.42, -0.2, 0.4], [0.05, -0.42, 0.48], [0.48, -0.18, 0.38]]) { cx.beginPath(); cx.arc(x + a * r, y + b * r, c * r, 0, 7); cx.fill(); } cx.fillRect(x - r * 0.45, y - r * 0.2, r * 0.95, r * 0.4); for (const k of [-0.42, 0, 0.42]) limb(x + k * r, y + r * 0.45, x + (k - 0.1) * r, y + r * 0.8, r * 0.15, '#2c7fc0'); }
+  else if (kind === 'shield') { cx.fillStyle = '#bfe7fb'; cx.beginPath(); cx.arc(x, y + r * 0.5, r * 0.95, Math.PI, 0); cx.closePath(); cx.fill(); cx.strokeStyle = '#3f8fc4'; cx.lineWidth = r * 0.14; cx.stroke(); cx.fillStyle = '#c9945f'; cx.fillRect(x - r * 0.5, y + r * 0.1, r, r * 0.34); }
+  else { cx.fillStyle = '#ffc93c'; star(x, y, r); cx.strokeStyle = '#a87406'; cx.lineWidth = r * 0.1; cx.stroke(); cx.fillStyle = '#2a2340'; cx.font = '800 ' + r * 0.8 + 'px ' + FONT; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('x2', x, y + r * 0.1); }
+}
+function drawGift(g) {
+  const k = S * 1.05, sway = Math.sin(g.t * 1.6) * 0.12;
+  cx.save(); cx.translate(g.x, g.y); cx.rotate(sway);
+  cx.strokeStyle = '#5b5470'; cx.lineWidth = 2; cx.beginPath(); for (const q of [-0.5, 0, 0.5]) { cx.moveTo(q * k, -k * 0.62); cx.lineTo(q * k * 0.3, 0); } cx.stroke();
+  cx.fillStyle = '#e0569a'; cx.beginPath(); cx.arc(0, -k * 0.62, k * 0.52, Math.PI, 0); cx.closePath(); cx.fill();
+  cx.fillStyle = '#fff3a8'; cx.beginPath(); cx.ellipse(0, -k * 0.62, k * 0.18, k * 0.52, 0, Math.PI, 0); cx.closePath(); cx.fill();
+  cx.fillStyle = '#ffffff'; cx.strokeStyle = '#e0569a'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, k * 0.16, k * 0.42, 0, 7); cx.fill(); cx.stroke();
+  prizeIcon(g.kind, 0, k * 0.16, k * 0.28); cx.restore();
+}
+function drawPrizes(now) {
+  if (G.shield > 0) {
+    cx.fillStyle = 'rgba(190,232,255,.45)'; cx.beginPath(); cx.ellipse(laneX + laneW / 2, wallY + S * 0.3, laneW * 0.53, S * 0.95, 0, Math.PI, 0); cx.fill();
+    cx.strokeStyle = '#3f8fc4'; cx.lineWidth = 1.5 + G.shield; cx.stroke();
+  }
+  if (G.cloud > 0) {
+    const a = Math.min(1, G.cloud * 2); cx.globalAlpha = a; cx.fillStyle = '#8a9cc4'; for (let i = 0; i < 7; i++) { cx.beginPath(); cx.arc(laneX + laneW * (i + 0.5) / 7, S * 0.25, S * (0.75 + (i % 2) * 0.25), 0, 7); cx.fill(); }
+    for (let i = 0; i < 34; i++) { const x = laneX + laneW * ((i * 0.381) % 1), y = ((i * 0.27 + now * 1.3) % 1) * wallY; limb(x, y, x - S * 0.07, y + S * 0.3, S * 0.07, '#2c7fc0'); }
+    cx.globalAlpha = 1;
+  }
+  G.gifts.forEach(drawGift);
+  const on = []; if (G.ice > 0) on.push(['ice', Math.ceil(G.ice)]); if (G.bigN > 0) on.push(['big', G.bigN]); if (G.shield > 0) on.push(['shield', G.shield]); if (G.dbl > 0) on.push(['dbl', Math.ceil(G.dbl)]);
+  const h = clamp(S * 0.8, 26, 40), y = H - h / 2 - 5;               // what is working now, beside the slingshot
+  on.forEach(([k, n], i) => { const w = h * 1.75, x = i % 2 ? gunX + S * 1.05 + Math.floor(i / 2) * (w + 5) : gunX - S * 1.05 - w - Math.floor(i / 2) * (w + 5); cx.fillStyle = '#f4f1fb'; rr(x, y - h / 2, w, h, h / 2); cx.fill(); cx.strokeStyle = '#6b4fd8'; cx.lineWidth = 2; cx.stroke(); prizeIcon(k, x + h * 0.52, y, h * 0.34); txt(String(n), x + h * 1.28, y + 1, h * 0.55, '#2a2340'); });
+  if (G.card) { const P = PRIZES[G.card.kind], a = clamp(G.card.t * 3, 0, 1), y = wallY - S * 1.5; cx.globalAlpha = a; prizeIcon(G.card.kind, W / 2, y - S * 1.05, S * 0.5); txt(P.name + '!', W / 2, y, S * 0.62, '#5237c0', '#f4f1fb'); txt(P.say, W / 2, y + S * 0.6, S * 0.4, '#2a2340', '#f4f1fb'); cx.globalAlpha = 1; }
 }
 function txt(s, x, y, size, col, halo) {
   cx.font = '800 ' + size + 'px ' + FONT; cx.textAlign = 'center'; cx.textBaseline = 'middle';
@@ -489,18 +677,18 @@ function draw(now) {
   const lit = new Set(), up = new Set(), counts = [];
   for (const b of G.balls) {
     const R = splashR(b); let n = 0;
-    for (const o of G.bots) if (inSplash(o, b.x, b.y, R)) { n++; lit.add(o); }
+    for (const o of G.bots) if (soaks(o, b.x, b.y, R)) { n++; lit.add(o); }
     counts.push(n); if (b.holder) up.add(b.holder); if (b.next) up.add(b.next);
     cx.fillStyle = '#cfe0f4'; cx.beginPath(); cx.arc(b.x, b.y, R, 0, 7); cx.fill();
   }
   for (const b of G.balls) {
-    cx.strokeStyle = '#2c7fc0'; cx.lineWidth = 2.5; cx.setLineDash([9, 7]); cx.lineDashOffset = CALM ? 0 : -now * 18;
+    cx.strokeStyle = G.bigN > 0 ? '#a86a00' : '#2c7fc0'; cx.lineWidth = G.bigN > 0 ? 4 : 2.5; cx.setLineDash([9, 7]); cx.lineDashOffset = CALM ? 0 : -now * 18;
     cx.beginPath(); cx.arc(b.x, b.y, splashR(b), 0, 7); cx.stroke();
     if (b.holder && b.next && b.next !== b.holder) { const h = handOf(b.next); cx.strokeStyle = '#5b5470'; cx.lineWidth = 3; cx.setLineDash([2, 8]); cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(b.x, b.y); cx.lineTo(h.x, h.y); cx.stroke(); }
     cx.setLineDash([]);
   }
   G.bots.slice().sort((a, b) => a.y - b.y).forEach(o => drawBot(o, up.has(o), false, lit.has(o)));
-  drawWall();
+  drawWall(); drawPrizes(now);
   for (const f of G.fallen) {
     cx.save(); cx.translate(f.x, f.y); cx.rotate(f.t * 5 * Math.sign(f.vx || 1)); const k = clamp(1.6 - f.t * 1.7, 0.05, 1); cx.scale(k, k);
     if (f.brolly) brolly(0, 0, S); else { const o = f.o, a = o.x, c = o.y; o.x = 0; o.y = 0; drawBot(o, true, true, false); o.x = a; o.y = c; }
@@ -513,7 +701,7 @@ function draw(now) {
   });
   for (const f of G.fx) {
     if (f.line) { cx.strokeStyle = '#6b4fd8'; cx.lineWidth = S * 0.13 * (1 - f.t); cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(gunX, gunY - S * 0.4); cx.lineTo(f.x, f.y); cx.stroke(); continue; }
-    if (f.star) { cx.fillStyle = '#8f7ae6'; for (let i = 0; i < 5; i++) { const a = i * 1.257; cx.beginPath(); cx.arc(f.x + Math.cos(a) * S * 0.4 * f.t, f.y + Math.sin(a) * S * 0.4 * f.t, S * 0.07 * (1 - f.t), 0, 7); cx.fill(); } continue; }
+    if (f.star) { cx.fillStyle = f.gold ? '#e0a100' : '#8f7ae6'; for (let i = 0; i < 5; i++) { const a = i * 1.257; cx.beginPath(); cx.arc(f.x + Math.cos(a) * S * 0.4 * f.t, f.y + Math.sin(a) * S * 0.4 * f.t, S * 0.07 * (1 - f.t), 0, 7); cx.fill(); } continue; }
     if (f.wood) { cx.fillStyle = '#b98352'; for (let i = 0; i < 7; i++) cx.fillRect(f.x + (i - 3) * S * 0.5 * f.t, f.y - Math.sin(f.t * 3) * S * (0.5 + i % 3 * 0.3), S * 0.18 * (1 - f.t), S * 0.18 * (1 - f.t)); continue; }
     const e = 1 - Math.pow(1 - f.t, 3), N = 18;
     cx.strokeStyle = '#4fb4e6'; cx.lineWidth = S * 0.34 * (1 - f.t); cx.beginPath(); cx.arc(f.x, f.y, f.R * e, 0, 7); cx.stroke();
@@ -524,7 +712,12 @@ function draw(now) {
   }
   for (const f of G.floats) txt(f.s, f.x, f.y, S * (f.big ? 0.58 : 0.42), '#2a2340', '#f4f1fb');
   if (G.bannerT > 0) {
-    const fs = Math.min(S * 0.85, W / 11); txt(G.banner, W / 2, H * 0.4, fs, '#5237c0', '#f4f1fb');
+    const fs = Math.min(S * 0.85, W / 11);
+    if (G.show) {                                                      // the new robot takes a bow
+      const k = Math.min(2, H * 0.12 / S), pair = G.show === 'twin' ? [-0.8, 0.8] : [0];
+      for (const q of pair) { cx.save(); cx.translate(W / 2 + q * S * k, H * 0.4 - fs * 0.9 - S * k * (SIZE[G.show] || 1) * 0.5); cx.scale(k, k); cx.fillStyle = '#f4f1fb'; cx.beginPath(); cx.arc(0, 0, S * 0.85 * Math.max(1, (SIZE[G.show] || 1) * 0.8), 0, 7); cx.fill(); drawBot(model(G.show, now), false, false, false); cx.restore(); }
+    }
+    txt(G.banner, W / 2, H * 0.4, fs, '#5237c0', '#f4f1fb');
     if (G.sub) txt(G.sub, W / 2, H * 0.4 + fs * 1.05, fs * 0.6, '#2a2340', '#f4f1fb');
   }
   if (aim.kb && mode === 'play') {
@@ -532,6 +725,7 @@ function draw(now) {
     cx.moveTo(aim.x - 22, aim.y); cx.lineTo(aim.x - 8, aim.y); cx.moveTo(aim.x + 22, aim.y); cx.lineTo(aim.x + 8, aim.y); cx.moveTo(aim.x, aim.y - 22); cx.lineTo(aim.x, aim.y - 8); cx.moveTo(aim.x, aim.y + 22); cx.lineTo(aim.x, aim.y + 8); cx.stroke();
   }
 }
+const model = (type, now) => ({ type, x: 0, y: 0, col: ROBOTS[type].col, hp: 9, max: 9, stun: 0, ph: now * 6, bubble: type === 'bub', still: true });
 function drawWall() {
   const w = laneW / PLANKS;
   cx.fillStyle = '#d6cdea'; cx.fillRect(0, wallY + S * 0.32, W, H);
@@ -632,6 +826,18 @@ function frame(t) {
   const dt = clamp((t - last) / 1000, 0, 0.05); last = t;
   try { update(dt); if (mode !== 'pause') animate(dt); draw(t / 1000); } catch (err) { console.error(err); }
 }
+function drawWho() {
+  const box = $('whoList'), keep = cx, oldS = S; if (box.childElementCount) return;
+  const row = (name, say, paint) => {
+    const d = document.createElement('div'), c = document.createElement('canvas'), t = document.createElement('span'), b = document.createElement('b');
+    d.className = 'who'; c.width = 104; c.height = 120; cx = c.getContext('2d'); cx.scale(2, 2); cx.translate(26, 34); try { paint(); } finally { cx = keep; }
+    b.textContent = name; t.append(b, say); d.append(c, t); box.append(d);
+  };
+  for (const k of ['brolly', 'dash', 'nest', 'bub', 'drum', 'jug', 'mag', 'lucky', 'boss', 'twin']) row(ROBOTS[k].name, ROBOTS[k].say, () => { S = 36 / (isBoss({ type: k }) ? SIZE[k] : 1); drawBot(model(k, 1), false, false, false); });
+  for (const k in PRIZES) row(PRIZES[k].name, PRIZES[k].say, () => prizeIcon(k, 0, 0, 20));
+  S = oldS;
+}
+$('who').addEventListener('toggle', drawWho);
 drawLevels(); drawMute(); show('start'); hud();
 requestAnimationFrame(frame);
 
