@@ -40,7 +40,7 @@
     display: flex; flex-direction: column; align-items: center;
     min-height: 100%; touch-action: manipulation;
   }
-  #app { width: 100%; max-width: 720px; margin: 0 auto; padding: 10px 12px 4px; display: flex; flex-direction: column; align-items: center; }
+  #app { position: relative; width: 100%; max-width: 720px; margin: 0 auto; padding: 10px 12px 4px; display: flex; flex-direction: column; align-items: center; }
 
   h1 { font-size: clamp(28px, 7vw, 48px); margin: 6px 0 0; color: #fff;
        text-shadow: 2px 3px 0 #ff7ac8, 4px 6px 0 rgba(0,0,0,.12); letter-spacing: 1px; }
@@ -100,7 +100,7 @@
   #praise { position: fixed; top: 18%; left: 50%; transform: translateX(-50%) scale(0);
     background: #fff; color: #6a3a9a; font-weight: bold; font-size: clamp(18px,5vw,28px);
     padding: 8px 22px; border-radius: 999px; box-shadow: 0 6px 0 #d7c4ff, 0 8px 14px rgba(0,0,0,.2);
-    pointer-events: none; z-index: 20; white-space: nowrap; }
+    pointer-events: none; z-index: 20; width: max-content; max-width: 92vw; text-align: center; }
   #praise.show { animation: praisePop .8s ease forwards; }
   @keyframes praisePop {
     0% { transform: translateX(-50%) scale(0); opacity: 0; }
@@ -123,11 +123,26 @@
   .conf { position: absolute; width: 12px; height: 12px; will-change: transform, opacity; }
 
   .foot { color:#6a4a8a; font-size:12px; opacity:.65; margin: 6px 0 10px; }
+  /* Amigo's buttons sit either side of the title, so the cards keep their room (2 Jan 2027) */
+  #amigoBar { position: absolute; left: 0; right: 0; top: 10px; display: none; justify-content: space-between; padding: 0 6px; pointer-events: none; }
+  #app:has(#game.on) #amigoBar { display: flex; }
+  #amigoBar button { pointer-events: auto; }
+</style>
+<style>/* Amigo's voice buttons (2 Jan 2027) */
+.amigoBtn{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b2a55;font-size:20px;line-height:44px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.22);cursor:pointer;touch-action:manipulation}
+.amigoBtn:focus-visible,.amigoHow:focus-visible{outline:4px solid #1f6fd6;outline-offset:2px}
+.amigoBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.amigoHow{display:block;margin:10px auto 0;min-height:44px;padding:8px 20px;border:0;border-radius:24px;background:#dff1ff;color:#123a63;font:bold 17px/1.2 inherit;font-family:inherit;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
+.noVoice .amigoBtn,.noVoice .amigoHow{display:none}</style>
+<style>/* small and sideways screens (2 Jan 2027) */
+#app:has(#game.on) h1{padding:0 52px;font-size:clamp(20px,6vw,48px)}
+@media (orientation:landscape) and (max-height:760px){#app:has(#board.many){max-width:900px}#board.many{max-width:800px;grid-template-columns:repeat(7,1fr)!important}}
 </style>
 </head>
 <body>
 <div id="app">
   <h1>Memory Zoo 🐾</h1>
+  <div id="amigoBar"><button type="button" class="amigoBtn" id="amigoTalk" aria-label="Read to me" aria-pressed="true">💬</button><button type="button" class="amigoBtn" id="amigoAgain" aria-label="Say it again">🔁</button></div>
 
   <!-- MENU -->
   <div id="menu" class="screen on">
@@ -138,6 +153,7 @@
       <button class="btn pink"   onclick="startGame('big')">🐘 Big<br><small style="font-size:13px;opacity:.9">16 cards</small></button>
       <button class="btn bigkid" onclick="startGame('bigKid')">🧠 Big kids<br><small style="font-size:13px;opacity:.9">20 cards</small></button>
     </div>
+    <button type="button" class="amigoHow" data-say="Flip the cards and find the matching animal friends! Match a pair and it hops into your zoo.">💬 How to play</button>
     <button class="btn orange" onclick="toggleSound()" id="soundBtn" style="margin-top:14px;">🔊 Sound: On</button>
   </div>
 
@@ -170,6 +186,28 @@
 <div id="confetti"></div>
 
 <script>
+/* Amigo's voice (2 Jan 2027). Talk.say = the instruction, which the repeat button says again; Talk.keep = remember it without
+   saying it; Talk.once = a reply. late = let him finish first. Sound is only allowed after a tap, so anything said before waits. */
+(function(){
+  var KEY='cowork-memoryzoo-talk', on=true, tapped=false, last='', wait='', timer=0, muted=false;
+  try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  function busy(){ return !!(window.AmigoVoice && AmigoVoice.speaking); }
+  function play(t){ clearTimeout(timer); if(!tapped){ wait=t; return; } wait=''; if(on && !muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(t)); }
+  function after(t){ var n=0; clearTimeout(timer); (function look(){ if(busy() && n++<45){ timer=setTimeout(look,100); return; } play(t); })(); }
+  function go(t,late){ if(late) after(t); else play(t); }
+  window.Talk={ busy:busy, hold:function(){ return false; }, keep:function(t){ last=t; }, say:function(t,late){ last=t; go(t,late); }, once:go,
+    hush:function(){ clearTimeout(timer); wait=''; if(window.AmigoVoice) AmigoVoice.cancel(); }, mute:function(m){ muted=m; if(m) Talk.hush(); } };
+  function first(){ if(tapped) return; tapped=true; if(wait) play(wait); }
+  document.addEventListener('click',first); document.addEventListener('keydown',first);
+  if(!window.AmigoVoice) document.documentElement.classList.add('noVoice');
+  var b=document.getElementById('amigoTalk'), r=document.getElementById('amigoAgain'), show=function(){ b.setAttribute('aria-pressed',on); };
+  show();
+  b.addEventListener('click',function(){ on=!on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} show(); if(!on) Talk.hush(); else if(last && !Talk.hold()) play(last); });
+  if(r) r.addEventListener('click',function(){ if(last && !Talk.hold()) play(last); });
+  document.querySelectorAll('[data-say]').forEach(function(x){ x.addEventListener('click',function(){ play(x.dataset.say); }); });
+})();
+</script>
+<script>
 /* ---------- Audio (Web Audio API, no files) ---------- */
 let actx = null, soundOn = true;
 function ac(){ if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return actx; }
@@ -193,22 +231,26 @@ function winSound(){
   notes.forEach((f,i)=> tone(f,.3,'triangle',.28,i*0.13));
   setTimeout(()=>{ tone(392,.5,'sine',.2); tone(523,.5,'sine',.2); tone(659,.6,'sine',.2);}, 950);
 }
-function toggleSound(){ soundOn=!soundOn; document.getElementById('soundBtn').innerHTML = soundOn? '🔊 Sound: On':'🔈 Sound: Off'; if(soundOn){ ac(); tone(660,.1,'triangle',.2);} }
+function toggleSound(){ soundOn=!soundOn; Talk.mute(!soundOn); document.getElementById('soundBtn').innerHTML = soundOn? '🔊 Sound: On':'🔈 Sound: Off'; if(soundOn){ ac(); tone(660,.1,'triangle',.2);} }
 
 /* ---------- Animals ---------- */
 // each: emoji + a little happy melody when matched
 const ANIMALS = [
-  {e:'🦁', m:[392,494,587]},
-  {e:'🐧', m:[587,659,784]},
-  {e:'🐢', m:[330,392,440]},
-  {e:'🦊', m:[440,554,659]},
-  {e:'🐘', m:[262,330,392]},
-  {e:'🐸', m:[349,440,523]},
-  {e:'🐵', m:[523,587,698]},
-  {e:'🐼', m:[294,370,440]},
-  {e:'🦄', m:[659,784,988]},
-  {e:'🐙', m:[415,523,622]},
+  {e:'🦁', n:'lion', m:[392,494,587]},
+  {e:'🐧', n:'penguin', m:[587,659,784]},
+  {e:'🐢', n:'turtle', m:[330,392,440]},
+  {e:'🦊', n:'fox', m:[440,554,659]},
+  {e:'🐘', n:'elephant', m:[262,330,392]},
+  {e:'🐸', n:'frog', m:[349,440,523]},
+  {e:'🐵', n:'monkey', m:[523,587,698]},
+  {e:'🐼', n:'panda', m:[294,370,440]},
+  {e:'🦄', n:'unicorn', m:[659,784,988]},
+  {e:'🐙', n:'octopus', m:[415,523,622]},
 ];
+
+/* ---------- What Amigo says: the same words as on the screen ---------- */
+const GOAL = 'Flip two cards. Can you find a match?', ALL = 'You found every animal!', foundIt = a => 'You found the ' + a.n + '!';
+window.AMIGO_LINES = () => [GOAL, ALL, document.querySelector('[data-say]').dataset.say, ...ANIMALS.map(foundIt)];
 
 /* ---------- Game state ---------- */
 let deck=[], first=null, lock=false, moves=0, foundPairs=0, totalPairs=0, busy=false, curSize='little', timerInterval=null, timerSeconds=0;
@@ -227,9 +269,10 @@ function pickEncourage(){
   encourageUsed.push(idx);
   return encourage[idx];
 }
-function showPraise(){
+function showPraise(a){
   const el = document.getElementById('praise');
-  el.textContent = pickEncourage();
+  el.textContent = pickEncourage() + ' ' + foundIt(a) + ' ' + a.e;
+  Talk.once(foundIt(a));
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
 }
 
@@ -259,6 +302,7 @@ function startGame(size){
   const board = document.getElementById('board');
   board.style.gridTemplateColumns = `repeat(${cfg.cols}, 1fr)`;
   board.innerHTML='';
+  board.classList.toggle('many', !!cfg.bigKid);
   deck.forEach((card,i)=>{
     const el = document.createElement('div');
     el.className='card'; el.dataset.idx=i;
@@ -274,6 +318,7 @@ function startGame(size){
   updateHud();
   show('game');
   startTimer();
+  Talk.say(GOAL);
 }
 
 function updateHud(){
@@ -298,7 +343,7 @@ function flip(i){
       [first,i].forEach(k=>{ const c=document.querySelector(`.card[data-idx="${k}"]`); c.classList.add('matched'); });
       matchSound(a.m);
       addToZoo(a.e);
-      showPraise();
+      showPraise(a);
       foundPairs++; updateHud();
       first=null; busy=false;
       if(foundPairs===totalPairs) setTimeout(winGame, 600);
@@ -334,11 +379,12 @@ function winGame(){
   document.getElementById('winTitle').textContent = ['Hooray! 🎉','Amazing! 🌟','You did it! 🎉'][stars-1] || 'You did it! 🎉';
   document.getElementById('winMsg').textContent = `You found all ${totalPairs} animals in ${moves} tries and ${formatTime(timerSeconds)}!`;
   document.getElementById('win').classList.add('on');
+  Talk.once(ALL, true);
   winSound(); confettiBurst();
 }
 function replaySame(){ closeWin(); startGame(curSize); }
 function closeWin(){ document.getElementById('win').classList.remove('on'); backToMenu(); }
-function backToMenu(){ stopTimer(); show('menu'); document.getElementById('win').classList.remove('on'); }
+function backToMenu(){ stopTimer(); Talk.hush(); show('menu'); document.getElementById('win').classList.remove('on'); }
 
 /* ---------- Confetti ---------- */
 function confettiBurst(){

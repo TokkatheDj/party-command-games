@@ -78,6 +78,15 @@ button:disabled{opacity:.5}
 #replay{color:#855412}
 #btns > button.hi{color:#1f4970}
 </style>
+<style>/* Amigo's voice buttons (2 Jan 2027) */
+.amigoBtn{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b2a55;font-size:20px;line-height:44px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.22);cursor:pointer;touch-action:manipulation}
+.amigoBtn:focus-visible,.amigoHow:focus-visible{outline:4px solid #1f6fd6;outline-offset:2px}
+.amigoBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.amigoHow{display:block;margin:10px auto 0;min-height:44px;padding:8px 20px;border:0;border-radius:24px;background:#dff1ff;color:#123a63;font:bold 17px/1.2 inherit;font-family:inherit;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
+.noVoice .amigoBtn,.noVoice .amigoHow{display:none}</style>
+<style>/* small and sideways screens (2 Jan 2027) */
+@media (orientation:portrait) and (max-height:640px){.desc{display:none}#s-start{gap:10px;justify-content:flex-start}.panel{padding:10px 16px;font-size:17px}.panel .em{font-size:36px}.big{font-size:24px;padding:12px 28px}.egg{width:19px;height:24px}#replay{font-size:18px;padding:8px 14px}#btns{gap:10px;flex-wrap:nowrap}#btns button{min-width:0;padding:12px 18px;font-size:20px}}
+</style>
 </head>
 <body>
 <div id="app">
@@ -85,13 +94,13 @@ button:disabled{opacity:.5}
   <p class="desc">Listen to the notes! Is the sound HIGH or LOW? Help Tweety climb up to the treetop nest.</p>
 
   <div id="s-start" class="screen on">
-    <div class="panel"><div class="em">🐤⬆️🎶</div>Tweety sings two notes.<br>Is the second one <b style="color:#0977d0">higher</b> or <b style="color:#a35bff">lower</b>?<br>Then find mystery notes on the stairs!</div>
+    <div class="panel"><div class="em">🐤⬆️🎶</div>Tweety sings two notes.<br>Is the second one <b style="color:#0977d0">higher</b> or <b style="color:#a35bff">lower</b>?<br>Then find mystery notes on the stairs!<button type="button" class="amigoHow" data-say="Tweety sings two notes. Is the second one higher or lower? Then find mystery notes on the stairs!">💬 How to play</button></div>
     <button class="big" id="play">▶ Let's Play!</button>
     <button class="big" id="bigkid" style="margin-top:10px">🧠 Big Kid: copy the tune</button>
   </div>
 
   <div id="s-game" class="screen">
-    <div id="hud" style="width:100%"><div id="eggs"></div><button id="replay">🔊 Again</button></div>
+    <div id="hud" style="width:100%"><div id="eggs"></div><button type="button" class="amigoBtn" id="amigoTalk" aria-label="Read to me" aria-pressed="true">💬</button><button id="replay">🔊 Again</button></div>
     <div id="say"></div>
     <div id="stage"><div id="nest">🌳</div><div id="bird">🐤</div></div>
     <div id="btns"></div>
@@ -105,10 +114,38 @@ button:disabled{opacity:.5}
 <canvas id="conf"></canvas>
 
 <script>
+/* Amigo's voice (2 Jan 2027). Talk.say = the instruction, which the repeat button says again; Talk.keep = remember it without
+   saying it; Talk.once = a reply. late = let him finish first. Sound is only allowed after a tap, so anything said before waits. */
+(function(){
+  var KEY='cowork-tweettower-talk', on=true, tapped=false, last='', wait='', timer=0, muted=false;
+  try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  function busy(){ return !!(window.AmigoVoice && AmigoVoice.speaking); }
+  function play(t){ clearTimeout(timer); if(!tapped){ wait=t; return; } wait=''; if(on && !muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(t)); }
+  function after(t){ var n=0; clearTimeout(timer); (function look(){ if(busy() && n++<45){ timer=setTimeout(look,100); return; } play(t); })(); }
+  function go(t,late){ if(late) after(t); else play(t); }
+  window.Talk={ busy:busy, hold:function(){ return false; }, keep:function(t){ last=t; }, say:function(t,late){ last=t; go(t,late); }, once:go,
+    hush:function(){ clearTimeout(timer); wait=''; if(window.AmigoVoice) AmigoVoice.cancel(); }, mute:function(m){ muted=m; if(m) Talk.hush(); } };
+  function first(){ if(tapped) return; tapped=true; if(wait) play(wait); }
+  document.addEventListener('click',first); document.addEventListener('keydown',first);
+  if(!window.AmigoVoice) document.documentElement.classList.add('noVoice');
+  var b=document.getElementById('amigoTalk'), r=document.getElementById('amigoAgain'), show=function(){ b.setAttribute('aria-pressed',on); };
+  show();
+  b.addEventListener('click',function(){ on=!on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} show(); if(!on) Talk.hush(); else if(last && !Talk.hold()) play(last); });
+  if(r) r.addEventListener('click',function(){ if(last && !Talk.hold()) play(last); });
+  document.querySelectorAll('[data-say]').forEach(function(x){ x.addEventListener('click',function(){ play(x.dataset.say); }); });
+})();
+</script>
+<script>
 (function(){
 const COLORS=['#ff5d5d','#ff9f1c','#ffd93d','#3fb950','#2f9bff'];
 const FREQ=[261.63,293.66,329.63,392.00,440.00];
 const TOTAL=10;
+/* The same words on the screen and in Amigo's voice. This is a listening game, so the notes always wait until he has finished. */
+const S={two:'Listen to two notes...',hl:'Was the second note higher or lower?',mystery:'Mystery note! Tap a step to hear it, then press the green button!',which:'Which step sings the mystery note?',
+  tune:"Listen to Tweety's tune...",order:'Now tap the steps in the same order!',turn:n=>'Your turn! Tap the '+n+' notes!',again:'Hmm, listen again!',almost:'Almost! Listen again!',oops:'Oops! Listen again!',bounce:'Try the bouncing step!',
+  end:['Tweety made it to the nest! Every play makes your ears stronger!','Great listening! Tweety loves your ears!','Super ears! You are a music star!']};
+window.AMIGO_LINES=()=>[document.querySelector('[data-say]').dataset.say,S.two,S.hl,S.mystery,S.which,S.tune,S.order,S.turn(3),S.turn(4),S.again,S.almost,S.oops,S.bounce,...S.end];
+function quiet(fn,ms){ let n=0; later(function look(){ if(Talk.busy()&&n++<80) later(look,100); else fn(); },ms); }
 let bigKid=false, tune=[], pos=0;
 let ac=null, round=0, mode='A', notes=[], tries=0, stars=0, locked=true, sel=-1, target=-1, prevTarget=-1, timers=[];
 const $=id=>document.getElementById(id);
@@ -178,37 +215,37 @@ function startRound(){
     const len = round<5?3:4; tune=[]; pos=0;
     while(tune.length<len){ const n=Math.floor(Math.random()*5); if(n!==tune[tune.length-1]) tune.push(n); }
     notes=[tune[0],tune[len-1]];
-    setSay('Listen to Tweety\'s tune... 👂');
+    setSay(S.tune+' 👂'); if(round===0) Talk.once(S.tune);
     placeBird(0,true);
-    playTune(true);
+    quiet(()=>playTune(true),0);
   }else if(mode==='A'){
     notes=pickA();
-    setSay('Listen to two notes... 👂');
+    setSay(S.two+' 👂'); if(round===0) Talk.once(S.two);
     const up=mkBtn('⬆ Higher','hi',()=>answerA(true));
     const dn=mkBtn('⬇ Lower','lo',()=>answerA(false));
     btns.append(up,dn);
     placeBird(0,true);
-    playSeqA(true);
+    quiet(()=>playSeqA(true),0);
   }else{
     do{ target = round<7 ? [0,2,4][Math.floor(Math.random()*3)] : Math.floor(Math.random()*5);}while(target===prevTarget);
     prevTarget=target;
-    setSay(round===5?'Mystery note! Tap a step to hear it, then press ✔':'Which step sings the mystery note?');
+    { const t=round===5?S.mystery:S.which; setSay(t); if(round<7) Talk.say(t); else Talk.keep(t); }
     const chk=mkBtn('✔ This One!','ok',()=>answerB());
     chk.id='chk'; chk.disabled=true; btns.append(chk);
     placeBird(0,true);
-    later(playMystery,500);
+    quiet(playMystery,500);
   }
 }
 function mkBtn(t,c,fn){const b=document.createElement('button');b.className=c;b.textContent=t;b.onclick=()=>{audio();fn();};return b;}
-function playSeqA(first){
+function playSeqA(first,ask){
   locked=true;
   playNote(notes[0],0.2); playNote(notes[1],1.1);
-  later(()=>{locked=false;if(first)setSay('Was the 2nd note higher or lower? 🤔');},1900);
+  later(()=>{locked=false; if(first||ask){ setSay(S.hl+' 🤔'); if(ask||round<2) Talk.say(S.hl); else Talk.keep(S.hl); } },1900);
 }
 function playTune(first){
   locked=true; pos=0; steps.forEach(s=>s.classList.remove('sel'));
   tune.forEach((n,k)=>playNote(n,0.3+k*0.75));
-  later(()=>{locked=false;setSay(first?'Now tap the steps in the same order! ('+tune.length+' notes)':'Your turn! Tap the '+tune.length+' notes 🎵');},300+tune.length*750+300);
+  later(()=>{locked=false; const t=first?S.order:S.turn(tune.length); setSay(t+(first?' ('+tune.length+' notes)':' 🎵')); if(!first||round<2) Talk.say(t); else Talk.keep(t); },300+tune.length*750+300);
 }
 function playMystery(){
   locked=true; steps.forEach(s=>s.classList.remove('lit'));
@@ -219,18 +256,20 @@ function playMystery(){
 }
 function replay(){
   audio(); if(locked) return;
-  if(mode==='C') playTune(false); else if(mode==='A') playSeqA(false); else { if(sel>=0){} playMystery(); }
+  Talk.hush(); locked=true;
+  if(mode==='C') playTune(false); else if(mode==='A') playSeqA(false,true); else { Talk.say(S.which); quiet(playMystery,0); }
 }
 function stepTap(i){
   audio();
   if(locked) { return; }
+  Talk.hush();
   if(mode==='A'){ playNote(i,0); return; }
   if(mode==='C'){
     playNote(i,0,0.4);
     if(i===tune[pos]){ pos++; steps[i].classList.add('sel'); later(()=>steps[i].classList.remove('sel'),300);
       if(pos>=tune.length) success(); else setSay('Yes! '+pos+' of '+tune.length+' 🎶'); }
     else{ steps[i].classList.add('wob'); boing(); tries++;
-      gentle('Oops! Listen again 🎧',()=>{ steps.forEach(s=>s.classList.remove('wob','hint'));
+      gentle(S.oops,()=>{ steps.forEach(s=>s.classList.remove('wob','hint'));
         if(tries>=2) steps[tune[0]].classList.add('hint');
         playTune(false); }); }
     return;
@@ -241,23 +280,23 @@ function stepTap(i){
 function answerA(saysHigher){
   if(locked) return;
   const correct = (notes[1]>notes[0])===saysHigher;
-  if(correct) success(); else gentle('Hmm, listen again! 🎧',()=>{tries++;playSeqA(false);});
+  if(correct) success(); else gentle(S.again,()=>{tries++;playSeqA(false);});
 }
 function answerB(){
   if(locked||sel<0) return;
   if(sel===target) success();
   else{
     steps[sel].classList.add('wob'); boing(); tries++;
-    gentle('Almost! Listen again 🎧',()=>{
+    gentle(S.almost,()=>{
       steps.forEach(s=>s.classList.remove('wob','sel'));$('chk').disabled=true;sel=-1;
-      if(tries>=2){steps[target].classList.add('hint');setSay('Try the bouncing step! ✨');}
-      playMystery();
+      if(tries>=2){steps[target].classList.add('hint');setSay(S.bounce+' ✨');Talk.once(S.bounce);}
+      quiet(playMystery,0);
     });
   }
 }
-function gentle(msg,fn){ locked=true; setSay(msg); later(fn,900); }
+function gentle(msg,fn){ locked=true; setSay(msg+' 🎧'); later(()=>{ Talk.once(msg); },600); quiet(fn,900); }   // after the tapped step has rung
 function success(){
-  locked=true; cheer();
+  locked=true; Talk.hush(); cheer();
   const first = tries===0; if(first) stars++;
   const egg=document.querySelectorAll('.egg')[round]; if(egg) egg.classList.add('done',first?'star':'x');
   if(mode==='B'){ placeBird(target); steps[target].classList.add('lit'); }
@@ -270,14 +309,15 @@ function success(){
 function finish(){
   clearTimers(); eggs();
   show('s-end'); cheer(); later(cheer,500); burst(160);
-  const msg = stars>=8?'Super ears! You are a music star!':stars>=5?'Great listening! Tweety loves your ears!':'Tweety made it to the nest! Every play makes your ears stronger!';
+  const msg = S.end[stars>=8?2:stars>=5?1:0]; Talk.say(msg);
   $('endtxt').innerHTML = msg+'<br><br>First-try stars: '+'⭐'.repeat(stars)+(stars===0?'🌱':'')+' ('+stars+'/'+TOTAL+')';
 }
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));}
 function newGame(big){
-  bigKid = big===true;
+  bigKid = big===true; Talk.hush(); clearTimers(); locked=true;
   audio(); round=0; stars=0; prevTarget=-1; mode='A'; show('s-game'); buildStage(); setTimeout(startRound,50);
 }
+Talk.hold=()=>locked&&$('s-game').classList.contains('on');
 $('play').onclick=()=>newGame(false); $('bigkid').onclick=()=>newGame(true); $('again').onclick=()=>newGame(bigKid); $('replay').onclick=replay;
 window.addEventListener('resize',()=>{ if(steps.length){ placeBird(mode==='A'?(notes[1]||0):(sel>=0?sel:0),true);} });
 document.addEventListener('keydown',e=>{

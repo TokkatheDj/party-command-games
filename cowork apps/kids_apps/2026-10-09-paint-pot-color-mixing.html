@@ -54,6 +54,20 @@
   body.bigmode .op{font-size:26px}
   body.bigmode #bowl{width:clamp(84px,22vw,150px);height:clamp(64px,16vw,108px)}
   #lastMix{display:inline-block;width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #4a2c6b55;vertical-align:middle;margin-left:6px}
+  .amigoPair{display:inline-flex;gap:10px}
+</style>
+<style>/* Amigo's voice buttons (2 Jan 2027) */
+.amigoBtn{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b2a55;font-size:20px;line-height:44px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.22);cursor:pointer;touch-action:manipulation}
+.amigoBtn:focus-visible,.amigoHow:focus-visible{outline:4px solid #1f6fd6;outline-offset:2px}
+.amigoBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.amigoHow{display:block;margin:10px auto 0;min-height:44px;padding:8px 20px;border:0;border-radius:24px;background:#dff1ff;color:#123a63;font:bold 17px/1.2 inherit;font-family:inherit;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
+.noVoice .amigoBtn,.noVoice .amigoHow{display:none}</style>
+<style>/* small and sideways screens (2 Jan 2027) */
+@media (max-height:640px){#app:has(#game:not(.hidden)) h1,#app:has(#game:not(.hidden))>.desc{display:none}#start .desc{display:none}#start>div{font-size:60px!important}.btn{padding:10px 26px}
+#msg{font-size:17px;min-height:24px}#want{font-size:17px}#swatch{width:54px;height:54px}#blobby{font-size:44px}#order{padding:5px 10px}#stage{margin:6px 0}#game .btn{font-size:18px;padding:8px 14px;margin:3px}.pot{width:66px}.pot .body{height:50px}.pot .lbl{font-size:14px;margin-top:3px}#pots{margin:14px 0 0;gap:10px}}
+@media (orientation:portrait) and (max-height:640px){.slot,body.bigmode .slot{width:46px;height:46px}#bowl,body.bigmode #bowl{width:84px;height:56px}}
+@media (orientation:landscape) and (max-height:640px){#app:has(#game:not(.hidden)){max-width:900px;padding:6px 12px}
+#game{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:center}#hud{grid-column:1/3}#order{grid-column:1;grid-row:2}#stage{grid-column:1;grid-row:3/5}#msg{grid-column:2;grid-row:2}#game .row{grid-column:2;grid-row:3}#pots{grid-column:2;grid-row:4;flex-wrap:nowrap}.slot,body.bigmode .slot{width:50px;height:50px}#bowl,body.bigmode #bowl{width:100px;height:70px}}
 </style>
 </head>
 <body>
@@ -66,11 +80,12 @@
     <div style="font-size:90px">🧑‍🎨</div>
     <button class="btn" id="playBtn">Let's Paint!</button>
     <br><button class="btn bigk" id="bigBtn">🧠 Big kids: 3 scoops</button>
+    <button type="button" class="amigoHow" data-say="Blobby the painter needs a color! Tap two paint pots to mix it, then press Mix!">💬 How to play</button>
     <p class="desc">Tip: you can also use ← → arrows and Enter.</p>
   </div>
 
   <div id="game" class="hidden">
-    <div id="hud"><span id="round">Color 1 / 10</span><span id="stars"></span></div>
+    <div id="hud"><span id="round">Color 1 / 10</span><span class="amigoPair"><button type="button" class="amigoBtn" id="amigoTalk" aria-label="Read to me" aria-pressed="true">💬</button><button type="button" class="amigoBtn" id="amigoAgain" aria-label="Say it again">🔁</button></span><span id="stars"></span></div>
     <div id="order">
       <div id="blobby">🐙</div>
       <div><div id="want">I need this color!</div><div id="swatch"></div></div>
@@ -97,6 +112,28 @@
   </div>
 </div>
 
+<script>
+/* Amigo's voice (2 Jan 2027). Talk.say = the instruction, which the repeat button says again; Talk.keep = remember it without
+   saying it; Talk.once = a reply. late = let him finish first. Sound is only allowed after a tap, so anything said before waits. */
+(function(){
+  var KEY='cowork-paintpot-talk', on=true, tapped=false, last='', wait='', timer=0, muted=false;
+  try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  function busy(){ return !!(window.AmigoVoice && AmigoVoice.speaking); }
+  function play(t){ clearTimeout(timer); if(!tapped){ wait=t; return; } wait=''; if(on && !muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(t)); }
+  function after(t){ var n=0; clearTimeout(timer); (function look(){ if(busy() && n++<45){ timer=setTimeout(look,100); return; } play(t); })(); }
+  function go(t,late){ if(late) after(t); else play(t); }
+  window.Talk={ busy:busy, hold:function(){ return false; }, keep:function(t){ last=t; }, say:function(t,late){ last=t; go(t,late); }, once:go,
+    hush:function(){ clearTimeout(timer); wait=''; if(window.AmigoVoice) AmigoVoice.cancel(); }, mute:function(m){ muted=m; if(m) Talk.hush(); } };
+  function first(){ if(tapped) return; tapped=true; if(wait) play(wait); }
+  document.addEventListener('click',first); document.addEventListener('keydown',first);
+  if(!window.AmigoVoice) document.documentElement.classList.add('noVoice');
+  var b=document.getElementById('amigoTalk'), r=document.getElementById('amigoAgain'), show=function(){ b.setAttribute('aria-pressed',on); };
+  show();
+  b.addEventListener('click',function(){ on=!on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} show(); if(!on) Talk.hush(); else if(last && !Talk.hold()) play(last); });
+  if(r) r.addEventListener('click',function(){ if(last && !Talk.hold()) play(last); });
+  document.querySelectorAll('[data-say]').forEach(function(x){ x.addEventListener('click',function(){ play(x.dataset.say); }); });
+})();
+</script>
 <script>
 (function(){
   // ---------- Audio ----------
@@ -170,6 +207,20 @@
   var BLOBS=["🐙","🦄","🐸","🐼","🦊","🐯","🐰","🐻","🦁","🐵"];
   var PAINTS=["a rainbow","a big flower","a happy sun","a pretty butterfly","a silly fish","a tall tree","a cozy house","a cute kite","a fun balloon","a sparkly star"];
 
+  // ---------- The same words on the screen and in Amigo's voice ----------
+  var PICK="Pick your paint pots, then press Mix!", PICK3="Pick up to 3 scoops, then press Mix!", EMPTY="Pick a pot first!", RETRY="Try again! You can do it!", COMPARE="Compare and try again!", YES="Yes!", LOVE="Blobby loves it!",
+    ONE="Look at the wiggling pot!", TWO="Try the two wiggling pots!", LOOK="Look closely at the color.", LOOK3="Look closely! Is it light or dark? Which colors can you see in it? It takes 3 scoops.", SCOOPS="How many scoops?",
+    ADJ={red:"redder",yellow:"more yellow",blue:"bluer",white:"lighter"}, OPP={red:"less red",yellow:"less yellow",blue:"less blue",white:"darker"}, WIZ="You are a Color Wizard!", SUPER="You are a Super Painter!";
+  function please(t){return "Please mix "+t+"!";}
+  function forA(p){return "It is for "+p+"!";}
+  function made(k){return "That made "+MIX[k][0]+".";}
+  function looks(w){return "Does the order look "+w+"?";}
+  window.AMIGO_LINES=function(){
+    var vals=function(o){return Object.keys(o).map(function(k){return o[k];});};
+    return [PICK,PICK3,EMPTY,RETRY,COMPARE,YES,LOVE,ONE,TWO,LOOK,LOOK3,SCOOPS,WIZ,SUPER,document.querySelector('[data-say]').dataset.say]
+      .concat(LITTLE.map(function(r){return please(r.t);}), BIG_KEYS.map(function(k){return please(MIX[k][0].toLowerCase());}), PAINTS.map(forA), Object.keys(MIX).map(made), vals(ADJ).concat(vals(OPP)).map(looks));
+  };
+
   var $=function(id){return document.getElementById(id);};
   var ri=0, sel=[], wrong=0, stars=0, focusIdx=0, locked=false, hintsUsed=0;
 
@@ -222,16 +273,15 @@
 
   function mix(){
     if(locked)return; ac();
-    if(!sel.length){say("Pick a pot first!");$("pots").classList.add("shake");setTimeout(function(){$("pots").classList.remove("shake");},400);return;}
+    if(!sel.length){say(EMPTY);Talk.once(EMPTY);$("pots").classList.add("shake");setTimeout(function(){$("pots").classList.remove("shake");},400);return;}
     sfx.splash();
     var key=currentKey(), target=ROUNDS[ri].k;
-    var got=MIX[key]?MIX[key][0]:"?";
     $("fill").style.background=MIX[key]?MIX[key][1]:"#eee";
     if(key===target){
       locked=true;
       var earned=wrong===0?3:(wrong<3?2:1);
       stars+=earned;
-      say("🎉 Yes! "+got+"! Blobby loves it!");
+      say("🎉 "+YES+" "+made(key)+" "+LOVE); Talk.once(YES+" "+made(key)+" "+LOVE);
       $("blobby").textContent="🥳";
       $("swatch").classList.add("pop");
       setTimeout(function(){sfx.win();burst(60);},250);
@@ -240,24 +290,25 @@
     }else{
       wrong++; lastKey=key;
       sfx.oops();
-      say("That made "+got+". Try again! You can do it!");
-      if(big){ $("msg").innerHTML=""; $("msg").appendChild(document.createTextNode("That made "+got+" ")); var dot=document.createElement("span"); dot.id="lastMix"; dot.style.background=MIX[key]?MIX[key][1]:"#eee"; $("msg").appendChild(dot); $("msg").appendChild(document.createTextNode(". Compare and try again!")); }
+      say(made(key)+" "+RETRY); Talk.once(made(key)+" "+(big?COMPARE:RETRY));
+      if(big){ $("msg").innerHTML=""; $("msg").appendChild(document.createTextNode(made(key)+" ")); var dot=document.createElement("span"); dot.id="lastMix"; dot.style.background=MIX[key]?MIX[key][1]:"#eee"; $("msg").appendChild(dot); $("msg").appendChild(document.createTextNode(" "+COMPARE)); }
       $("bowl").classList.add("shake");
       setTimeout(function(){$("bowl").classList.remove("shake");sel=[];refreshSel();},900);
-      if(wrong>=2&&!big){setTimeout(hint,1000);}
+      if(wrong>=2&&!big){setTimeout(function(){hint(true);},1000);}
     }
   }
-  function hint(){
+  function tell(t,late){ say(t); Talk.once(t,late); }
+  function hint(late){
     if(locked)return;
     if(big){   // Big kids: compare, never point at a pot
       hintsUsed++;
       var want=ROUNDS[ri].k.split("+");
-      if(!lastKey){ say(want.length===3?"Look closely: is it light or dark? Which colours can you see in it? It takes 3 scoops.":"Look closely at the colour."); return; }
+      if(!lastKey){ tell(want.length===3?LOOK3:LOOK); return; }
       var had=lastKey.split("+");
       var cnt=function(a,c){return a.filter(function(x){return x===c;}).length/a.length;};
       var diffs=["red","yellow","blue","white"].map(function(c){return {c:c,d:cnt(want,c)-cnt(had,c)};}).sort(function(x,y){return Math.abs(y.d)-Math.abs(x.d);});
-      var d=diffs[0], adj={red:"redder",yellow:"more yellow",blue:"bluer",white:"lighter"}, opp={red:"less red",yellow:"less yellow",blue:"less blue",white:"darker"};
-      say("Compare with your "+MIX[lastKey][0]+": does the order look "+(d.d>0?adj[d.c]:opp[d.c])+"? How many scoops?");
+      var d=diffs[0];
+      tell(made(lastKey)+" "+looks(d.d>0?ADJ[d.c]:OPP[d.c])+" "+SCOOPS);
       return;
     }
     var need=ROUNDS[ri].k.split("+"), ps=$("pots").children;
@@ -267,7 +318,7 @@
       }
     }
     hintsUsed++;
-    say(need.length===1?"Look at the wiggling pot!":"Try the two wiggling pots!");
+    tell(need.length===1?ONE:TWO,late);
   }
 
   function startRound(){
@@ -275,12 +326,13 @@
     var r=ROUNDS[ri];
     $("round").textContent="Color "+(ri+1)+" / "+ROUNDS.length;
     $("blobby").textContent=BLOBS[ri%BLOBS.length];
-    $("want").textContent="Please mix "+r.t+" for "+PAINTS[ri]+"!";
+    var ask=please(r.t)+" "+forA(PAINTS[ri]); $("want").textContent=ask;
     $("swatch").style.background=MIX[r.k][1];
     $("swatch").classList.remove("pop");
     $("stars").textContent="⭐ "+stars;
     buildPots(); refreshSel();
-    say("Pick a pot!");
+    say(ri?"Pick a pot!":(big?PICK3:PICK));
+    Talk.say(ask+(ri?"":" "+(big?PICK3:PICK)), true);
   }
   function next(){
     ri++;
@@ -289,12 +341,12 @@
   function finish(){
     show("end");
     var max=ROUNDS.length*3;
-    $("endTitle").textContent=stars>=max*0.8?"You are a Color Wizard!":"You are a Super Painter!";
+    $("endTitle").textContent=stars>=max*0.8?WIZ:SUPER; Talk.say($("endTitle").textContent,true);
     $("endText").textContent="You mixed all "+ROUNDS.length+" colors and collected "+stars+" stars! ⭐"+(big?" (Big kids: "+stars+" of "+max+")":"");
     sfx.big(); burst(160); setTimeout(function(){burst(120);},900);
   }
   function begin(){
-    ri=0; stars=0; hintsUsed=0;
+    Talk.hush(); ri=0; stars=0; hintsUsed=0;
     ROUNDS=big?bigRounds():LITTLE;
     document.body.classList.toggle("bigmode",big); $("op3").classList.toggle("hidden",!big); $("s3").classList.toggle("hidden",!big);
     show("game"); startRound();

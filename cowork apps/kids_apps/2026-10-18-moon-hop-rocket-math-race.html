@@ -62,6 +62,7 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
 .tick{position:absolute;left:0;right:0;height:2px;background:#ffffff1f}
 #qWrap{flex:1;max-width:620px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #hud{font-size:clamp(16px,2.6vw,22px);font-weight:800;margin-bottom:6px;color:#ffe9a8}
+#hudRow{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:4px}#hudRow #hud{margin:0}
 #visual{min-height:clamp(54px,10vh,90px);font-size:clamp(22px,4.2vw,36px);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 4px;margin-bottom:6px;max-width:100%}
 #visual .op{font-size:1.3em;font-weight:900;margin:0 8px;color:#ffd23f}
 #visual .grp{display:inline-flex;flex-wrap:wrap;justify-content:center;max-width:42%}
@@ -87,6 +88,15 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
   .lane.me{left:0}
 }
 </style>
+<style>/* Amigo's voice buttons (2 Jan 2027) */
+.amigoBtn{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b2a55;font-size:20px;line-height:44px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.22);cursor:pointer;touch-action:manipulation}
+.amigoBtn:focus-visible,.amigoHow:focus-visible{outline:4px solid #1f6fd6;outline-offset:2px}
+.amigoBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.amigoHow{display:block;margin:10px auto 0;min-height:44px;padding:8px 20px;border:0;border-radius:24px;background:#dff1ff;color:#123a63;font:bold 17px/1.2 inherit;font-family:inherit;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
+.noVoice .amigoBtn,.noVoice .amigoHow{display:none}</style>
+<style>/* small and sideways screens (2 Jan 2027) */
+@media (max-height:640px){#title .big-rocket,#title .desc+.desc,#title .amigoHow+.desc{display:none}#title h1{font-size:26px}#title .desc{font-size:15px;margin:2px 0 6px}#title .btn{font-size:20px;padding:8px 22px;margin:6px}#title .amigoHow{margin-top:6px}}
+</style>
 </head>
 <body>
 <canvas id="stars"></canvas>
@@ -101,6 +111,7 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
     <button class="btn purple" data-lv="3">⭐⭐⭐ Big<small>add &amp; take away</small></button>
     <button class="btn green" data-lv="4">🧠 Big Kid<small>find the missing number</small></button>
   </div>
+  <button type="button" class="amigoHow" data-say="Solve the number puzzles to zoom your rocket up to the moon! Race the friendly alien rocket. Pick your level to start!">💬 How to play</button>
   <div class="desc" style="font-size:16px;margin-top:4px">Tap an answer, or use ← → arrows and Enter.</div>
 </div>
 
@@ -108,7 +119,7 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
   <button id="back" class="btn blue">🏠</button>
   <div id="trackWrap"><div id="track"><div class="moon">🌙</div></div></div>
   <div id="qWrap">
-    <div id="hud"></div>
+    <div id="hudRow"><div id="hud"></div><button type="button" class="amigoBtn" id="amigoTalk" aria-label="Read to me" aria-pressed="true">💬</button><button type="button" class="amigoBtn" id="amigoAgain" aria-label="Say it again">🔁</button></div>
     <div id="visual"></div>
     <div id="question"></div>
     <div id="answers"></div>
@@ -134,6 +145,28 @@ h1{font-size:clamp(34px,7vw,64px);margin:0 0 6px;text-shadow:0 4px 0 #ff5fa2,0 8
  const way=n=>{let i=ins.get(n);if(!i){const c=n.context;i=c.createBiquadFilter();i.type='lowpass';i.frequency.value=3500;i.Q.value=-3;const k=c.createDynamicsCompressor();k.threshold.value=-18;k.ratio.value=8;const g=c.createGain();g.gain.value=.75;con.call(i,k);con.call(k,g);con.call(g,n);ins.set(n,i)}return i};
  AudioNode.prototype.connect=function(n,...a){if(live(n)){con.call(this,way(n),...a);return n}return con.call(this,n,...a)};
  AudioNode.prototype.disconnect=function(n,...a){return live(n)?dis.call(this,way(n),...a):dis.call(this,n,...a)}})();</script>
+<script>
+/* Amigo's voice (2 Jan 2027). Talk.say = the instruction, which the repeat button says again; Talk.keep = remember it without
+   saying it; Talk.once = a reply. late = let him finish first. Sound is only allowed after a tap, so anything said before waits. */
+(function(){
+  var KEY='cowork-moonhop-talk', on=true, tapped=false, last='', wait='', timer=0, muted=false;
+  try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  function busy(){ return !!(window.AmigoVoice && AmigoVoice.speaking); }
+  function play(t){ clearTimeout(timer); if(!tapped){ wait=t; return; } wait=''; if(on && !muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(t)); }
+  function after(t){ var n=0; clearTimeout(timer); (function look(){ if(busy() && n++<45){ timer=setTimeout(look,100); return; } play(t); })(); }
+  function go(t,late){ if(late) after(t); else play(t); }
+  window.Talk={ busy:busy, hold:function(){ return false; }, keep:function(t){ last=t; }, say:function(t,late){ last=t; go(t,late); }, once:go,
+    hush:function(){ clearTimeout(timer); wait=''; if(window.AmigoVoice) AmigoVoice.cancel(); }, mute:function(m){ muted=m; if(m) Talk.hush(); } };
+  function first(){ if(tapped) return; tapped=true; if(wait) play(wait); }
+  document.addEventListener('click',first); document.addEventListener('keydown',first);
+  if(!window.AmigoVoice) document.documentElement.classList.add('noVoice');
+  var b=document.getElementById('amigoTalk'), r=document.getElementById('amigoAgain'), show=function(){ b.setAttribute('aria-pressed',on); };
+  show();
+  b.addEventListener('click',function(){ on=!on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} show(); if(!on) Talk.hush(); else if(last && !Talk.hold()) play(last); });
+  if(r) r.addEventListener('click',function(){ if(last && !Talk.hold()) play(last); });
+  document.querySelectorAll('[data-say]').forEach(function(x){ x.addEventListener('click',function(){ play(x.dataset.say); }); });
+})();
+</script>
 <script>
 (function(){
 "use strict";
@@ -189,6 +222,21 @@ function buildTrack(){
 function pos(step){ return (step/STEPS*82+4)+"%"; }
 function place(){ meEl.style.bottom=pos(myStep); rivEl.style.bottom=pos(rivalStep); }
 
+/* ---------- what Amigo says ----------
+   A sum is signs on the screen and words in his voice. A | marks where a sentence is joined from two recordings. */
+var OOPS="Oops, try again!", ALMOST="Almost! Look at the glowing one!", MOON="You reached the moon!", FIND="Find the missing number!";
+var SAY={ plus:function(a,b){return "What is "+a+"|plus "+b+"?";}, minus:function(a,b){return "What is "+a+"|take away "+b+"?";},
+  aPlusWhat:function(x,z){return x+" plus what|makes "+z+"?";}, whatPlusB:function(y,z){return "What plus "+y+"|makes "+z+"?";},
+  aMinusWhat:function(x,z){return x+" take away what|leaves "+z+"?";}, whatMinusB:function(y,z){return "What take away "+y+"|leaves "+z+"?";} };
+function out(t){ return t.replace("|"," "); }
+window.AMIGO_LINES=function(){
+  var o=[OOPS,ALMOST,MOON,FIND,document.querySelector('[data-say]').dataset.say],a,b;
+  for(a=0;a<=15;a++) for(b=1;b<=9;b++){ if(a+b<=20) o.push(SAY.plus(a,b)); if(a>=4&&b<=a) o.push(SAY.minus(a,b)); }
+  for(a=2;a<=12;a++) for(b=2;b<=9;b++) if(a+b<=20) o.push(SAY.aPlusWhat(a,a+b),SAY.whatPlusB(b,a+b));
+  for(a=6;a<=20;a++) for(b=1;b<=9;b++) if(b<a) o.push(SAY.aMinusWhat(a,a-b),SAY.whatMinusB(b,a-b));
+  return o;
+};
+
 /* ---------- question making ---------- */
 function rnd(a,b){ return a+Math.floor(Math.random()*(b-a+1)); }
 function makeQ(){
@@ -198,26 +246,26 @@ function makeQ(){
   else if(level===4){   // Big Kid: one number is hidden, answers 1-20
     var kind=rnd(0,3), x, y, z;
     if(kind<2){ x=rnd(2,12); y=rnd(2,Math.min(9,20-x)); z=x+y;        // x + y = z
-      if(kind===0) return finishQ(x+" + ? = "+z, y, z+" − "+x+" = ?");
-      return finishQ("? + "+y+" = "+z, x, z+" − "+y+" = ?"); }
+      if(kind===0) return finishQ(x+" + ? = "+z, y, z+" − "+x+" = ?", SAY.aPlusWhat(x,z));
+      return finishQ("? + "+y+" = "+z, x, z+" − "+y+" = ?", SAY.whatPlusB(y,z)); }
     x=rnd(6,20); y=rnd(1,Math.min(9,x-1)); z=x-y;                      // x - y = z
-    if(kind===2) return finishQ(x+" − ? = "+z, y, x+" − "+z+" = ?");
-    return finishQ("? − "+y+" = "+z, x, z+" + "+y+" = ?");
+    if(kind===2) return finishQ(x+" − ? = "+z, y, x+" − "+z+" = ?", SAY.aMinusWhat(x,z));
+    return finishQ("? − "+y+" = "+z, x, z+" + "+y+" = ?", SAY.whatMinusB(y,z));
   }
   else {
     if(Math.random()<0.5){ a=rnd(3,15); b=rnd(1,20-a>0?Math.min(20-a,9):1); ans=a+b; }
     else { op="-"; a=rnd(4,15); b=rnd(1,Math.min(a,9)); ans=a-b; }
   }
   if(cur&&cur.text===a+" "+op+" "+b) return makeQ();
-  return finishQ(a+" "+op+" "+b, ans, null, a, b, op);
+  return finishQ(a+" "+op+" "+b, ans, null, op==="-"?SAY.minus(a,b):SAY.plus(a,b), a, b, op);
 }
-function finishQ(text, ans, hint, a, b, op){
+function finishQ(text, ans, hint, words, a, b, op){
   if(cur&&cur.text===text) return makeQ();
   var opts=[ans], tries=0;
   while(opts.length<3&&tries<60){ tries++; var d=ans+rnd(-3,3); if(d<0||opts.indexOf(d)>=0)continue; opts.push(d); }
   while(opts.length<3){ var e=ans+opts.length+1; if(opts.indexOf(e)<0)opts.push(e); }
   opts.sort(function(){return Math.random()-.5});
-  return {a:a,b:b,op:op,ans:ans,opts:opts,text:text,hint:hint,missing:!!hint};
+  return {a:a,b:b,op:op,ans:ans,opts:opts,text:text,words:out(words),hint:hint,missing:!!hint};
 }
 var ITEMS=["⭐","🍎","🐟","🎈","🍪","🐞","🍓","🐥"];
 function groupHTML(n,cls,item){ var h='<span class="grp">'; for(var i=0;i<n;i++) h+='<span class="'+(cls&&i>=cls?'gone':'')+'">'+item+'</span>'; return h+'</span>'; }
@@ -256,6 +304,7 @@ function nextQ(){
   });
   sel=0; markSel();
   $("msg").textContent="";
+  Talk.say((cur.missing&&qCount===1?FIND+" ":"")+cur.words);
 }
 function markSel(){ var bs=document.querySelectorAll(".ans"); for(var i=0;i<bs.length;i++) bs[i].classList.toggle("sel",i===sel&&usingKeys); }
 var usingKeys=false;
@@ -263,7 +312,7 @@ function pick(btn,n){
   if(locked||!playing) return;
   ac();
   if(n===cur.ans){
-    locked=true; btn.classList.add("right"); sCorrect(); streak++; if(!gotWrongThisQ) firstTry++;
+    locked=true; Talk.hush(); btn.classList.add("right"); sCorrect(); streak++; if(!gotWrongThisQ) firstTry++;
     var cheers=["Great job!","You got it!","Super!","Zoom zoom!","Awesome!","Brilliant!"];
     $("msg").textContent=cheers[rnd(0,cheers.length-1)];
     setTimeout(function(){
@@ -272,7 +321,7 @@ function pick(btn,n){
     },500);
   } else {
     gotWrongThisQ=true; wrongs++; streak=0; btn.classList.add("wrong"); sOops();
-    $("msg").textContent=wrongs>=2?"Almost! Look at the glowing one 👀":"Oops, try again!";
+    $("msg").textContent=wrongs>=2?ALMOST+" 👀":OOPS; Talk.once(wrongs>=2?ALMOST:OOPS);
     $("hud").textContent="Step "+(myStep+1)+" of "+STEPS;
     if(wrongs>=2){
       $("visual").classList.add("hint");
@@ -285,7 +334,7 @@ function finish(){
   playing=false; clearInterval(rivalTimer); sWin();
   var stars=firstTry>=8?3:firstTry>=5?2:1;
   $("endIcon").textContent="🌙";
-  $("endTitle").textContent="You reached the moon! 🎉";
+  $("endTitle").textContent=MOON+" 🎉"; Talk.say(MOON);
   $("endText").innerHTML="You got "+firstTry+" of "+STEPS+" on the first try.<br><span style='font-size:2em'>"+"⭐".repeat(stars)+"</span><br>The alien says: \"Wow, great flying!\" 👽";
   show("end"); confetti();
 }
@@ -300,7 +349,7 @@ function confetti(){
 
 /* ---------- wiring ---------- */
 Array.prototype.forEach.call(document.querySelectorAll("[data-lv]"),function(b){ b.addEventListener("click",function(){ ac(); sClick(); startGame(+b.dataset.lv); }); });
-$("back").addEventListener("click",function(){ playing=false; clearInterval(rivalTimer); sClick(); show("title"); });
+$("back").addEventListener("click",function(){ playing=false; Talk.hush(); clearInterval(rivalTimer); sClick(); show("title"); });
 $("again").addEventListener("click",function(){ sClick(); startGame(level); });
 $("menu").addEventListener("click",function(){ sClick(); show("title"); });
 

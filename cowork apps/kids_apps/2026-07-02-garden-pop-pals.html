@@ -303,6 +303,16 @@
   /* 15 Dec 2026: the hole the controller / keyboard is on */
   .hole-slot.kbsel::after{content:"";position:absolute;inset:-6px;border:5px solid #ffcc33;border-radius:22px;pointer-events:none;box-shadow:0 0 0 4px rgba(20,26,51,.55)}
 </style>
+<style>/* Amigo's voice buttons (2 Jan 2027) */
+.amigoBtn{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#3b2a55;font-size:20px;line-height:44px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.22);cursor:pointer;touch-action:manipulation}
+.amigoBtn:focus-visible,.amigoHow:focus-visible{outline:4px solid #1f6fd6;outline-offset:2px}
+.amigoBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.amigoHow{display:block;margin:10px auto 0;min-height:44px;padding:8px 20px;border:0;border-radius:24px;background:#dff1ff;color:#123a63;font:bold 17px/1.2 inherit;font-family:inherit;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
+.noVoice .amigoBtn,.noVoice .amigoHow{display:none}</style>
+<style>/* small and sideways screens (2 Jan 2027) */
+@media (max-width:400px){#hud{gap:8px}#hud .pill{padding:6px 10px}}
+@media (orientation:landscape) and (max-height:520px){h1.title,p.subtitle{display:none}#app{padding:4px 10px}#hud{margin-bottom:2px}#hud .pill{padding:2px 14px}#timerBarWrap{height:14px;margin:2px 0 4px;flex:none}#ruleSign{margin-top:0;padding:3px 12px;font-size:18px}#field{padding:4px;gap:6px 40px;min-height:0}.hole-slot{width:min(150px,30vh);height:min(150px,30vh)}.critter-btn{font-size:min(68px,17vh)}}
+</style>
 </head>
 <body>
 <div id="app">
@@ -316,6 +326,7 @@
   <div id="hud">
     <div class="pill">⭐ <span id="scoreVal">0</span></div>
     <div class="pill">⏱️ <span id="timeVal">60</span>s</div>
+    <button type="button" class="amigoBtn" id="amigoTalk" aria-label="Read to me" aria-pressed="true">💬</button><button type="button" class="amigoBtn" id="amigoAgain" aria-label="Say it again">🔁</button>
   </div>
   <div id="timerBarWrap"><div id="timerBar"></div></div>
   <div id="ruleSign" hidden>🪧 Rule</div>
@@ -331,6 +342,7 @@
     </div>
     <button class="chunky" id="startBtn">▶ Start Playing!</button>
     <button class="chunky alt" id="bigBtn">🧠 Big kids: Rule Garden</button>
+    <button type="button" class="amigoHow" data-say="Cute critters will pop up out of their garden holes. Tap them fast to score a point! The sleepy bear needs his nap, so let him be!">💬 How to play</button>
   </div>
 
   <div id="endScreen">
@@ -344,6 +356,28 @@
   <footer class="credit">Garden Pop-Up Pals</footer>
 </div>
 
+<script>
+/* Amigo's voice (2 Jan 2027). Talk.say = the instruction, which the repeat button says again; Talk.keep = remember it without
+   saying it; Talk.once = a reply. late = let him finish first. Sound is only allowed after a tap, so anything said before waits. */
+(function(){
+  var KEY='cowork-gardenpals-talk', on=true, tapped=false, last='', wait='', timer=0, muted=false;
+  try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  function busy(){ return !!(window.AmigoVoice && AmigoVoice.speaking); }
+  function play(t){ clearTimeout(timer); if(!tapped){ wait=t; return; } wait=''; if(on && !muted && window.AmigoVoice) AmigoVoice.speak(new AmigoLine(t)); }
+  function after(t){ var n=0; clearTimeout(timer); (function look(){ if(busy() && n++<45){ timer=setTimeout(look,100); return; } play(t); })(); }
+  function go(t,late){ if(late) after(t); else play(t); }
+  window.Talk={ busy:busy, hold:function(){ return false; }, keep:function(t){ last=t; }, say:function(t,late){ last=t; go(t,late); }, once:go,
+    hush:function(){ clearTimeout(timer); wait=''; if(window.AmigoVoice) AmigoVoice.cancel(); }, mute:function(m){ muted=m; if(m) Talk.hush(); } };
+  function first(){ if(tapped) return; tapped=true; if(wait) play(wait); }
+  document.addEventListener('click',first); document.addEventListener('keydown',first);
+  if(!window.AmigoVoice) document.documentElement.classList.add('noVoice');
+  var b=document.getElementById('amigoTalk'), r=document.getElementById('amigoAgain'), show=function(){ b.setAttribute('aria-pressed',on); };
+  show();
+  b.addEventListener('click',function(){ on=!on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} show(); if(!on) Talk.hush(); else if(last && !Talk.hold()) play(last); });
+  if(r) r.addEventListener('click',function(){ if(last && !Talk.hold()) play(last); });
+  document.querySelectorAll('[data-say]').forEach(function(x){ x.addEventListener('click',function(){ play(x.dataset.say); }); });
+})();
+</script>
 <script>
 (function() {
   "use strict";
@@ -392,17 +426,25 @@
   const GAME_LENGTH = 60; // seconds
   // Big kids: sorting rules, one every 15 seconds
   const RULES = [
-    { t: 'Tap the ones that FLY 🪽', ok: ['🐞', '🐤'] },
-    { t: 'Tap the ones that HOP', ok: ['🐰', '🐸'] },
-    { t: 'Tap the ones with 4 LEGS', ok: ['🐰', '🐸', '🐭', '🦔'] },
-    { t: 'Tap anyone but the bunny 🐰', ok: ['🐸', '🐞', '🐭', '🐤', '🦔'] }
+    { t: 'Tap the ones that FLY!', e: ' 🪽', ok: ['🐞', '🐤'] },
+    { t: 'Tap the ones that HOP!', e: '', ok: ['🐰', '🐸'] },
+    { t: 'Tap the ones with 4 LEGS!', e: '', ok: ['🐰', '🐸', '🐭', '🦔'] },
+    { t: 'Tap anyone but the bunny!', e: ' 🐰', ok: ['🐸', '🐞', '🐭', '🐤', '🦔'] }
   ];
   const RULE_SECS = 15;
+  // The same words on the screen and in Amigo's voice
+  const GOAL = 'Tap the critters as they pop up! Let sleepy bear rest!', NEW = 'New rule!', OOPS = 'Oops!', NAP = 'Let him nap!', DONE = 'Great Job!';
+  window.AMIGO_LINES = () => [GOAL, NEW, OOPS, NAP, DONE, document.querySelector('[data-say]').dataset.say, ...RULES.map(r => r.t)];
+  // Nothing pops up, and the clock waits, while he is reading out what to do
+  let toldAt = 0;
+  function listening() { if (toldAt && Talk.busy() && performance.now() - toldAt < 9000) return true; toldAt = 0; return false; }
+  function tell(text) { Talk.say(text); toldAt = performance.now(); }
   let big = false, rule = null, ruleOrder = [], wrongs = 0;
   const ruleSign = document.getElementById('ruleSign');
   function setRule(k) {
     rule = RULES[ruleOrder[k % ruleOrder.length]];
-    ruleSign.textContent = '🪧 ' + rule.t;
+    ruleSign.textContent = '🪧 ' + rule.t + rule.e;
+    tell(k ? NEW + ' ' + rule.t : rule.t);
     ruleSign.classList.remove('new'); void ruleSign.offsetWidth; ruleSign.classList.add('new');
   }
 
@@ -468,7 +510,7 @@
   }
 
   function popUpRandomHole() {
-    if (!running) return;
+    if (!running || listening()) return;
     const free = holes.filter(h => !h.occupied);
     if (free.length === 0) return;
     const hole = free[Math.floor(Math.random() * free.length)];
@@ -543,10 +585,12 @@
       playShh();
       hole.critter.classList.add('bonk');
       spawnFlashMsg(hole.slot, 'Shh, let him nap! 💤');
+      if (!Talk.busy()) Talk.once(NAP);
     } else if (big && rule && !rule.ok.includes(hole.critter.textContent)) {   // Big kids: breaks the rule
       playShh(); wrongs++;
       hole.critter.classList.add('bonk');
       spawnFlashMsg(hole.slot, 'Oops! Check the sign 🪧');
+      if (!Talk.busy()) Talk.once(OOPS + ' ' + rule.t);   // the rule again, never which critter
     } else {
       playPop();
       score++;
@@ -580,7 +624,7 @@
   function startGame(isBig) {
     big = !!isBig; wrongs = 0;
     ruleSign.hidden = !big;
-    if (big) { ruleOrder = [0, 1, 2, 3].sort(() => Math.random() - 0.5); setRule(0); }
+    if (big) { ruleOrder = [0, 1, 2, 3].sort(() => Math.random() - 0.5); setRule(0); } else tell(GOAL);
     score = 0;
     timeLeft = GAME_LENGTH;
     scoreVal.textContent = score;
@@ -595,6 +639,7 @@
     scheduleNextSpawn();
 
     countdownInterval = setInterval(() => {
+      if (listening()) return;
       timeLeft--;
       timeVal.textContent = Math.max(0, timeLeft);
       updateTimerBar();
@@ -634,6 +679,7 @@
     endEmoji.textContent = emoji;
 
     endScreen.style.display = 'flex';
+    Talk.say(DONE);
   }
 
   startBtn.addEventListener('click', () => { ensureAudio(); startGame(false); });
